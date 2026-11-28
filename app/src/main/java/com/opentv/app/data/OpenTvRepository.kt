@@ -5,12 +5,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.charset.Charset
+import java.util.zip.GZIPInputStream
 
 /**
  * Lightweight zero-bloat repository built directly on Android's native HttpURLConnection
@@ -46,12 +51,13 @@ class OpenTvRepository {
     )
 
     val defaultVodSites = listOf(
-        VodSite("vod-liangzi", "量子资源", "https://cj.lziapi.com/api.php/provide/vod/", true),
-        VodSite("vod-baofeng", "暴风资源", "https://bfzyapi.com/api.php/provide/vod/", true),
-        VodSite("vod-hongniu", "红牛资源", "https://www.hongniuzy2.com/api.php/provide/vod/", true),
         VodSite("vod-modu", "魔都资源", "https://www.mdzyapi.com/api.php/provide/vod/", true),
-        VodSite("vod-feifan", "非凡资源", "https://cj.ffzyapi.com/api.php/provide/vod/", true),
-        VodSite("vod-subo", "速播资源", "https://subocaiji.com/api.php/provide/vod/", true)
+        VodSite("vod-360", "360 资源", "https://360zy.com/api.php/provide/vod/", true),
+        VodSite("vod-ruyi", "如意资源", "https://cj.rycjapi.com/api.php/provide/vod/", true),
+        VodSite("vod-ikun", "爱坤资源", "https://ikunzyapi.com/api.php/provide/vod/", true),
+        VodSite("vod-jinying", "金鹰资源", "https://jyzyapi.com/provide/vod/", true),
+        VodSite("vod-taopian", "淘片采集", "https://taopianapi.com/cjapi/mc/vod/json.html", true),
+        VodSite("vod-zuida", "最大资源", "https://api.zuidapi.com/api.php/provide/vod/", true)
     )
 
     private val featuredEntries = listOf(
@@ -63,32 +69,52 @@ class OpenTvRepository {
         Triple("Red Bull TV", "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8", "精选")
     )
 
-    private fun httpGetText(rawUrl: String, timeoutMs: Int = 8000, maxBytes: Int = 2 * 1024 * 1024): String {
+    val hotMusicKeywords = listOf(
+        "周杰伦", "邓紫棋", "林俊杰", "陈奕迅", "薛之谦", "毛不易", "五月天", "凤凰传奇"
+    )
+
+    private fun httpGetBytes(
+        rawUrl: String,
+        timeoutMs: Int = 8500,
+        maxBytes: Int = 2 * 1024 * 1024,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): ByteArray {
         val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "okhttp/4.12.0")
+            setRequestProperty("User-Agent", "OpenTV/1.5.0 (AndroidTV)")
+            extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         return try {
             if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            val sb = StringBuilder(4096)
-            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                val buf = CharArray(4096)
+            val out = ByteArrayOutputStream(4096)
+            conn.inputStream.use { input ->
+                val buf = ByteArray(8192)
                 var total = 0
                 while (true) {
-                    val read = reader.read(buf)
+                    val read = input.read(buf)
                     if (read == -1) break
                     total += read
                     if (total > maxBytes) break
-                    sb.append(buf, 0, read)
+                    out.write(buf, 0, read)
                 }
             }
-            sb.toString()
+            out.toByteArray()
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun httpGetText(
+        rawUrl: String,
+        timeoutMs: Int = 8500,
+        maxBytes: Int = 2 * 1024 * 1024,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String {
+        val bytes = httpGetBytes(rawUrl, timeoutMs, maxBytes, extraHeaders)
+        return String(bytes, Charsets.UTF_8)
     }
 
     suspend fun syncLiveSources(sources: List<LiveSource>): Pair<List<Channel>, List<String>> =
@@ -125,7 +151,7 @@ class OpenTvRepository {
                     routes = items.map { it.second }
                 )
             }
-            val categories = listOf("全部") + channels.map { it.category }.distinct()
+            val categories = listOf("全部", "我的收藏") + channels.map { it.category }.distinct()
             channels to categories
         }
 
@@ -148,6 +174,243 @@ class OpenTvRepository {
                 }
             }.awaitAll().flatten()
         }
+
+    /**
+     * Searches playable music & MV tracks directly via iTunes / Apple Music public catalog API
+     * (works reliably worldwide on Android TV without regional cookie walls).
+     */
+    suspend fun searchMusicTracks(keyword: String, preferMv: Boolean): List<MusicTrack> =
+        withContext(Dispatchers.IO) {
+            val q = keyword.trim().ifEmpty { "周杰伦" }
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val entity = if (preferMv) "musicVideo" else "song"
+            val url = "https://itunes.apple.com/search?term=$encoded&entity=$entity&country=CN&limit=24"
+            val primary = runCatching { parseItunesResults(httpGetText(url, timeoutMs = 8000), preferMv) }
+                .getOrDefault(emptyList())
+            if (primary.isNotEmpty()) return@withContext primary
+            val fallbackUrl = "https://itunes.apple.com/search?term=$encoded&media=music&limit=24"
+            runCatching { parseItunesResults(httpGetText(fallbackUrl, timeoutMs = 8000), false) }
+                .getOrDefault(emptyList())
+        }
+
+    private fun parseItunesResults(raw: String, preferMv: Boolean): List<MusicTrack> {
+        val root = JSONObject(raw)
+        val arr = root.optJSONArray("results") ?: return emptyList()
+        val list = ArrayList<MusicTrack>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val preview = obj.optString("previewUrl").trim()
+            if (!preview.startsWith("http")) continue
+            val title = obj.optString("trackName").trim()
+            val artist = obj.optString("artistName").trim().ifEmpty { "热门歌手" }
+            if (title.isEmpty()) continue
+            val isVideo = preferMv ||
+                obj.optString("kind").contains("video", ignoreCase = true) ||
+                preview.endsWith(".m4v", ignoreCase = true) ||
+                preview.endsWith(".mp4", ignoreCase = true)
+            list.add(
+                MusicTrack(
+                    id = obj.optString("trackId").ifEmpty { "m_$i" },
+                    title = title,
+                    artist = artist,
+                    streamUrl = preview,
+                    isMv = isVideo,
+                    sourceLabel = if (isVideo) "高清 MV" else "Hi-Fi 音源",
+                    lyrics = listOf(
+                        "♪ $title - $artist ♪",
+                        "家庭客厅音乐模式 · 遥控器方向键切歌",
+                        if (isVideo) "KTV 高清 MV 正在播放中..." else "纯享无损音乐播放中..."
+                    )
+                )
+            )
+        }
+        return list
+    }
+
+    /**
+     * Searches online subtitles via Wikidata Chinese->IMDb resolution + OpenSubtitles REST API.
+     */
+    suspend fun searchSubtitles(query: String, lang: String): List<SubtitleSearchItem> =
+        withContext(Dispatchers.IO) {
+            val clean = query.trim()
+            if (clean.isEmpty()) return@withContext emptyList()
+            val imdbId = runCatching { resolveImdbIdViaWikidata(clean) }.getOrNull()
+            val langCode = when (lang) {
+                "zh" -> "chi"
+                "zht" -> "zht"
+                "en" -> "eng"
+                else -> "all"
+            }
+            val path = buildString {
+                append("https://rest.opensubtitles.org/search")
+                if (!imdbId.isNullOrBlank()) {
+                    append("/imdbid-").append(imdbId.removePrefix("tt"))
+                } else {
+                    append("/query-").append(URLEncoder.encode(clean, "UTF-8"))
+                }
+                if (langCode != "all") {
+                    append("/sublanguageid-").append(langCode)
+                }
+            }
+            val raw = runCatching {
+                httpGetText(
+                    path,
+                    timeoutMs = 9000,
+                    extraHeaders = mapOf("X-User-Agent" to "TemporaryUserAgent")
+                )
+            }.getOrNull() ?: return@withContext emptyList()
+
+            val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return@withContext emptyList()
+            val items = ArrayList<SubtitleSearchItem>(minOf(arr.length(), 25))
+            for (i in 0 until minOf(arr.length(), 25)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val dl = obj.optString("SubDownloadLink").trim()
+                if (!dl.startsWith("https://")) continue
+                val title = obj.optString("SubFileName").ifBlank { obj.optString("MovieName", "外挂字幕") }
+                val langName = obj.optString("LanguageName", "字幕")
+                items.add(
+                    SubtitleSearchItem(
+                        id = obj.optString("IDSubtitleFile").ifBlank { "sub_$i" },
+                        title = title,
+                        languageLabel = langName,
+                        downloadUrl = dl,
+                        source = "OpenSubtitles"
+                    )
+                )
+            }
+            items
+        }
+
+    private fun resolveImdbIdViaWikidata(title: String): String? {
+        val enc = URLEncoder.encode(title, "UTF-8")
+        val searchUrl =
+            "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$enc&language=zh&format=json&limit=5"
+        val res = JSONObject(httpGetText(searchUrl, timeoutMs = 6000))
+        val list = res.optJSONArray("search") ?: return null
+        val ids = mutableListOf<String>()
+        for (i in 0 until list.length()) {
+            val id = list.optJSONObject(i)?.optString("id").orEmpty()
+            if (id.startsWith("Q")) ids.add(id)
+        }
+        if (ids.isEmpty()) return null
+        val entityUrl =
+            "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.joinToString("|")}&props=claims&format=json"
+        val entities = JSONObject(httpGetText(entityUrl, timeoutMs = 6000)).optJSONObject("entities") ?: return null
+        for (qid in ids) {
+            val claims = entities.optJSONObject(qid)?.optJSONObject("claims") ?: continue
+            val p345 = claims.optJSONArray("P345") ?: continue
+            val imdb = p345.optJSONObject(0)
+                ?.optJSONObject("mainsnak")
+                ?.optJSONObject("datavalue")
+                ?.optString("value")
+                .orEmpty()
+            if (imdb.startsWith("tt")) return imdb
+        }
+        return null
+    }
+
+    suspend fun fetchAndParseSubtitle(downloadUrl: String): List<SubtitleCue> =
+        withContext(Dispatchers.IO) {
+            val rawBytes = httpGetBytes(downloadUrl, timeoutMs = 10000, maxBytes = 2 * 1024 * 1024)
+            val dataBytes = if (rawBytes.size >= 2 &&
+                (rawBytes[0].toInt() and 0xFF) == 0x1F &&
+                (rawBytes[1].toInt() and 0xFF) == 0x8B
+            ) {
+                GZIPInputStream(ByteArrayInputStream(rawBytes)).use { it.readBytes() }
+            } else {
+                rawBytes
+            }
+            val text = decodeSubtitleText(dataBytes)
+            parseSubtitleCues(text)
+        }
+
+    private fun decodeSubtitleText(bytes: ByteArray): String {
+        if (bytes.size >= 2) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0xFF && b1 == 0xFE) return String(bytes, Charsets.UTF_16LE)
+            if (b0 == 0xFE && b1 == 0xFF) return String(bytes, Charsets.UTF_16BE)
+        }
+        val utf8 = String(bytes, Charsets.UTF_8)
+        if (!utf8.contains('\uFFFD')) return utf8
+        return runCatching { String(bytes, Charset.forName("GB18030")) }.getOrDefault(utf8)
+    }
+
+    private fun parseSubtitleCues(raw: String): List<SubtitleCue> {
+        val text = raw.replace("\r\n", "\n").replace('\r', '\n').trim()
+        val cues = ArrayList<SubtitleCue>(256)
+        val timeRegex = Regex("""(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})""")
+        val blocks = text.split(Regex("\n{2,}"))
+        for (block in blocks) {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val tIdx = lines.indexOfFirst { it.contains("-->") }
+            if (tIdx == -1) continue
+            val m = timeRegex.find(lines[tIdx]) ?: continue
+            val start = toMs(m.groupValues[1], m.groupValues[2], m.groupValues[3], m.groupValues[4])
+            val end = toMs(m.groupValues[5], m.groupValues[6], m.groupValues[7], m.groupValues[8])
+            val body = lines.drop(tIdx + 1)
+                .joinToString("\n")
+                .replace(Regex("<[^>]+>"), "")
+                .replace(Regex("\\{[^}]+\\}"), "")
+                .trim()
+            if (body.isNotEmpty() && end > start) {
+                cues.add(SubtitleCue(start, end, body))
+            }
+        }
+        return cues.sortedBy { it.startMs }
+    }
+
+    private fun toMs(h: String, m: String, s: String, ms: String): Long {
+        val normMs = ms.padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+        return (h.toLongOrNull() ?: 0L) * 3_600_000L +
+            (m.toLongOrNull() ?: 0L) * 60_000L +
+            (s.toLongOrNull() ?: 0L) * 1_000L +
+            normMs
+    }
+
+    suspend fun checkGitHubUpdate(currentVersion: String = "1.5.0"): UpdateInfo =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = httpGetText(
+                    "https://api.github.com/repos/haocaobaogu/OpenTV/releases/latest",
+                    timeoutMs = 7000,
+                    extraHeaders = mapOf("Accept" to "application/vnd.github+json")
+                )
+                val obj = JSONObject(raw)
+                val tag = obj.optString("tag_name", currentVersion).removePrefix("v").trim()
+                val assets = obj.optJSONArray("assets")
+                var apkUrl = obj.optString("html_url", "https://github.com/haocaobaogu/OpenTV/releases/latest")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = a.optString("browser_download_url", apkUrl)
+                            break
+                        }
+                    }
+                }
+                UpdateInfo(
+                    currentVersion = currentVersion,
+                    latestVersion = tag.ifEmpty { currentVersion },
+                    hasUpdate = compareSemver(tag, currentVersion) > 0,
+                    releaseName = obj.optString("name", "OpenTV v$tag"),
+                    downloadUrl = apkUrl,
+                    notes = obj.optString("body", "")
+                )
+            }.getOrDefault(UpdateInfo(currentVersion = currentVersion, latestVersion = currentVersion))
+        }
+
+    private fun compareSemver(a: String, b: String): Int {
+        val pa = a.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val pb = b.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
 
     private fun parseVodPage(rawText: String, siteName: String, fallbackPage: Int): VodPageResult {
         val root = JSONObject(rawText)
