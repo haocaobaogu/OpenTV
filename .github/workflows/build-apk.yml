@@ -3,6 +3,9 @@ name: Build OpenTV Android APK
 on:
   push:
     branches: [ main, master ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -50,6 +53,7 @@ jobs:
           fi
 
       - name: Build OpenTV Release & Debug APKs
+        working-directory: android
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/opentv.keystore
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
@@ -60,9 +64,9 @@ jobs:
       - name: Rename APK artifacts
         run: |
           mkdir -p dist-apk
-          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.2-release.apk
-          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist-apk/OpenTV-debug.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.2-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-release.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/OpenTV-debug.apk
 
       - name: Upload OpenTV APK Artifacts
         uses: actions/upload-artifact@v4

@@ -1,0 +1,6 @@
+{
+  "name": "清影 TV",
+  "description": "现代简洁的免费在线电视直播应用，支持自动获取最新 IPTV/TVBox 直播源、多线路智能切换与自定义订阅源管理。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

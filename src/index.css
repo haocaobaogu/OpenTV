@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  /* Android TV Hybrid Engine: transparent WebView canvas over hardware Media3 ExoPlayer surface */
+  html[data-native-video="true"],
+  html[data-native-video="true"] body,
+  html[data-native-video="true"] #root {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Refined, unobtrusive scrollbars for dense channel lists */
+.tv-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.tv-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tv-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 3px;
+}
+
+.tv-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+.dark .tv-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.dark .tv-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.32);
+}
+
+/* Hide horizontal scrollbar for category strips while preserving scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes tv-specular-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* Apple TV (tvOS) Focus Highlight System:
+ * - Instant-switch tabs ([data-tv-tab="true"]) rely purely on their gliding pill (zero ring/scale).
+ * - Content cards ([data-tv-card="true"]) use their native Apple TV parallax scale + rim.
+ * - Confirm-action controls get ONE crisp, pixel-aligned white ring directly on the element
+ *   (no floating overlay lag, no double-border overlap, no clipped pseudo-element bleed).
+ */
+:where(button, a, input, select, textarea, [tabindex="0"]) {
+  outline: none;
+  transition-property: transform, box-shadow, background-color, border-color, color, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Confirm-action controls (require pressing OK/Enter) */
+html[data-tv-input="remote"]
+  [data-tv-focused="true"]:not([data-tv-tab="true"]):not([data-tv-card="true"]):not([data-tv-no-ring="true"]) {
+  position: relative;
+  z-index: 25;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 10px 26px -6px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(255, 255, 255, 0.16);
+}
+
+html[data-tv-input="remote"]
+  [data-tv-focused="true"]:not([data-tv-tab="true"]):not([data-tv-card="true"]):not([data-tv-no-ring="true"]):not([data-tv-no-scale="true"]):not(input):not(textarea):not(select) {
+  transform: scale(1.025);
+}
+
+/* Instant-switch tabs: subtle brightness lift only, zero boxy ring */
+html[data-tv-input="remote"] [data-tv-tab="true"][data-tv-focused="true"] {
+  filter: brightness(1.05);
+}
+
+/* Content cards keep highest stacking context when focused */
+html[data-tv-input="remote"] [data-tv-card="true"][data-tv-focused="true"] {
+  position: relative;
+  z-index: 25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
