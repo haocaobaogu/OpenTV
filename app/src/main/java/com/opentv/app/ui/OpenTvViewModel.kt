@@ -116,13 +116,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun switchTab(tab: TvTab, keepLiveTopNav: Boolean = false) {
+    fun switchTab(tab: TvTab) {
         _uiState.update {
             it.copy(
                 activeTab = tab,
+                isLiveFullscreen = false,
                 showChannelOverlay = false,
                 showMenuOverlay = false,
-                showLiveTopNav = if (tab == TvTab.LIVE) keepLiveTopNav else false,
                 showEpisodeDrawer = false,
                 showSubtitleModal = false
             )
@@ -135,22 +135,33 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setShowLiveTopNav(show: Boolean) {
+    fun enterLiveFullscreen(channel: Channel? = null, routeIndex: Int = 0) {
+        val state = _uiState.value
+        val target = channel ?: state.activeChannel ?: visibleChannels().firstOrNull() ?: state.channels.firstOrNull()
+        if (target == null) {
+            _uiState.update { it.copy(osdNotice = "正在加载直播频道，请稍候...") }
+            return
+        }
+        val safeRoute = routeIndex.coerceIn(0, (target.routes.size - 1).coerceAtLeast(0))
         _uiState.update {
             it.copy(
-                showLiveTopNav = show,
-                showChannelOverlay = if (show) false else it.showChannelOverlay,
-                showMenuOverlay = if (show) false else it.showMenuOverlay
+                activeTab = TvTab.LIVE,
+                activeChannel = target,
+                activeRouteIndex = safeRoute,
+                isLiveFullscreen = true,
+                showChannelOverlay = false,
+                showMenuOverlay = false,
+                osdNotice = "${target.name} · ${target.routes.getOrNull(safeRoute)?.label ?: "线路 1"}"
             )
         }
     }
 
-    fun openLiveTopNavFromDrawer() {
+    fun exitLiveFullscreen() {
         _uiState.update {
             it.copy(
+                isLiveFullscreen = false,
                 showChannelOverlay = false,
-                showMenuOverlay = false,
-                showLiveTopNav = true
+                showMenuOverlay = false
             )
         }
     }
@@ -385,8 +396,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val next = show ?: !it.showChannelOverlay
             it.copy(
                 showChannelOverlay = next,
-                showMenuOverlay = false,
-                showLiveTopNav = false
+                showMenuOverlay = false
             )
         }
     }
@@ -396,8 +406,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val next = show ?: !it.showMenuOverlay
             it.copy(
                 showMenuOverlay = next,
-                showChannelOverlay = false,
-                showLiveTopNav = false
+                showChannelOverlay = false
             )
         }
     }
@@ -642,7 +651,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun checkForUpdates(silent: Boolean) {
         viewModelScope.launch {
             _uiState.update { it.copy(checkingUpdate = true) }
-            val info = repo.checkGitHubUpdate("1.5.1")
+            val info = repo.checkGitHubUpdate("1.5.2")
             _uiState.update {
                 it.copy(
                     checkingUpdate = false,
@@ -670,7 +679,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val s = _uiState.value
         return when {
             s.childLock.isLocked -> null
-            s.activeTab == TvTab.LIVE -> s.activeChannel?.routes?.getOrNull(s.activeRouteIndex)?.url
+            s.activeTab == TvTab.LIVE && s.isLiveFullscreen -> s.activeChannel?.routes?.getOrNull(s.activeRouteIndex)?.url
             s.activeTab == TvTab.VOD -> s.activeVodItem?.routes?.getOrNull(s.activeVodRouteIndex)?.episodes?.getOrNull(s.activeEpisodeIndex)?.url
             s.activeTab == TvTab.MUSIC -> s.activeMusicTrack?.streamUrl
             else -> null

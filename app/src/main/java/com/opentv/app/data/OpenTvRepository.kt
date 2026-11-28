@@ -96,7 +96,7 @@ class OpenTvRepository {
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "OpenTV/1.5.1 (AndroidTV)")
+            setRequestProperty("User-Agent", "OpenTV/1.5.2 (AndroidTV)")
             extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         return try {
@@ -423,7 +423,7 @@ class OpenTvRepository {
             normMs
     }
 
-    suspend fun checkGitHubUpdate(currentVersion: String = "1.5.1"): UpdateInfo =
+    suspend fun checkGitHubUpdate(currentVersion: String = "1.5.2"): UpdateInfo =
         withContext(Dispatchers.IO) {
             runCatching {
                 val raw = httpGetText(

@@ -108,32 +108,23 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
     var showExitConfirmToast by remember { mutableStateOf(false) }
 
-    // Explicit TV D-Pad FocusRequesters (guarantees zero lost focus across layers)
+    // Explicit TV D-Pad FocusRequesters for Dedicated Fullscreen Players
     val liveRootFocusRequester = remember { FocusRequester() }
-    val topNavFocusRequester = remember { FocusRequester() }
     val channelDrawerFocusRequester = remember { FocusRequester() }
     val menuDrawerFocusRequester = remember { FocusRequester() }
     val vodDockFocusRequester = remember { FocusRequester() }
 
     val streamUrl = vm.currentStreamUrl()
+    val isLiveFullscreen = state.activeTab == TvTab.LIVE && state.isLiveFullscreen
     val isDedicatedVodPlayer = state.activeTab == TvTab.VOD && state.activeVodItem != null
     val isMusicFullscreen = state.activeTab == TvTab.MUSIC && state.musicFullscreenStage
-    val isLiveMode = state.activeTab == TvTab.LIVE
 
-    // Apple TV Layer Separation Architecture (ZERO overlap, ZERO focus conflict):
-    // 1. Browse/management tabs (VOD catalog, Music catalog, Sources, Settings) -> Top Bar always visible above content.
-    // 2. Fullscreen VOD/Music playback -> Top Bar strictly hidden.
-    // 3. Live TV -> 3 mutually exclusive layers:
-    //    (a) Pure Fullscreen Watching -> Top Bar hidden.
-    //    (b) Channel List / Right Menu Drawer -> Full-height drawer, Top Bar strictly hidden.
-    //    (c) Top Navigation Bar (state.showLiveTopNav) -> Summoned by Back or Drawer button, immediately focused;
-    //        ArrowDown or clicking Live tab hides it cleanly back to Pure Fullscreen Watching.
-    val showTopBar = when {
-        state.childLock.isLocked -> false
-        isDedicatedVodPlayer || isMusicFullscreen -> false
-        isLiveMode -> state.showLiveTopNav && !state.showChannelOverlay && !state.showMenuOverlay
-        else -> true
-    }
+    // Apple TV Two-Layer Separation (ZERO top-bar / D-Pad conflict):
+    // 1. All 5 Browse Tabs (including Live TV Channel Hub) -> Sticky Top Bar ALWAYS visible above content.
+    //    Pressing Up from top row reaches Top Bar effortlessly.
+    // 2. Dedicated Fullscreen Players (Live Fullscreen, VOD Fullscreen, Music Stage) -> Top Bar strictly hidden;
+    //    Up/Down/Left/Right belong 100% to playback, and Back cleanly returns to Browse Hub.
+    val showTopBar = !state.childLock.isLocked && !isLiveFullscreen && !isDedicatedVodPlayer && !isMusicFullscreen
 
     LaunchedEffect(showExitConfirmToast) {
         if (showExitConfirmToast) {
@@ -150,10 +141,9 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
         }
     }
 
-    // Automatically move TV D-Pad focus when switching between Live TV layers
+    // Automatically move TV D-Pad focus cleanly inside Dedicated Fullscreen Live TV Player
     LaunchedEffect(
-        state.activeTab,
-        state.showLiveTopNav,
+        isLiveFullscreen,
         state.showChannelOverlay,
         state.showMenuOverlay,
         state.showChildLockModal,
@@ -163,10 +153,9 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
     ) {
         val modalOpen = state.childLock.isLocked || state.showChildLockModal || state.showUpdateModal || state.showSubtitleModal
         if (modalOpen) return@LaunchedEffect
-        if (state.activeTab == TvTab.LIVE) {
+        if (isLiveFullscreen) {
             delay(70)
             when {
-                state.showLiveTopNav -> runCatching { topNavFocusRequester.requestFocus() }
                 state.showChannelOverlay -> runCatching { channelDrawerFocusRequester.requestFocus() }
                 state.showMenuOverlay -> runCatching { menuDrawerFocusRequester.requestFocus() }
                 else -> runCatching { liveRootFocusRequester.requestFocus() }
@@ -293,12 +282,12 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 }
             }
             isMusicFullscreen -> vm.setMusicFullscreenStage(false)
-            isLiveMode && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
-            isLiveMode && state.showChannelOverlay -> vm.toggleChannelOverlay(false)
-            isLiveMode && !state.showLiveTopNav -> {
+            isLiveFullscreen && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
+            isLiveFullscreen && state.showChannelOverlay -> vm.toggleChannelOverlay(false)
+            isLiveFullscreen -> {
                 showExitConfirmToast = false
                 lastBackPressMs = 0L
-                vm.setShowLiveTopNav(true)
+                vm.exitLiveFullscreen()
             }
             else -> {
                 val now = System.currentTimeMillis()
@@ -337,8 +326,8 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 val anyModalOpen = state.showSubtitleModal || state.showChildLockModal || state.showUpdateModal
                 if (anyModalOpen) return@onPreviewKeyEvent false
 
-                val liveTopNavOpen = isLiveMode && state.showLiveTopNav
-                val pureLive = isLiveMode && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav
+                // Pure Dedicated Fullscreen Live TV Player (100% isolated from Browse Hub & Top Bar)
+                val pureLive = isLiveFullscreen && !state.showChannelOverlay && !state.showMenuOverlay
                 val pureVodPlay = isDedicatedVodPlayer && !state.showEpisodeDrawer && !vodDockHasFocus
 
                 when (code) {
@@ -359,11 +348,6 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                         else -> false
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> when {
-                        liveTopNavOpen -> {
-                            showExitConfirmToast = false
-                            vm.setShowLiveTopNav(false)
-                            true
-                        }
                         pureLive -> { vm.stepChannel(1); true }
                         pureVodPlay -> {
                             showOsd = true
@@ -396,7 +380,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                         true
                     } else false
                     KeyEvent.KEYCODE_MENU -> when {
-                        isLiveMode -> { vm.toggleMenuOverlay(); true }
+                        isLiveFullscreen -> { vm.toggleMenuOverlay(); true }
                         isDedicatedVodPlayer -> { vm.toggleEpisodeDrawer(); true }
                         else -> false
                     }
@@ -404,10 +388,10 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 }
             }
     ) {
-        // 1. Background / Fullscreen Media3 Hardware Video Surface (Live TV, VOD playback, Music MV stage)
-        val showVideoSurface = isLiveMode || isDedicatedVodPlayer || isMusicFullscreen
+        // 1. Background / Fullscreen Media3 Hardware Video Surface (Dedicated Fullscreen Players ONLY)
+        val showVideoSurface = isLiveFullscreen || isDedicatedVodPlayer || isMusicFullscreen
         if (showVideoSurface) {
-            val videoSurfaceModifier = if (isLiveMode && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav) {
+            val videoSurfaceModifier = if (isLiveFullscreen && !state.showChannelOverlay && !state.showMenuOverlay) {
                 Modifier
                     .fillMaxSize()
                     .focusRequester(liveRootFocusRequester)
@@ -429,9 +413,8 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 modifier = videoSurfaceModifier
                     .clickable {
                         when {
-                            isLiveMode && state.showLiveTopNav -> vm.setShowLiveTopNav(false)
-                            isLiveMode && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
-                            isLiveMode -> vm.toggleChannelOverlay()
+                            isLiveFullscreen && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
+                            isLiveFullscreen -> vm.toggleChannelOverlay()
                             isDedicatedVodPlayer -> vm.toggleEpisodeDrawer()
                             isMusicFullscreen -> showOsd = !showOsd
                         }
@@ -491,10 +474,45 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
 
         // 4. Screen Content Switcher
         when {
-            isLiveMode -> {
+            state.activeTab == TvTab.LIVE && !isLiveFullscreen -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 56.dp)
+                ) {
+                    LiveCatalogScreen(state = state, vm = vm)
+                }
+            }
+
+            isLiveFullscreen -> {
+                // Auto-fading Top-Left Back-to-Hub HUD inside Dedicated Fullscreen Live TV
+                AnimatedVisibility(
+                    visible = showOsd && !state.showChannelOverlay && !state.showMenuOverlay,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it / 2 },
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 28.dp, top = 22.dp)
+                        .zIndex(20f)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvActionButton(
+                            label = "← 返回频道大厅",
+                            onClick = { vm.exitLiveFullscreen() }
+                        )
+                        TvActionButton(
+                            label = "频道列表",
+                            onClick = { vm.toggleChannelOverlay(true) }
+                        )
+                    }
+                }
+
                 // Bottom Live TV OSD
                 AnimatedVisibility(
-                    visible = showOsd && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav,
+                    visible = showOsd && !state.showChannelOverlay && !state.showMenuOverlay,
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -604,7 +622,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
             }
         }
 
-        // 5. Apple TV Glass Top Navigation Bar (56dp height, explicitly focused when summoned on Live TV)
+        // 5. Apple TV Glass Top Navigation Bar (56dp height, permanent on all 5 Browse Tabs)
         AnimatedVisibility(
             visible = showTopBar,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
@@ -615,8 +633,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
         ) {
             AppleTvTopBar(
                 state = state,
-                vm = vm,
-                activeTabFocusRequester = topNavFocusRequester
+                vm = vm
             )
         }
 
@@ -638,11 +655,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                     .padding(horizontal = 22.dp, vertical = 11.dp)
             ) {
                 Text(
-                    text = if (isLiveMode && state.showLiveTopNav) {
-                        "再按一次返回键退出 OpenTV · 按 ↓ 键继续看直播"
-                    } else {
-                        "再按一次返回键退出 OpenTV"
-                    },
+                    text = "再按一次返回键退出 OpenTV",
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -684,8 +697,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
 @Composable
 private fun AppleTvTopBar(
     state: OpenTvUiState,
-    vm: OpenTvViewModel,
-    activeTabFocusRequester: FocusRequester
+    vm: OpenTvViewModel
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -697,24 +709,12 @@ private fun AppleTvTopBar(
             .border(0.5.dp, Color.White.copy(alpha = 0.10f))
             .padding(horizontal = 24.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "OpenTV",
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            if (state.activeTab == TvTab.LIVE && state.showLiveTopNav) {
-                Text(
-                    text = "按 ↓ 回到直播",
-                    color = TvTextMuted,
-                    fontSize = 11.sp
-                )
-            }
-        }
+        Text(
+            text = "OpenTV",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
 
         // Instant-switch tab rail (Apple tvOS HIG: focus switches immediately with clean pill, zero confirm box)
         Row(
@@ -730,17 +730,7 @@ private fun AppleTvTopBar(
                 TvInstantTab(
                     label = tab.label,
                     active = isCurrent,
-                    modifier = if (isCurrent) Modifier.focusRequester(activeTabFocusRequester) else Modifier,
-                    onActivate = {
-                        // Moving across tabs via D-Pad keeps Top Bar visible even on Live TV so focus never vanishes
-                        vm.switchTab(tab, keepLiveTopNav = true)
-                    },
-                    onClickWhenActive = {
-                        // Clicking Live TV while already on Live TV dismisses the Top Bar back to pure fullscreen viewing
-                        if (tab == TvTab.LIVE && state.showLiveTopNav) {
-                            vm.setShowLiveTopNav(false)
-                        }
-                    }
+                    onActivate = { vm.switchTab(tab) }
                 )
             }
         }
@@ -934,6 +924,218 @@ private fun TvEmeraldSwitch(
 }
 
 @Composable
+private fun LiveCatalogScreen(state: OpenTvUiState, vm: OpenTvViewModel) {
+    val visible = vm.visibleChannels()
+    val heroCh = state.activeChannel ?: visible.firstOrNull() ?: state.channels.firstOrNull()
+    val heroIsFav = heroCh != null && state.favoriteChannelNames.contains(heroCh.name)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp, vertical = 16.dp)
+    ) {
+        // Hero Quick-Watch Banner (1-click entry into Dedicated Fullscreen Live TV Player)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF141D2F), Color(0xFF0E1420), Color(0xFF111827))
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(TvEmerald)
+                    )
+                    Text(
+                        text = if (state.isSyncingLive) "正在同步全国高清电视源..." else "实时高清直播 · 共 ${state.channels.size} 个频道",
+                        color = TvEmerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Text(
+                    text = heroCh?.name ?: "OpenTV 电视直播",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = heroCh?.let {
+                        "${it.category} · ${it.routes.size} 条线路可选 · 进入全屏后专享 ↑↓ 换台 / ←→ 换源 / 返回键回大厅"
+                    } ?: "按 ↑ 可随时选择顶部栏目，点击任意频道进入独立全屏直播",
+                    color = TvTextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.width(18.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TvActionButton(
+                    label = if (heroCh != null) "▶ 进入全屏直播" else "刷新频道",
+                    selected = true,
+                    onClick = {
+                        if (heroCh != null) vm.enterLiveFullscreen(heroCh, state.activeRouteIndex)
+                        else vm.syncLive()
+                    }
+                )
+                if (heroCh != null) {
+                    TvActionButton(
+                        label = if (heroIsFav) "★ 已收藏" else "☆ 收藏",
+                        accentColor = if (heroIsFav) TvAmber else null,
+                        selected = heroIsFav,
+                        onClick = { vm.toggleChannelFavorite(heroCh.name) }
+                    )
+                }
+                TvActionButton(
+                    label = if (state.isSyncingLive) "同步中..." else "刷新源",
+                    onClick = { vm.syncLive() }
+                )
+            }
+        }
+
+        // Instant-Switch Category Pill Rail
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(state.categories) { cat ->
+                val label = if (cat == "我的收藏") "★ 我的收藏 (${state.favoriteChannelNames.size})" else cat
+                TvInstantTab(
+                    label = label,
+                    active = state.selectedCategory == cat,
+                    onActivate = { vm.selectCategory(cat) }
+                )
+            }
+        }
+
+        // 10-Foot Channel Grid (Clicking any card launches Dedicated Fullscreen Live TV Player)
+        if (state.isSyncingLive && state.channels.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    Text("正在拉取央视 / 卫视 / 高清直播源...", color = TvTextMuted, fontSize = 14.sp)
+                }
+            }
+        } else if (visible.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (state.selectedCategory == "我的收藏") "还没有收藏的频道，可点击卡片星标一键收藏" else "当前分类暂无频道，请切换分类或刷新源",
+                    color = TvTextMuted,
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(210.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(visible.indices.toList(), key = { idx -> visible[idx].id }) { idx ->
+                    val ch = visible[idx]
+                    val isCurrent = ch.id == state.activeChannel?.id
+                    val isFav = state.favoriteChannelNames.contains(ch.name)
+                    var focused by remember { mutableStateOf(false) }
+                    val scale by animateFloatAsState(
+                        targetValue = if (focused) 1.04f else 1f,
+                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.72f),
+                        label = "liveCardScale"
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .height(92.dp)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                when {
+                                    focused -> TvFocusBg
+                                    isCurrent -> Color(0xFF1A2640)
+                                    else -> TvCardSurface
+                                }
+                            )
+                            .border(
+                                width = if (focused) 2.dp else 1.dp,
+                                color = when {
+                                    focused -> Color.White
+                                    isCurrent -> TvBlue.copy(alpha = 0.75f)
+                                    else -> Color.White.copy(alpha = 0.08f)
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .onFocusChanged { focused = it.isFocused }
+                            .focusable()
+                            .clickable { vm.enterLiveFullscreen(ch, 0) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "%03d · %s".format(idx + 1, ch.category),
+                                color = if (focused) TvFocusText.copy(alpha = 0.65f) else TvTextMuted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = if (isFav) "★" else "☆",
+                                color = if (isFav) TvAmber else if (focused) TvFocusText.copy(alpha = 0.55f) else TvTextMuted,
+                                fontSize = 14.sp,
+                                modifier = Modifier.clickable { vm.toggleChannelFavorite(ch.name) }
+                            )
+                        }
+                        Text(
+                            text = ch.name,
+                            color = if (focused) TvFocusText else TvTextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${ch.routes.size} 条线路${if (isCurrent) " · 上次观看" else ""}",
+                            color = if (focused) TvFocusText.copy(alpha = 0.7f) else if (isCurrent) TvEmerald else TvTextMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveBottomOsd(state: OpenTvUiState) {
     val ch = state.activeChannel
     val route = ch?.routes?.getOrNull(state.activeRouteIndex)
@@ -974,7 +1176,7 @@ private fun LiveBottomOsd(state: OpenTvUiState) {
                 )
             }
             Text(
-                text = "↑↓ 换台 · ←→ 换源 · OK 频道列表 · 菜单键控台 · 返回键切栏目",
+                text = "↑↓ 换台 · ←→ 换源 · OK 频道列表 · 菜单键控台 · 返回键回大厅",
                 color = TvTextMuted,
                 fontSize = 12.sp
             )
@@ -1011,10 +1213,10 @@ private fun LiveChannelDrawer(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             TvActionButton(
-                label = "⇄ 切换栏目（点播·音乐·设置）",
+                label = "← 返回频道大厅（切栏目）",
                 accentColor = TvBlue,
                 modifier = if (visible.isEmpty()) Modifier.weight(1f).focusRequester(initialFocusRequester) else Modifier.weight(1f),
-                onClick = { vm.openLiveTopNavFromDrawer() }
+                onClick = { vm.exitLiveFullscreen() }
             )
             if (activeCh != null) {
                 TvActionButton(
@@ -1197,12 +1399,12 @@ private fun LiveMenuDrawer(
         Text("直播控制面板", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
         TvActionButton(
-            label = "⇄ 切换功能栏目（点播·音乐·设置）",
+            label = "← 退出全屏返回频道大厅",
             accentColor = TvBlue,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(initialFocusRequester),
-            onClick = { vm.openLiveTopNavFromDrawer() }
+            onClick = { vm.exitLiveFullscreen() }
         )
 
         if (ch != null) {
@@ -2052,7 +2254,7 @@ private fun SettingsScreen(state: OpenTvUiState, vm: OpenTvViewModel) {
                     }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvActionButton(label = "检查更新 (v1.5.1)", selected = true, onClick = { vm.toggleUpdateModal(true) })
+                            TvActionButton(label = "检查更新 (v1.5.2)", selected = true, onClick = { vm.toggleUpdateModal(true) })
                             TvActionButton(label = "清空全部收藏", onClick = { vm.clearAllFavorites() })
                             TvActionButton(label = "恢复默认设置", onClick = { vm.resetSettings() })
                         }

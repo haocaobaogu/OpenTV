@@ -121,26 +121,26 @@ data class ChildLockState(
 )
 
 data class UpdateInfo(
-    val currentVersion: String = "1.5.1",
-    val latestVersion: String = "1.5.1",
+    val currentVersion: String = "1.5.2",
+    val latestVersion: String = "1.5.2",
     val hasUpdate: Boolean = false,
-    val releaseName: String = "OpenTV v1.5.1",
+    val releaseName: String = "OpenTV v1.5.2",
     val downloadUrl: String = "https://github.com/haocaobaogu/OpenTV/releases/latest",
     val notes: String = ""
 )
 
 data class OpenTvUiState(
     val activeTab: TvTab = TvTab.LIVE,
-    // Live TV (mutually exclusive layers: pure watching vs channel drawer vs menu drawer vs top nav bar)
+    // Live TV (Apple TV Two-Layer architecture: Channel Hub with sticky Top Bar vs Dedicated Fullscreen Live Player)
     val isSyncingLive: Boolean = true,
     val channels: List<Channel> = emptyList(),
     val categories: List<String> = emptyList(),
     val selectedCategory: String = "全部",
     val activeChannel: Channel? = null,
     val activeRouteIndex: Int = 0,
+    val isLiveFullscreen: Boolean = false,
     val showChannelOverlay: Boolean = false,
     val showMenuOverlay: Boolean = false,
-    val showLiveTopNav: Boolean = false,
     val favoriteChannelNames: Set<String> = emptySet(),
     // VOD
     val liveSources: List<LiveSource> = emptyList(),

@@ -27,30 +27,40 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Prepare signing keystore (for directly installable Release APK)
+      - name: Prepare signing keystore (fixed GitHub Secret preferred; temp fallback if unset)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "${{ runner.temp }}/opentv.keystore" \
-            -alias opentv \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass opentv123 \
-            -keypass opentv123 \
-            -dname "CN=OpenTV, OU=TV, O=OpenTV, L=Beijing, S=Beijing, C=CN"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "✅ Using persistent signing keystore from GitHub Secrets."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "${{ runner.temp }}/opentv.keystore"
+            keytool -list -keystore "${{ runner.temp }}/opentv.keystore" -storepass "$KEYSTORE_PASSWORD" | grep -iE 'Keystore type|Alias name|SHA256' || true
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; generating temporary keystore (upgrades will require uninstalling previous APK)."
+            keytool -genkeypair -v \
+              -keystore "${{ runner.temp }}/opentv.keystore" \
+              -alias opentv \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass opentv123 \
+              -keypass opentv123 \
+              -dname "CN=OpenTV, OU=TV, O=OpenTV, L=Beijing, S=Beijing, C=CN"
+          fi
 
       - name: Build OpenTV Release & Debug APKs
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/opentv.keystore
-          KEYSTORE_PASSWORD: opentv123
-          KEY_ALIAS: opentv
-          KEY_PASSWORD: opentv123
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'opentv' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
         run: gradle assembleRelease assembleDebug --no-daemon
 
       - name: Rename APK artifacts
         run: |
           mkdir -p dist-apk
-          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.1-release.apk
+          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.2-release.apk
           cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-release.apk
           cp app/build/outputs/apk/debug/app-debug.apk dist-apk/OpenTV-debug.apk
 
@@ -65,12 +75,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.5.1"
-          NOTES="OpenTV v1.5.1 Android TV 正式版：重构电视直播与顶部导航栏交互（彻底解决列表与顶部栏焦点冲突，支持返回键呼出并自动聚焦顶部栏、方向键顺滑切栏目、下键回到纯享直播）；移除易误触的长按收藏改为频道栏与菜单一键收藏；新增退出应用二次返回确认防误触；内置国内高速 CDN 镜像自动回退并扩充多套央视/卫视/港澳台高清直播源。"
+          TAG="v1.5.2"
+          NOTES="OpenTV v1.5.2 Android TV 正式版（固定密钥签名，后续升级可直接覆盖安装）：全新 Apple TV 双层分离交互——「电视直播」拆分为频道大厅（顶部导航栏常驻，按 ↑ 随时切换点播/音乐/仓库/设置，彻底消除与换台冲突）与独立全屏直播页（点击频道进入，专享 ↑↓ 换台、←→ 换源、OK 全高频道栏，按返回键回到大厅）；保留退出应用二次确认防误触、无长按误触收藏与国内多线路高速直播源。"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.1-release.apk --clobber
+            gh release upload "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.2-release.apk --clobber
           else
-            gh release create "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.1-release.apk \
-              --title "OpenTV v1.5.1" \
+            gh release create "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.2-release.apk \
+              --title "OpenTV v1.5.2" \
               --notes "$NOTES"
           fi
