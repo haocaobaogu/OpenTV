@@ -121,23 +121,17 @@ data class ChildLockState(
 )
 
 data class UpdateInfo(
-    val currentVersion: String = "1.5.0",
-    val latestVersion: String = "1.5.0",
+    val currentVersion: String = "1.5.1",
+    val latestVersion: String = "1.5.1",
     val hasUpdate: Boolean = false,
-    val releaseName: String = "OpenTV v1.5.0",
+    val releaseName: String = "OpenTV v1.5.1",
     val downloadUrl: String = "https://github.com/haocaobaogu/OpenTV/releases/latest",
     val notes: String = ""
 )
 
-data class FavoriteBurstState(
-    val title: String,
-    val added: Boolean,
-    val timestamp: Long
-)
-
 data class OpenTvUiState(
     val activeTab: TvTab = TvTab.LIVE,
-    // Live TV
+    // Live TV (mutually exclusive layers: pure watching vs channel drawer vs menu drawer vs top nav bar)
     val isSyncingLive: Boolean = true,
     val channels: List<Channel> = emptyList(),
     val categories: List<String> = emptyList(),
@@ -146,6 +140,7 @@ data class OpenTvUiState(
     val activeRouteIndex: Int = 0,
     val showChannelOverlay: Boolean = false,
     val showMenuOverlay: Boolean = false,
+    val showLiveTopNav: Boolean = false,
     val favoriteChannelNames: Set<String> = emptySet(),
     // VOD
     val liveSources: List<LiveSource> = emptyList(),
@@ -190,7 +185,6 @@ data class OpenTvUiState(
     val updateInfo: UpdateInfo = UpdateInfo(),
     val checkingUpdate: Boolean = false,
     val showUpdateModal: Boolean = false,
-    // Feedback & Animations
-    val favoriteBurst: FavoriteBurstState? = null,
+    // Feedback
     val osdNotice: String? = null
 )

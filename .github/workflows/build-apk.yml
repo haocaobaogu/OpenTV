@@ -50,7 +50,7 @@ jobs:
       - name: Rename APK artifacts
         run: |
           mkdir -p dist-apk
-          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-v1.5.1-release.apk
           cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-release.apk
           cp app/build/outputs/apk/debug/app-debug.apk dist-apk/OpenTV-debug.apk
 
@@ -65,12 +65,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.5.0"
-          NOTES="OpenTV v1.5.0 Android TV 正式版：新增音乐模式（播放音乐 + KTV 模式 + MV 搜索）、可爱动画定时童锁、系统设置、在线字幕搜索同步、长按确定键蓄力收藏、默认最高画质锁定与苹果 tvOS 即切顶部导航交互。"
+          TAG="v1.5.1"
+          NOTES="OpenTV v1.5.1 Android TV 正式版：重构电视直播与顶部导航栏交互（彻底解决列表与顶部栏焦点冲突，支持返回键呼出并自动聚焦顶部栏、方向键顺滑切栏目、下键回到纯享直播）；移除易误触的长按收藏改为频道栏与菜单一键收藏；新增退出应用二次返回确认防误触；内置国内高速 CDN 镜像自动回退并扩充多套央视/卫视/港澳台高清直播源。"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.0-release.apk --clobber
+            gh release upload "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.1-release.apk --clobber
           else
-            gh release create "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.0-release.apk \
-              --title "OpenTV v1.5.0" \
+            gh release create "$TAG" dist-apk/OpenTV-release.apk dist-apk/OpenTV-v1.5.1-release.apk \
+              --title "OpenTV v1.5.1" \
               --notes "$NOTES"
           fi

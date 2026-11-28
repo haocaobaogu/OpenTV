@@ -116,12 +116,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun switchTab(tab: TvTab) {
+    fun switchTab(tab: TvTab, keepLiveTopNav: Boolean = false) {
         _uiState.update {
             it.copy(
                 activeTab = tab,
                 showChannelOverlay = false,
                 showMenuOverlay = false,
+                showLiveTopNav = if (tab == TvTab.LIVE) keepLiveTopNav else false,
                 showEpisodeDrawer = false,
                 showSubtitleModal = false
             )
@@ -131,6 +132,26 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (tab == TvTab.MUSIC && _uiState.value.musicResults.isEmpty()) {
             searchMusic("周杰伦")
+        }
+    }
+
+    fun setShowLiveTopNav(show: Boolean) {
+        _uiState.update {
+            it.copy(
+                showLiveTopNav = show,
+                showChannelOverlay = if (show) false else it.showChannelOverlay,
+                showMenuOverlay = if (show) false else it.showMenuOverlay
+            )
+        }
+    }
+
+    fun openLiveTopNavFromDrawer() {
+        _uiState.update {
+            it.copy(
+                showChannelOverlay = false,
+                showMenuOverlay = false,
+                showLiveTopNav = true
+            )
         }
     }
 
@@ -161,8 +182,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 favoriteChannelNames = updated,
-                favoriteBurst = FavoriteBurstState(channelName, added, System.currentTimeMillis()),
-                osdNotice = if (added) "已收藏频道：$channelName" else "已取消收藏：$channelName"
+                osdNotice = if (added) "★ 已收藏频道：$channelName" else "已取消收藏：$channelName"
             )
         }
     }
@@ -174,14 +194,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 favoriteVodItems = updated,
-                favoriteBurst = FavoriteBurstState(item.name, !exists, System.currentTimeMillis()),
-                osdNotice = if (!exists) "已收藏影片：${item.name}" else "已取消收藏：${item.name}"
+                osdNotice = if (!exists) "★ 已收藏影片：${item.name}" else "已取消收藏：${item.name}"
             )
         }
-    }
-
-    fun clearFavoriteBurst() {
-        _uiState.update { it.copy(favoriteBurst = null) }
     }
 
     fun loadVodSite(siteId: String) {
@@ -366,11 +381,25 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleChannelOverlay(show: Boolean? = null) {
-        _uiState.update { it.copy(showChannelOverlay = show ?: !it.showChannelOverlay, showMenuOverlay = false) }
+        _uiState.update {
+            val next = show ?: !it.showChannelOverlay
+            it.copy(
+                showChannelOverlay = next,
+                showMenuOverlay = false,
+                showLiveTopNav = false
+            )
+        }
     }
 
     fun toggleMenuOverlay(show: Boolean? = null) {
-        _uiState.update { it.copy(showMenuOverlay = show ?: !it.showMenuOverlay, showChannelOverlay = false) }
+        _uiState.update {
+            val next = show ?: !it.showMenuOverlay
+            it.copy(
+                showMenuOverlay = next,
+                showChannelOverlay = false,
+                showLiveTopNav = false
+            )
+        }
     }
 
     // --- Subtitles ---
@@ -613,7 +642,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun checkForUpdates(silent: Boolean) {
         viewModelScope.launch {
             _uiState.update { it.copy(checkingUpdate = true) }
-            val info = repo.checkGitHubUpdate("1.5.0")
+            val info = repo.checkGitHubUpdate("1.5.1")
             _uiState.update {
                 it.copy(
                     checkingUpdate = false,

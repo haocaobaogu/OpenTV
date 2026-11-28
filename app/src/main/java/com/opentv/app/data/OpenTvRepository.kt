@@ -31,9 +31,27 @@ class OpenTvRepository {
             enabled = true
         ),
         LiveSource(
+            id = "suxuang-myiptv",
+            name = "myIPTV 央视卫视全套 (IPv4)",
+            url = "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
+            enabled = true
+        ),
+        LiveSource(
             id = "yang-gather",
             name = "YanG-1989 央视卫视聚合源",
             url = "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
+            enabled = true
+        ),
+        LiveSource(
+            id = "aptv-hd",
+            name = "APTV 港澳台与高清精选",
+            url = "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
+            enabled = true
+        ),
+        LiveSource(
+            id = "fanmingming-cn",
+            name = "范明明国内直连源 (.cn)",
+            url = "https://live.fanmingming.cn/tv/m3u/ipv6.m3u",
             enabled = true
         ),
         LiveSource(
@@ -41,12 +59,6 @@ class OpenTvRepository {
             name = "精选 24h 直连高清台",
             url = "builtin://featured",
             enabled = true
-        ),
-        LiveSource(
-            id = "fanmingming-ipv6",
-            name = "范明明 IPv6 台标源",
-            url = "https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u",
-            enabled = false
         )
     )
 
@@ -84,7 +96,7 @@ class OpenTvRepository {
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "OpenTV/1.5.0 (AndroidTV)")
+            setRequestProperty("User-Agent", "OpenTV/1.5.1 (AndroidTV)")
             extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         return try {
@@ -110,11 +122,49 @@ class OpenTvRepository {
     private fun httpGetText(
         rawUrl: String,
         timeoutMs: Int = 8500,
-        maxBytes: Int = 2 * 1024 * 1024,
+        maxBytes: Int = 3 * 1024 * 1024,
         extraHeaders: Map<String, String> = emptyMap()
     ): String {
         val bytes = httpGetBytes(rawUrl, timeoutMs, maxBytes, extraHeaders)
         return String(bytes, Charsets.UTF_8)
+    }
+
+    /**
+     * Automatically builds China-accessible CDN mirror URLs for raw.githubusercontent.com
+     * so mainland China home TVs load hundreds of CCTV/Satellite/HD channels smoothly without VPN.
+     */
+    private fun buildMirrorUrls(rawUrl: String): List<String> {
+        val ghRegex = Regex("""^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$""")
+        val match = ghRegex.find(rawUrl.trim()) ?: return listOf(rawUrl)
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+        val branch = match.groupValues[3]
+        val path = match.groupValues[4]
+        return listOf(
+            "https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path",
+            "https://gcore.jsdelivr.net/gh/$owner/$repo@$branch/$path",
+            "https://gh-proxy.com/$rawUrl",
+            "https://testingcf.jsdelivr.net/gh/$owner/$repo@$branch/$path",
+            rawUrl
+        )
+    }
+
+    private fun fetchPlaylistWithMirrors(rawUrl: String): String {
+        val candidates = buildMirrorUrls(rawUrl)
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            val res = runCatching {
+                val text = httpGetText(candidate, timeoutMs = 6500, maxBytes = 4 * 1024 * 1024)
+                if (text.contains("#EXTINF:", ignoreCase = true) || text.contains(",http", ignoreCase = true)) {
+                    text
+                } else {
+                    throw IllegalStateException("Empty playlist response")
+                }
+            }
+            if (res.isSuccess) return res.getOrThrow()
+            lastError = res.exceptionOrNull()
+        }
+        throw lastError ?: IllegalStateException("All mirrors failed for $rawUrl")
     }
 
     suspend fun syncLiveSources(sources: List<LiveSource>): Pair<List<Channel>, List<String>> =
@@ -125,9 +175,10 @@ class OpenTvRepository {
                     val entries = if (src.url == "builtin://featured") {
                         featuredEntries
                     } else {
-                        runCatching { parsePlaylist(httpGetText(src.url)) }.getOrDefault(emptyList())
+                        runCatching { parsePlaylist(fetchPlaylistWithMirrors(src.url)) }
+                            .getOrDefault(emptyList())
                     }
-                    src.name to entries.take(600)
+                    src.name to entries.take(1200)
                 }
             }.awaitAll()
 
@@ -137,7 +188,7 @@ class OpenTvRepository {
                     val norm = normalizeChannelName(name)
                     if (norm.isEmpty()) continue
                     val list = map.getOrPut(norm) { mutableListOf() }
-                    if (list.none { it.second.url == url } && list.size < 8) {
+                    if (list.none { it.second.url == url } && list.size < 12) {
                         list.add(cat to ChannelRoute(url, srcName, "线路 ${list.size + 1}"))
                     }
                 }
@@ -151,7 +202,11 @@ class OpenTvRepository {
                     routes = items.map { it.second }
                 )
             }
-            val categories = listOf("全部", "我的收藏") + channels.map { it.category }.distinct()
+            val priorityOrder = listOf("央视", "卫视", "影视", "新闻", "体育", "港澳台", "精选")
+            val rawCats = channels.map { it.category }.distinct()
+            val sortedCats = priorityOrder.filter { rawCats.contains(it) } +
+                rawCats.filterNot { priorityOrder.contains(it) }
+            val categories = listOf("全部", "我的收藏") + sortedCats
             channels to categories
         }
 
@@ -368,7 +423,7 @@ class OpenTvRepository {
             normMs
     }
 
-    suspend fun checkGitHubUpdate(currentVersion: String = "1.5.0"): UpdateInfo =
+    suspend fun checkGitHubUpdate(currentVersion: String = "1.5.1"): UpdateInfo =
         withContext(Dispatchers.IO) {
             runCatching {
                 val raw = httpGetText(

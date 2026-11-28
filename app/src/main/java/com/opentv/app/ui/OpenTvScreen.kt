@@ -1,8 +1,10 @@
 package com.opentv.app.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -45,12 +47,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -96,77 +98,93 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
     val context = LocalContext.current
 
     var showOsd by remember { mutableStateOf(true) }
-    var liveHeaderTempVisible by remember { mutableStateOf(true) }
     var buffering by remember { mutableStateOf(false) }
     var playbackPosMs by remember { mutableLongStateOf(0L) }
     var isPlayingMedia by remember { mutableStateOf(true) }
+    var vodDockHasFocus by remember { mutableStateOf(false) }
+    var focusVodDockTrigger by remember { mutableIntStateOf(0) }
 
-    // Long-press Enter Bilibili-style favorite charge state
-    var holdEnterStartMs by remember { mutableLongStateOf(0L) }
-    var holdTriggered by remember { mutableStateOf(false) }
-    var holdProgress by remember { mutableFloatStateOf(0f) }
+    // Double-Back exit confirmation guard (prevents accidental exit on TV remotes)
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var showExitConfirmToast by remember { mutableStateOf(false) }
+
+    // Explicit TV D-Pad FocusRequesters (guarantees zero lost focus across layers)
+    val liveRootFocusRequester = remember { FocusRequester() }
+    val topNavFocusRequester = remember { FocusRequester() }
+    val channelDrawerFocusRequester = remember { FocusRequester() }
+    val menuDrawerFocusRequester = remember { FocusRequester() }
+    val vodDockFocusRequester = remember { FocusRequester() }
 
     val streamUrl = vm.currentStreamUrl()
     val isDedicatedVodPlayer = state.activeTab == TvTab.VOD && state.activeVodItem != null
     val isMusicFullscreen = state.activeTab == TvTab.MUSIC && state.musicFullscreenStage
     val isLiveMode = state.activeTab == TvTab.LIVE
-    val isLiveDrawerOpen = isLiveMode && (state.showChannelOverlay || state.showMenuOverlay)
 
-    // Top bar visibility matching the refined 3-scene product rules:
-    // 1. Browse/management tabs -> always visible (occupying top 56dp, zero overlap).
-    // 2. Dedicated VOD/Music fullscreen player -> strictly hidden.
-    // 3. Live TV -> stays visible when left channel drawer or right menu is open (drawers sit below at top=56dp);
-    //    auto-hides during pure watching and reappears on Esc/Menu.
+    // Apple TV Layer Separation Architecture (ZERO overlap, ZERO focus conflict):
+    // 1. Browse/management tabs (VOD catalog, Music catalog, Sources, Settings) -> Top Bar always visible above content.
+    // 2. Fullscreen VOD/Music playback -> Top Bar strictly hidden.
+    // 3. Live TV -> 3 mutually exclusive layers:
+    //    (a) Pure Fullscreen Watching -> Top Bar hidden.
+    //    (b) Channel List / Right Menu Drawer -> Full-height drawer, Top Bar strictly hidden.
+    //    (c) Top Navigation Bar (state.showLiveTopNav) -> Summoned by Back or Drawer button, immediately focused;
+    //        ArrowDown or clicking Live tab hides it cleanly back to Pure Fullscreen Watching.
     val showTopBar = when {
         state.childLock.isLocked -> false
         isDedicatedVodPlayer || isMusicFullscreen -> false
-        isLiveMode -> isLiveDrawerOpen || liveHeaderTempVisible
+        isLiveMode -> state.showLiveTopNav && !state.showChannelOverlay && !state.showMenuOverlay
         else -> true
     }
 
-    LaunchedEffect(state.activeTab, isLiveDrawerOpen) {
-        if (state.activeTab == TvTab.LIVE && !isLiveDrawerOpen) {
-            liveHeaderTempVisible = true
-            delay(2000)
-            liveHeaderTempVisible = false
+    LaunchedEffect(showExitConfirmToast) {
+        if (showExitConfirmToast) {
+            delay(2500)
+            showExitConfirmToast = false
         }
     }
 
     LaunchedEffect(streamUrl, state.osdNotice) {
         showOsd = true
         delay(3400)
-        if (!state.showChannelOverlay && !state.showMenuOverlay && !state.showEpisodeDrawer) {
+        if (!state.showChannelOverlay && !state.showMenuOverlay && !state.showEpisodeDrawer && !vodDockHasFocus) {
             showOsd = false
         }
     }
 
-    LaunchedEffect(state.favoriteBurst?.timestamp) {
-        if (state.favoriteBurst != null) {
-            delay(1300)
-            vm.clearFavoriteBurst()
+    // Automatically move TV D-Pad focus when switching between Live TV layers
+    LaunchedEffect(
+        state.activeTab,
+        state.showLiveTopNav,
+        state.showChannelOverlay,
+        state.showMenuOverlay,
+        state.showChildLockModal,
+        state.showUpdateModal,
+        state.showSubtitleModal,
+        state.childLock.isLocked
+    ) {
+        val modalOpen = state.childLock.isLocked || state.showChildLockModal || state.showUpdateModal || state.showSubtitleModal
+        if (modalOpen) return@LaunchedEffect
+        if (state.activeTab == TvTab.LIVE) {
+            delay(70)
+            when {
+                state.showLiveTopNav -> runCatching { topNavFocusRequester.requestFocus() }
+                state.showChannelOverlay -> runCatching { channelDrawerFocusRequester.requestFocus() }
+                state.showMenuOverlay -> runCatching { menuDrawerFocusRequester.requestFocus() }
+                else -> runCatching { liveRootFocusRequester.requestFocus() }
+            }
         }
     }
 
-    // Hold Enter progress ticker
-    LaunchedEffect(holdEnterStartMs) {
-        if (holdEnterStartMs == 0L) {
-            holdProgress = 0f
-            return@LaunchedEffect
+    // Focus VOD player dock cleanly when summoned via OK / ArrowDown
+    LaunchedEffect(focusVodDockTrigger) {
+        if (focusVodDockTrigger > 0 && isDedicatedVodPlayer && !state.showEpisodeDrawer) {
+            delay(60)
+            runCatching { vodDockFocusRequester.requestFocus() }
         }
-        while (holdEnterStartMs != 0L && !holdTriggered) {
-            val elapsed = System.currentTimeMillis() - holdEnterStartMs
-            holdProgress = (elapsed / 560f).coerceIn(0f, 1f)
-            if (elapsed >= 560L) {
-                holdTriggered = true
-                if (state.activeTab == TvTab.LIVE && state.activeChannel != null) {
-                    vm.toggleChannelFavorite(state.activeChannel!!.name)
-                } else if (state.activeTab == TvTab.VOD && state.activeVodItem != null) {
-                    vm.toggleVodFavorite(state.activeVodItem!!)
-                }
-                holdProgress = 0f
-                break
-            }
-            delay(16)
+    }
+
+    LaunchedEffect(isDedicatedVodPlayer) {
+        if (!isDedicatedVodPlayer) {
+            vodDockHasFocus = false
         }
     }
 
@@ -258,6 +276,48 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
         }
     }
 
+    // Unified Apple TV / Android TV Back-Stack Unwinder + Double-Back Exit Guard
+    fun handleBackAction() {
+        if (state.childLock.isLocked) return
+        when {
+            state.showSubtitleModal -> vm.closeSubtitleModal()
+            state.showChildLockModal -> vm.toggleChildLockModal(false)
+            state.showUpdateModal -> vm.toggleUpdateModal(false)
+            state.showEpisodeDrawer -> vm.toggleEpisodeDrawer(false)
+            isDedicatedVodPlayer -> {
+                if (vodDockHasFocus) {
+                    vodDockHasFocus = false
+                    showOsd = false
+                } else {
+                    vm.exitVodPlayer()
+                }
+            }
+            isMusicFullscreen -> vm.setMusicFullscreenStage(false)
+            isLiveMode && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
+            isLiveMode && state.showChannelOverlay -> vm.toggleChannelOverlay(false)
+            isLiveMode && !state.showLiveTopNav -> {
+                showExitConfirmToast = false
+                lastBackPressMs = 0L
+                vm.setShowLiveTopNav(true)
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs <= 2500L) {
+                    showExitConfirmToast = false
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressMs = now
+                    showExitConfirmToast = true
+                }
+            }
+        }
+    }
+
+    // Intercept hardware remote Back cleanly in ONE place (zero double-triggering)
+    BackHandler(enabled = true) {
+        handleBackAction()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -266,67 +326,79 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 if (state.childLock.isLocked) return@onPreviewKeyEvent false
                 val code = evt.nativeKeyEvent.keyCode
                 val action = evt.nativeKeyEvent.action
-                val pureLive = isLiveMode && !state.showChannelOverlay && !state.showMenuOverlay && !state.showChildLockModal && !state.showUpdateModal
-                val pureVodPlay = isDedicatedVodPlayer && !state.showEpisodeDrawer && !state.showSubtitleModal
-
-                if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && (pureLive || pureVodPlay)) {
-                    if (action == KeyEvent.ACTION_DOWN) {
-                        if (holdEnterStartMs == 0L) {
-                            holdEnterStartMs = System.currentTimeMillis()
-                            holdTriggered = false
-                        }
-                        return@onPreviewKeyEvent true
-                    } else if (action == KeyEvent.ACTION_UP) {
-                        val wasTriggered = holdTriggered
-                        holdEnterStartMs = 0L
-                        holdTriggered = false
-                        holdProgress = 0f
-                        if (!wasTriggered) {
-                            if (pureLive) vm.toggleChannelOverlay(true)
-                            else if (pureVodPlay) vm.toggleEpisodeDrawer(true)
-                        }
-                        return@onPreviewKeyEvent true
-                    }
-                }
-
                 if (action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
 
+                // Support Bluetooth keyboard Escape via the same unified back stack
+                if (code == KeyEvent.KEYCODE_ESCAPE) {
+                    handleBackAction()
+                    return@onPreviewKeyEvent true
+                }
+
+                val anyModalOpen = state.showSubtitleModal || state.showChildLockModal || state.showUpdateModal
+                if (anyModalOpen) return@onPreviewKeyEvent false
+
+                val liveTopNavOpen = isLiveMode && state.showLiveTopNav
+                val pureLive = isLiveMode && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav
+                val pureVodPlay = isDedicatedVodPlayer && !state.showEpisodeDrawer && !vodDockHasFocus
+
                 when (code) {
-                    KeyEvent.KEYCODE_DPAD_UP -> if (pureLive) {
-                        vm.stepChannel(-1); true
-                    } else false
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (pureLive) {
-                        vm.stepChannel(1); true
-                    } else false
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when {
+                        pureLive -> {
+                            vm.toggleChannelOverlay(true)
+                            true
+                        }
+                        pureVodPlay -> {
+                            showOsd = true
+                            focusVodDockTrigger += 1
+                            true
+                        }
+                        else -> false
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> when {
+                        pureLive -> { vm.stepChannel(-1); true }
+                        else -> false
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                        liveTopNavOpen -> {
+                            showExitConfirmToast = false
+                            vm.setShowLiveTopNav(false)
+                            true
+                        }
+                        pureLive -> { vm.stepChannel(1); true }
+                        pureVodPlay -> {
+                            showOsd = true
+                            focusVodDockTrigger += 1
+                            true
+                        }
+                        else -> false
+                    }
                     KeyEvent.KEYCODE_DPAD_LEFT -> when {
                         pureLive -> { vm.stepRoute(-1); true }
-                        pureVodPlay -> { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)); showOsd = true; true }
+                        pureVodPlay -> {
+                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                            showOsd = true
+                            true
+                        }
                         else -> false
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> when {
                         pureLive -> { vm.stepRoute(1); true }
-                        pureVodPlay -> { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L); showOsd = true; true }
+                        pureVodPlay -> {
+                            exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
+                            showOsd = true
+                            true
+                        }
                         else -> false
                     }
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> if (pureVodPlay || isMusicFullscreen) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> if (isDedicatedVodPlayer || isMusicFullscreen) {
                         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         showOsd = true
                         true
                     } else false
-                    KeyEvent.KEYCODE_MENU -> if (isLiveMode) {
-                        vm.toggleMenuOverlay(); true
-                    } else false
-                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> when {
-                        state.showSubtitleModal -> { vm.closeSubtitleModal(); true }
-                        state.showChildLockModal -> { vm.toggleChildLockModal(false); true }
-                        state.showUpdateModal -> { vm.toggleUpdateModal(false); true }
-                        state.showChannelOverlay -> { vm.toggleChannelOverlay(false); true }
-                        state.showMenuOverlay -> { vm.toggleMenuOverlay(false); true }
-                        state.showEpisodeDrawer -> { vm.toggleEpisodeDrawer(false); true }
-                        isDedicatedVodPlayer -> { vm.exitVodPlayer(); true }
-                        isMusicFullscreen -> { vm.setMusicFullscreenStage(false); true }
-                        isLiveMode -> { liveHeaderTempVisible = !liveHeaderTempVisible; true }
-                        else -> { vm.switchTab(TvTab.LIVE); true }
+                    KeyEvent.KEYCODE_MENU -> when {
+                        isLiveMode -> { vm.toggleMenuOverlay(); true }
+                        isDedicatedVodPlayer -> { vm.toggleEpisodeDrawer(); true }
+                        else -> false
                     }
                     else -> false
                 }
@@ -335,6 +407,14 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
         // 1. Background / Fullscreen Media3 Hardware Video Surface (Live TV, VOD playback, Music MV stage)
         val showVideoSurface = isLiveMode || isDedicatedVodPlayer || isMusicFullscreen
         if (showVideoSurface) {
+            val videoSurfaceModifier = if (isLiveMode && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav) {
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(liveRootFocusRequester)
+                    .focusable()
+            } else {
+                Modifier.fillMaxSize()
+            }
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -346,10 +426,10 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 update = { view ->
                     view.resizeMode = resizeMode
                 },
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = videoSurfaceModifier
                     .clickable {
                         when {
+                            isLiveMode && state.showLiveTopNav -> vm.setShowLiveTopNav(false)
                             isLiveMode && state.showMenuOverlay -> vm.toggleMenuOverlay(false)
                             isLiveMode -> vm.toggleChannelOverlay()
                             isDedicatedVodPlayer -> vm.toggleEpisodeDrawer()
@@ -414,7 +494,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
             isLiveMode -> {
                 // Bottom Live TV OSD
                 AnimatedVisibility(
-                    visible = showOsd && !state.showChannelOverlay && !state.showMenuOverlay,
+                    visible = showOsd && !state.showChannelOverlay && !state.showMenuOverlay && !state.showLiveTopNav,
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -422,30 +502,36 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                     LiveBottomOsd(state = state)
                 }
 
-                // Left 2-Column Channel Drawer (starts cleanly at top=56dp right below top bar!)
+                // Full-Height Left 2-Column Channel Drawer (Top Bar strictly hidden -> zero conflict!)
                 AnimatedVisibility(
                     visible = state.showChannelOverlay,
                     enter = fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 2 },
                     exit = fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { -it / 2 },
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .padding(top = 56.dp)
                         .zIndex(25f)
                 ) {
-                    LiveChannelDrawer(state = state, vm = vm)
+                    LiveChannelDrawer(
+                        state = state,
+                        vm = vm,
+                        initialFocusRequester = channelDrawerFocusRequester
+                    )
                 }
 
-                // Right Live Menu Drawer (also starts cleanly at top=56dp below top bar!)
+                // Full-Height Right Live Menu Drawer (Top Bar strictly hidden -> zero conflict!)
                 AnimatedVisibility(
                     visible = state.showMenuOverlay,
                     enter = fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 2 },
                     exit = fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { it / 2 },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(top = 56.dp)
                         .zIndex(25f)
                 ) {
-                    LiveMenuDrawer(state = state, vm = vm)
+                    LiveMenuDrawer(
+                        state = state,
+                        vm = vm,
+                        initialFocusRequester = menuDrawerFocusRequester
+                    )
                 }
             }
 
@@ -464,6 +550,11 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                     state = state,
                     showOsd = showOsd,
                     isPlaying = isPlayingMedia,
+                    dockFocusRequester = vodDockFocusRequester,
+                    onDockFocusChanged = { hasFocus ->
+                        vodDockHasFocus = hasFocus
+                        if (hasFocus) showOsd = true
+                    },
                     onTogglePlay = {
                         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                     },
@@ -513,7 +604,7 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
             }
         }
 
-        // 5. Apple TV Glass Top Navigation Bar (56dp height)
+        // 5. Apple TV Glass Top Navigation Bar (56dp height, explicitly focused when summoned on Live TV)
         AnimatedVisibility(
             visible = showTopBar,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
@@ -522,18 +613,41 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
                 .align(Alignment.TopCenter)
                 .zIndex(40f)
         ) {
-            AppleTvTopBar(state = state, vm = vm)
+            AppleTvTopBar(
+                state = state,
+                vm = vm,
+                activeTabFocusRequester = topNavFocusRequester
+            )
         }
 
-        // 6. Bilibili-Style Long-Press Charge Ring & Star Burst Overlay
-        if (holdProgress > 0.05f || state.favoriteBurst != null) {
-            BiliFavoriteOverlay(
-                progress = holdProgress,
-                burst = state.favoriteBurst,
+        // 6. Double-Back Exit Confirmation Pill (prevents accidental exits on TV remotes)
+        AnimatedVisibility(
+            visible = showExitConfirmToast,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 34.dp)
+                .zIndex(85f)
+        ) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .zIndex(65f)
-            )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xE80A0D14))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 22.dp, vertical = 11.dp)
+            ) {
+                Text(
+                    text = if (isLiveMode && state.showLiveTopNav) {
+                        "再按一次返回键退出 OpenTV · 按 ↓ 键继续看直播"
+                    } else {
+                        "再按一次返回键退出 OpenTV"
+                    },
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
 
         // 7. Modals: Subtitle Search, Child Lock Config, Auto Update
@@ -568,23 +682,39 @@ fun OpenTvScreen(vm: OpenTvViewModel) {
 }
 
 @Composable
-private fun AppleTvTopBar(state: OpenTvUiState, vm: OpenTvViewModel) {
+private fun AppleTvTopBar(
+    state: OpenTvUiState,
+    vm: OpenTvViewModel,
+    activeTabFocusRequester: FocusRequester
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            .background(Color(0xE807090D))
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f))
+            .background(Color(0xEB07090D))
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f))
             .padding(horizontal = 24.dp)
     ) {
-        Text(
-            text = "OpenTV",
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "OpenTV",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (state.activeTab == TvTab.LIVE && state.showLiveTopNav) {
+                Text(
+                    text = "按 ↓ 回到直播",
+                    color = TvTextMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
         // Instant-switch tab rail (Apple tvOS HIG: focus switches immediately with clean pill, zero confirm box)
         Row(
@@ -596,10 +726,21 @@ private fun AppleTvTopBar(state: OpenTvUiState, vm: OpenTvViewModel) {
                 .padding(4.dp)
         ) {
             TvTab.entries.forEach { tab ->
+                val isCurrent = state.activeTab == tab
                 TvInstantTab(
                     label = tab.label,
-                    active = state.activeTab == tab,
-                    onActivate = { vm.switchTab(tab) }
+                    active = isCurrent,
+                    modifier = if (isCurrent) Modifier.focusRequester(activeTabFocusRequester) else Modifier,
+                    onActivate = {
+                        // Moving across tabs via D-Pad keeps Top Bar visible even on Live TV so focus never vanishes
+                        vm.switchTab(tab, keepLiveTopNav = true)
+                    },
+                    onClickWhenActive = {
+                        // Clicking Live TV while already on Live TV dismisses the Top Bar back to pure fullscreen viewing
+                        if (tab == TvTab.LIVE && state.showLiveTopNav) {
+                            vm.setShowLiveTopNav(false)
+                        }
+                    }
                 )
             }
         }
@@ -635,33 +776,48 @@ private fun AppleTvTopBar(state: OpenTvUiState, vm: OpenTvViewModel) {
 private fun TvInstantTab(
     label: String,
     active: Boolean,
+    modifier: Modifier = Modifier,
+    onClickWhenActive: (() -> Unit)? = null,
     onActivate: () -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.05f else 1f,
+        animationSpec = spring(stiffness = 440f, dampingRatio = 0.76f),
+        label = "tabScale"
+    )
     val bg by animateColorAsState(
-        targetValue = if (active) TvFocusBg else Color.Transparent,
+        targetValue = if (active || focused) TvFocusBg else Color.Transparent,
         animationSpec = tween(160),
         label = "tabBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (active) TvFocusText else Color(0xFFCBD5E1),
+        targetValue = if (active || focused) TvFocusText else Color(0xFFCBD5E1),
         animationSpec = tween(160),
         label = "tabFg"
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .onFocusChanged { if (it.isFocused && !active) onActivate() }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused && !active) onActivate()
+            }
             .focusable()
-            .clickable { onActivate() }
+            .clickable {
+                if (active && onClickWhenActive != null) onClickWhenActive()
+                else onActivate()
+            }
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
         Text(
             text = label,
             color = fg,
             fontSize = 13.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
         )
     }
@@ -818,7 +974,7 @@ private fun LiveBottomOsd(state: OpenTvUiState) {
                 )
             }
             Text(
-                text = "↑↓ 换台 · ←→ 换源 · 短按 OK 频道 · 长按 OK 收藏 · 返回切栏目",
+                text = "↑↓ 换台 · ←→ 换源 · OK 频道列表 · 菜单键控台 · 返回键切栏目",
                 color = TvTextMuted,
                 fontSize = 12.sp
             )
@@ -827,141 +983,193 @@ private fun LiveBottomOsd(state: OpenTvUiState) {
 }
 
 @Composable
-private fun LiveChannelDrawer(state: OpenTvUiState, vm: OpenTvViewModel) {
+private fun LiveChannelDrawer(
+    state: OpenTvUiState,
+    vm: OpenTvViewModel,
+    initialFocusRequester: FocusRequester
+) {
     val visible = vm.visibleChannels()
-    Row(
+    val activeCh = state.activeChannel
+    val activeIsFav = activeCh != null && state.favoriteChannelNames.contains(activeCh.name)
+    val activeVisibleIndex = remember(visible, activeCh?.id) {
+        visible.indexOfFirst { it.id == activeCh?.id }.coerceAtLeast(0)
+    }
+
+    Column(
         modifier = Modifier
-            .width(460.dp)
+            .width(480.dp)
             .fillMaxHeight()
             .background(TvGlassPanel)
             .border(0.5.dp, Color.White.copy(alpha = 0.12f))
     ) {
-        // Column 1: Categories
-        Column(
+        // Dedicated Top Action Bar inside Full-Height Drawer: Switch Tabs + One-Click Favorite
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .width(142.dp)
-                .fillMaxHeight()
-                .padding(horizontal = 10.dp, vertical = 14.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            Text("频道分类", color = TvTextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(state.categories) { cat ->
-                    val selected = cat == state.selectedCategory
-                    var focused by remember { mutableStateOf(false) }
-                    val label = if (cat == "我的收藏") "★ 我的收藏 (${state.favoriteChannelNames.size})" else cat
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                when {
-                                    focused -> TvFocusBg
-                                    selected -> Color.White.copy(alpha = 0.14f)
-                                    else -> Color.Transparent
-                                }
-                            )
-                            .onFocusChanged {
-                                focused = it.isFocused
-                                if (it.isFocused && !selected) vm.selectCategory(cat)
-                            }
-                            .focusable()
-                            .clickable { vm.selectCategory(cat) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (focused) TvFocusText else TvTextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            TvActionButton(
+                label = "⇄ 切换栏目（点播·音乐·设置）",
+                accentColor = TvBlue,
+                modifier = if (visible.isEmpty()) Modifier.weight(1f).focusRequester(initialFocusRequester) else Modifier.weight(1f),
+                onClick = { vm.openLiveTopNavFromDrawer() }
+            )
+            if (activeCh != null) {
+                TvActionButton(
+                    label = if (activeIsFav) "★ 已收藏" else "☆ 收藏当前",
+                    accentColor = if (activeIsFav) TvAmber else null,
+                    selected = activeIsFav,
+                    onClick = { vm.toggleChannelFavorite(activeCh.name) }
+                )
             }
         }
 
         Box(
             modifier = Modifier
-                .width(1.dp)
-                .fillMaxHeight()
+                .fillMaxWidth()
+                .height(1.dp)
                 .background(Color.White.copy(alpha = 0.08f))
         )
 
-        // Column 2: Channels
-        Column(
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .weight(1f)
-                .fillMaxHeight()
-                .padding(horizontal = 12.dp, vertical = 14.dp)
         ) {
-            Row(
+            // Column 1: Categories
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .width(146.dp)
+                    .fillMaxHeight()
+                    .padding(horizontal = 10.dp, vertical = 12.dp)
             ) {
-                Text(state.selectedCategory, color = TvTextMuted, fontSize = 12.sp)
-                Text("${visible.size} 台", color = TvTextMuted, fontSize = 12.sp)
-            }
-            if (visible.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (state.selectedCategory == "我的收藏") "还没有收藏的频道\n观看时长按确认键即可收藏" else "暂无频道",
-                        color = TvTextMuted,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
+                Text("频道分类", color = TvTextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(visible) { idx, ch ->
-                        val isPlaying = ch.id == state.activeChannel?.id
-                        val isFav = state.favoriteChannelNames.contains(ch.name)
+                    items(state.categories) { cat ->
+                        val selected = cat == state.selectedCategory
                         var focused by remember { mutableStateOf(false) }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        val label = if (cat == "我的收藏") "★ 我的收藏 (${state.favoriteChannelNames.size})" else cat
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     when {
                                         focused -> TvFocusBg
-                                        isPlaying -> TvBlue.copy(alpha = 0.32f)
+                                        selected -> Color.White.copy(alpha = 0.14f)
                                         else -> Color.Transparent
                                     }
                                 )
-                                .onFocusChanged { focused = it.isFocused }
+                                .onFocusChanged {
+                                    focused = it.isFocused
+                                    if (it.isFocused && !selected) vm.selectCategory(cat)
+                                }
                                 .focusable()
-                                .clickable { vm.selectChannel(ch, 0) }
+                                .clickable { vm.selectCategory(cat) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
+                            Text(
+                                text = label,
+                                color = if (focused) TvFocusText else TvTextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+
+            // Column 2: Channels
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(state.selectedCategory, color = TvTextMuted, fontSize = 12.sp)
+                    Text("${visible.size} 台", color = TvTextMuted, fontSize = 12.sp)
+                }
+                if (visible.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (state.selectedCategory == "我的收藏") "还没有收藏的频道\n点击上方「收藏当前」或菜单键一键收藏" else "暂无频道",
+                            color = TvTextMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        itemsIndexed(visible) { idx, ch ->
+                            val isPlaying = ch.id == state.activeChannel?.id
+                            val isFav = state.favoriteChannelNames.contains(ch.name)
+                            var focused by remember { mutableStateOf(false) }
+                            val rowModifier = if (idx == activeVisibleIndex) {
+                                Modifier.focusRequester(initialFocusRequester)
+                            } else {
+                                Modifier
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = rowModifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            focused -> TvFocusBg
+                                            isPlaying -> TvBlue.copy(alpha = 0.32f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .focusable()
+                                    .clickable { vm.selectChannel(ch, 0) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "%03d".format(idx + 1),
+                                        color = if (focused) TvFocusText.copy(alpha = 0.65f) else TvTextMuted,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = ch.name,
+                                        color = if (focused) TvFocusText else TvTextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (focused || isPlaying) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
-                                    text = "%03d".format(idx + 1),
-                                    color = if (focused) TvFocusText.copy(alpha = 0.65f) else TvTextMuted,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = ch.name,
-                                    color = if (focused) TvFocusText else TvTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (focused || isPlaying) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "${ch.routes.size} 源  ${if (isFav) "★" else "☆"}",
+                                    color = if (isFav) TvAmber else if (focused) TvFocusText.copy(alpha = 0.6f) else TvTextMuted,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.clickable { vm.toggleChannelFavorite(ch.name) }
                                 )
                             }
-                            Text(
-                                text = "${ch.routes.size} 源  ${if (isFav) "★" else "☆"}",
-                                color = if (isFav) TvAmber else if (focused) TvFocusText.copy(alpha = 0.6f) else TvTextMuted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.clickable { vm.toggleChannelFavorite(ch.name) }
-                            )
                         }
                     }
                 }
@@ -971,12 +1179,16 @@ private fun LiveChannelDrawer(state: OpenTvUiState, vm: OpenTvViewModel) {
 }
 
 @Composable
-private fun LiveMenuDrawer(state: OpenTvUiState, vm: OpenTvViewModel) {
+private fun LiveMenuDrawer(
+    state: OpenTvUiState,
+    vm: OpenTvViewModel,
+    initialFocusRequester: FocusRequester
+) {
     val ch = state.activeChannel
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
-            .width(310.dp)
+            .width(320.dp)
             .fillMaxHeight()
             .background(TvGlassPanel)
             .border(0.5.dp, Color.White.copy(alpha = 0.12f))
@@ -984,12 +1196,21 @@ private fun LiveMenuDrawer(state: OpenTvUiState, vm: OpenTvViewModel) {
     ) {
         Text("直播控制面板", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
+        TvActionButton(
+            label = "⇄ 切换功能栏目（点播·音乐·设置）",
+            accentColor = TvBlue,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(initialFocusRequester),
+            onClick = { vm.openLiveTopNavFromDrawer() }
+        )
+
         if (ch != null) {
             val isFav = state.favoriteChannelNames.contains(ch.name)
             TvActionButton(
                 label = if (isFav) "★ 已收藏「${ch.name}」· 取消" else "☆ 收藏当前频道「${ch.name}」",
-                accentColor = if (isFav) TvAmber else TvBlue,
-                selected = true,
+                accentColor = if (isFav) TvAmber else TvEmerald,
+                selected = isFav,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { vm.toggleChannelFavorite(ch.name) }
             )
@@ -1103,7 +1324,7 @@ private fun VodCatalogScreen(state: OpenTvUiState, vm: OpenTvViewModel) {
         } else if (shownItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (state.vodFilterFavoritesOnly) "还没有收藏的影片，播放影片时长按确认键即可收藏" else "暂无影片，请切换线路或搜索",
+                    text = if (state.vodFilterFavoritesOnly) "还没有收藏的影片，可在播放控制栏中点击「收藏」按钮" else "暂无影片，请切换线路或搜索",
                     color = TvTextMuted,
                     fontSize = 14.sp
                 )
@@ -1194,6 +1415,8 @@ private fun BoxScope.VodFullscreenPlayerHud(
     state: OpenTvUiState,
     showOsd: Boolean,
     isPlaying: Boolean,
+    dockFocusRequester: FocusRequester,
+    onDockFocusChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     vm: OpenTvViewModel
 ) {
@@ -1215,7 +1438,7 @@ private fun BoxScope.VodFullscreenPlayerHud(
         TvActionButton(label = "← 返回片库", onClick = { vm.exitVodPlayer() })
     }
 
-    // Bottom Player Dock
+    // Bottom Player Dock (tracks focus so Left/Right navigate dock buttons cleanly without accidental seek)
     AnimatedVisibility(
         visible = showOsd && !state.showEpisodeDrawer,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -1245,8 +1468,15 @@ private fun BoxScope.VodFullscreenPlayerHud(
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvActionButton(label = if (isPlaying) "暂停" else "播放", onClick = onTogglePlay)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.onFocusChanged { onDockFocusChanged(it.hasFocus) }
+            ) {
+                TvActionButton(
+                    label = if (isPlaying) "暂停" else "播放",
+                    modifier = Modifier.focusRequester(dockFocusRequester),
+                    onClick = onTogglePlay
+                )
                 TvActionButton(label = "选集 · 换源", onClick = { vm.toggleEpisodeDrawer(true) })
                 TvActionButton(label = "在线字幕", onClick = { vm.openSubtitleModal(item.name) })
                 TvActionButton(
@@ -1822,7 +2052,7 @@ private fun SettingsScreen(state: OpenTvUiState, vm: OpenTvViewModel) {
                     }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvActionButton(label = "检查更新 (v1.5.0)", selected = true, onClick = { vm.toggleUpdateModal(true) })
+                            TvActionButton(label = "检查更新 (v1.5.1)", selected = true, onClick = { vm.toggleUpdateModal(true) })
                             TvActionButton(label = "清空全部收藏", onClick = { vm.clearAllFavorites() })
                             TvActionButton(label = "恢复默认设置", onClick = { vm.resetSettings() })
                         }
@@ -1855,55 +2085,6 @@ private fun SettingSwitchRow(
             Text(desc, color = TvTextMuted, fontSize = 12.sp)
         }
         TvEmeraldSwitch(checked = checked, statusLabel = if (checked) "已开启" else "已关闭", onToggle = onToggle)
-    }
-}
-
-@Composable
-private fun BiliFavoriteOverlay(
-    progress: Float,
-    burst: FavoriteBurstState?,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xDD0A0D14))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 28.dp, vertical = 22.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.15f),
-                    style = Stroke(width = 6.dp.toPx())
-                )
-                val sweep = if (burst != null) 360f else progress * 360f
-                drawArc(
-                    color = if (burst?.added == false) Color(0xFFF43F5E) else TvAmber,
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-            Text(
-                text = if (burst?.added == false) "☆" else "★",
-                color = if (burst?.added == false) Color(0xFFF43F5E) else TvAmber,
-                fontSize = 28.sp
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = when {
-                burst != null && burst.added -> "已收藏：${burst.title}"
-                burst != null -> "已取消收藏：${burst.title}"
-                else -> "继续长按确定键收藏..."
-            },
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 
