@@ -1,0 +1,61 @@
+name: Build OpenTV Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Prepare signing keystore (for directly installable Release APK)
+        run: |
+          keytool -genkeypair -v \
+            -keystore "${{ runner.temp }}/opentv.keystore" \
+            -alias opentv \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass opentv123 \
+            -keypass opentv123 \
+            -dname "CN=OpenTV, OU=TV, O=OpenTV, L=Beijing, S=Beijing, C=CN"
+
+      - name: Build OpenTV Release & Debug APKs
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/opentv.keystore
+          KEYSTORE_PASSWORD: opentv123
+          KEY_ALIAS: opentv
+          KEY_PASSWORD: opentv123
+        run: gradle assembleRelease assembleDebug --no-daemon
+
+      - name: Rename APK artifacts
+        run: |
+          mkdir -p dist-apk
+          cp app/build/outputs/apk/release/app-release.apk dist-apk/OpenTV-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist-apk/OpenTV-debug.apk
+
+      - name: Upload OpenTV APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTV-Android-APK
+          path: dist-apk/*.apk
+          retention-days: 30
