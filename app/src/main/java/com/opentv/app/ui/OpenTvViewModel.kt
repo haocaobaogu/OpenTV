@@ -62,10 +62,52 @@ class OpenTvViewModel : ViewModel() {
         val site = _uiState.value.vodSites.find { it.id == siteId } ?: return
         viewModelScope.launch {
             _uiState.update {
-                it.copy(activeVodSiteId = siteId, isLoadingVod = true, vodKeyword = "")
+                it.copy(
+                    activeVodSiteId = siteId,
+                    isLoadingVod = true,
+                    isLoadingMoreVod = false,
+                    vodKeyword = "",
+                    vodPage = 1,
+                    vodPageCount = 1
+                )
             }
-            val list = repo.fetchVodList(site)
-            _uiState.update { it.copy(vodItems = list, isLoadingVod = false) }
+            val result = repo.fetchVodList(site, page = 1)
+            _uiState.update {
+                it.copy(
+                    vodItems = result.items,
+                    vodPage = result.page,
+                    vodPageCount = result.pageCount,
+                    isLoadingVod = false
+                )
+            }
+        }
+    }
+
+    fun loadMoreVodIfNeeded() {
+        val state = _uiState.value
+        if (state.isLoadingVod || state.isLoadingMoreVod) return
+        if (state.vodKeyword.isNotBlank()) return
+        if (state.vodPage >= state.vodPageCount) return
+        val site = state.vodSites.find { it.id == state.activeVodSiteId } ?: return
+        val nextPage = state.vodPage + 1
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMoreVod = true) }
+            val result = repo.fetchVodList(site, page = nextPage)
+            _uiState.update { cur ->
+                if (cur.activeVodSiteId != site.id || cur.vodKeyword.isNotBlank()) {
+                    cur.copy(isLoadingMoreVod = false)
+                } else {
+                    val seen = cur.vodItems.mapTo(HashSet(cur.vodItems.size)) { "${it.siteName}_${it.vodId}" }
+                    val fresh = result.items.filter { seen.add("${it.siteName}_${it.vodId}") }
+                    cur.copy(
+                        vodItems = cur.vodItems + fresh,
+                        vodPage = result.page,
+                        vodPageCount = result.pageCount,
+                        isLoadingMoreVod = false
+                    )
+                }
+            }
         }
     }
 
@@ -73,7 +115,15 @@ class OpenTvViewModel : ViewModel() {
         val kw = keyword.trim()
         if (kw.isEmpty()) return
         viewModelScope.launch {
-            _uiState.update { it.copy(vodKeyword = kw, isLoadingVod = true) }
+            _uiState.update {
+                it.copy(
+                    vodKeyword = kw,
+                    isLoadingVod = true,
+                    isLoadingMoreVod = false,
+                    vodPage = 1,
+                    vodPageCount = 1
+                )
+            }
             val list = repo.searchVodAcrossSites(_uiState.value.vodSites, kw)
             _uiState.update { it.copy(vodItems = list, isLoadingVod = false) }
         }

@@ -50,6 +50,12 @@ data class VodItem(
     val routes: List<VodRoute>
 )
 
+data class VodPageResult(
+    val items: List<VodItem>,
+    val page: Int,
+    val pageCount: Int
+)
+
 data class OpenTvUiState(
     val mode: TvMode = TvMode.LIVE,
     val isSyncingLive: Boolean = true,
@@ -63,7 +69,10 @@ data class OpenTvUiState(
     val activeVodSiteId: String = "vod-liangzi",
     val vodKeyword: String = "",
     val vodItems: List<VodItem> = emptyList(),
+    val vodPage: Int = 1,
+    val vodPageCount: Int = 1,
     val isLoadingVod: Boolean = false,
+    val isLoadingMoreVod: Boolean = false,
     val activeVodItem: VodItem? = null,
     val activeVodRouteIndex: Int = 0,
     val activeEpisodeIndex: Int = 0,

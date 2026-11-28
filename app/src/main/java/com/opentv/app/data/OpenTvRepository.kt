@@ -129,10 +129,11 @@ class OpenTvRepository {
             channels to categories
         }
 
-    suspend fun fetchVodList(site: VodSite, page: Int = 1): List<VodItem> = withContext(Dispatchers.IO) {
+    suspend fun fetchVodList(site: VodSite, page: Int = 1): VodPageResult = withContext(Dispatchers.IO) {
         val sep = if (site.api.contains("?")) "&" else "?"
         val url = "${site.api}${sep}ac=detail&pg=$page"
-        runCatching { parseVodJson(httpGetText(url), site.name) }.getOrDefault(emptyList())
+        runCatching { parseVodPage(httpGetText(url), site.name, page) }
+            .getOrDefault(VodPageResult(emptyList(), page, page))
     }
 
     suspend fun searchVodAcrossSites(sites: List<VodSite>, keyword: String): List<VodItem> =
@@ -142,15 +143,17 @@ class OpenTvRepository {
                 async {
                     val sep = if (site.api.contains("?")) "&" else "?"
                     val url = "${site.api}${sep}ac=detail&wd=$encoded"
-                    runCatching { parseVodJson(httpGetText(url, timeoutMs = 7000), site.name).take(15) }
+                    runCatching { parseVodPage(httpGetText(url, timeoutMs = 7000), site.name, 1).items.take(15) }
                         .getOrDefault(emptyList())
                 }
             }.awaitAll().flatten()
         }
 
-    private fun parseVodJson(rawText: String, siteName: String): List<VodItem> {
+    private fun parseVodPage(rawText: String, siteName: String, fallbackPage: Int): VodPageResult {
         val root = JSONObject(rawText)
-        val arr = root.optJSONArray("list") ?: return emptyList()
+        val currentPage = root.optInt("page", fallbackPage).coerceAtLeast(1)
+        val pageCount = root.optInt("pagecount", currentPage).coerceAtLeast(currentPage)
+        val arr = root.optJSONArray("list") ?: return VodPageResult(emptyList(), currentPage, pageCount)
         val results = ArrayList<VodItem>(arr.length())
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
@@ -170,7 +173,7 @@ class OpenTvRepository {
                 )
             )
         }
-        return results
+        return VodPageResult(results, currentPage, pageCount)
     }
 
     private fun parseVodRoutes(fromRaw: String, urlRaw: String): List<VodRoute> {
