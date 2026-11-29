@@ -232,11 +232,13 @@ class MainActivity : ComponentActivity() {
                         when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_LEFT -> {
                                 viewModel.playerController.seekBy(-15_000L)
+                                viewModel.revealOsd(4500L)
                                 viewModel.showToast("快退 15 秒")
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                                 viewModel.playerController.seekBy(15_000L)
+                                viewModel.revealOsd(4500L)
                                 viewModel.showToast("快进 15 秒")
                                 return true
                             }
@@ -245,18 +247,14 @@ class MainActivity : ComponentActivity() {
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                viewModel.revealOsd(6000L)
+                                viewModel.revealOsd(6500L)
                                 return true
                             }
                         }
                     } else {
-                        // OSD is visible: pressing Up jumps smoothly into Episode Drawer;
-                        // Left/Right/Down refresh the 8s OSD timer so navigating toolbar buttons never vanishes mid-way!
+                        // OSD is visible: let Up/Down/Left/Right pass cleanly to Compose (Up focuses the interactive seek bar!)
                         when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP -> {
-                                viewModel.openVodEpisodeDrawer()
-                                return true
-                            }
+                            KeyEvent.KEYCODE_DPAD_UP,
                             KeyEvent.KEYCODE_DPAD_LEFT,
                             KeyEvent.KEYCODE_DPAD_RIGHT,
                             KeyEvent.KEYCODE_DPAD_DOWN -> {

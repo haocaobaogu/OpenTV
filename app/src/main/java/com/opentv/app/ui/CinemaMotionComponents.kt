@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +37,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,11 +58,17 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -90,6 +111,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1129,6 +1151,7 @@ fun TvToolbarPillButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     primary: Boolean = false,
     accent: Color? = null,
     activeBadge: String? = null
@@ -1150,11 +1173,11 @@ fun TvToolbarPillButton(
 
     val p = focusProgress.value
     val pc = p.coerceIn(0f, 1f)
-    val scale = 1f + 0.048f * p
+    val scale = 1f + 0.052f * p
     val baseBg = when {
-        accent != null -> accent.copy(alpha = 0.22f)
-        primary -> Color(0x3038BDF8)
-        else -> Color(0x18FFFFFF)
+        accent != null -> accent.copy(alpha = 0.20f)
+        primary -> Color(0x3438BDF8)
+        else -> Color(0x1CFFFFFF)
     }
     val bg = lerp(baseBg, Color.White, pc)
     val baseFg = when {
@@ -1175,19 +1198,32 @@ fun TvToolbarPillButton(
             .background(bg, CircleShape)
             .then(
                 if (pc > 0.2f) Modifier.border(2.dp, TvAccentBlue, CircleShape)
-                else Modifier.border(1.dp, Color(0x22FFFFFF), CircleShape)
+                else Modifier.border(1.dp, Color(0x20FFFFFF), CircleShape)
             )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(
+                horizontal = if (label.isEmpty() && icon != null) 11.dp else 13.dp,
+                vertical = 8.dp
+            )
     ) {
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label.ifBlank { null },
+                tint = fg,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        if (label.isNotEmpty()) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
         if (!activeBadge.isNullOrBlank()) {
             Text(
                 text = activeBadge,
@@ -1207,7 +1243,7 @@ fun TvToolbarPillButton(
 /**
  * Unified TV-Remote Ergonomic Search Input Bar:
  * - Full TextFieldValue cursor tracking with visible luminous cursor (▏) even outside IME mode
- * - Dedicated TV remote editing pills (◀ move left, ▶ move right, ⌫ backspace at cursor, 清空 clear all)
+ * - Clean TV remote editing pills (⌫ backspace at cursor, 清空 clear all) — cursor left/right is handled directly via D-pad
  * - Zero focus-bounce (standard ACTION_UP clickable + withFrameNanos focus handoff + InputMethodManager IME trigger)
  */
 @Composable
@@ -1219,7 +1255,6 @@ fun TvSearchInputBar(
     placeholder: String,
     actionLabel: String = "搜索",
     isSearching: Boolean = false,
-    showCursorButtons: Boolean = true,
     compact: Boolean = false,
     accentColor: Color = TvAccentBlue,
     inputBoxModifier: Modifier = Modifier,
@@ -1235,6 +1270,7 @@ fun TvSearchInputBar(
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
     }
+    var rowHasFocus by remember { mutableStateOf(false) }
     var isInputBoxFocused by remember { mutableStateOf(false) }
     var isEditingText by remember { mutableStateOf(false) }
     var textFieldEverFocused by remember { mutableStateOf(false) }
@@ -1255,8 +1291,8 @@ fun TvSearchInputBar(
         }
     }
 
-    LaunchedEffect(isEditingText, isInputBoxFocused) {
-        onFocusAreaChanged?.invoke(isEditingText || isInputBoxFocused)
+    LaunchedEffect(rowHasFocus, isEditingText) {
+        onFocusAreaChanged?.invoke(rowHasFocus || isEditingText)
     }
 
     LaunchedEffect(isEditingText) {
@@ -1315,11 +1351,10 @@ fun TvSearchInputBar(
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         modifier = modifier
             .height(barHeight)
-            .then(
-                if (onFocusAreaChanged != null) {
-                    Modifier.onFocusChanged { onFocusAreaChanged(it.hasFocus || isEditingText) }
-                } else Modifier
-            )
+            .onFocusChanged {
+                rowHasFocus = it.hasFocus
+                onFocusAreaChanged?.invoke(it.hasFocus || isEditingText)
+            }
     ) {
         // Main Search Input Capsule
         Row(
@@ -1485,24 +1520,16 @@ fun TvSearchInputBar(
             }
         }
 
-        // TV-Remote Cursor Move + Backspace + Clear Pills (appear whenever text is non-empty!)
+        // TV-Remote Backspace + Clear Pills (Material Rounded vector icons; cursor left/right works via D-pad)
         if (hasQuery) {
-            if (showCursorButtons) {
-                TvToolbarPillButton(
-                    label = "◀",
-                    onClick = { moveCursor(-1) }
-                )
-                TvToolbarPillButton(
-                    label = "▶",
-                    onClick = { moveCursor(1) }
-                )
-            }
             TvToolbarPillButton(
-                label = "⌫",
+                label = "",
+                icon = Icons.Rounded.Backspace,
                 onClick = { deleteAtCursor() }
             )
             TvToolbarPillButton(
                 label = "清空",
+                icon = Icons.Rounded.Close,
                 onClick = {
                     isEditingText = false
                     textFieldValue = TextFieldValue("", TextRange(0))
@@ -1514,6 +1541,7 @@ fun TvSearchInputBar(
         // Primary Search / Submit Pill
         TvToolbarPillButton(
             label = if (isSearching) "搜索中" else actionLabel,
+            icon = Icons.Rounded.Search,
             primary = true,
             onClick = {
                 if (textFieldValue.text.isNotBlank()) {
@@ -1525,6 +1553,311 @@ fun TvSearchInputBar(
                 }
             }
         )
+    }
+}
+
+enum class TvMusicIconType { PREV, PLAY, PAUSE, NEXT, STOP, REPLAY, FORWARD }
+
+/**
+ * Large circular Material-Rounded vector transport button inspired by YesPlayMusic, Apple TV & Compose TV Material.
+ */
+@Composable
+fun TvMusicIconButton(
+    icon: TvMusicIconType,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 54.dp,
+    primary: Boolean = false
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 380f
+                )
+            )
+        }
+    }
+
+    val p = focusProgress.value
+    val pc = p.coerceIn(0f, 1f)
+    val scale = 1f + (if (primary) 0.10f else 0.085f) * p
+    val baseBg = if (primary) Color(0xFF3B82F6) else Color(0x22FFFFFF)
+    val bgColor = lerp(baseBg, Color.White, pc)
+    val iconColor = lerp(Color.White, Color(0xFF070B16), pc)
+    val borderColor = if (pc > 0.15f) {
+        Color.White.copy(alpha = 0.92f)
+    } else if (primary) {
+        Color(0x5593C5FD)
+    } else {
+        Color(0x28FFFFFF)
+    }
+    val vectorIcon = when (icon) {
+        TvMusicIconType.PREV -> Icons.Rounded.SkipPrevious
+        TvMusicIconType.PLAY -> Icons.Rounded.PlayArrow
+        TvMusicIconType.PAUSE -> Icons.Rounded.Pause
+        TvMusicIconType.NEXT -> Icons.Rounded.SkipNext
+        TvMusicIconType.STOP -> Icons.Rounded.Stop
+        TvMusicIconType.REPLAY -> Icons.Rounded.Replay10
+        TvMusicIconType.FORWARD -> Icons.Rounded.Forward10
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .zIndex(if (isFocused) 12f else 0f)
+            .scale(scale)
+            .shadow(
+                elevation = (if (primary) 16f + 12f * pc else 16f * pc).dp,
+                shape = CircleShape,
+                ambientColor = if (primary) Color(0xFF3B82F6) else Color.White,
+                spotColor = if (primary) Color(0xCC38BDF8) else Color(0x8838BDF8)
+            )
+            .clip(CircleShape)
+            .background(
+                brush = if (primary && pc < 0.85f) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            lerp(Color(0xFF335EEA), Color.White, pc),
+                            lerp(Color(0xFF38BDF8), Color.White, pc)
+                        )
+                    )
+                } else {
+                    SolidColor(bgColor)
+                },
+                shape = CircleShape
+            )
+            .border(width = if (pc > 0.2f) 2.2.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = vectorIcon,
+            contentDescription = icon.name,
+            tint = iconColor,
+            modifier = Modifier.size(size * if (icon == TvMusicIconType.PLAY) 0.56f else 0.50f)
+        )
+    }
+}
+
+/**
+ * Transparent Immersive Cinema Seek Bar:
+ * - Supports touch / mouse / air-mouse drag & tap-to-seek AND TV remote D-pad focus + ←/→ scrubbing
+ * - Expands smoothly with glowing circular thumb & floating preview timestamp bubble when focused or dragged
+ */
+@Composable
+fun TvImmersiveSeekBar(
+    positionMs: Long,
+    bufferedMs: Long,
+    durationMs: Long,
+    onSeekTo: (Long) -> Unit,
+    onScrubbing: () -> Unit,
+    onCenterClick: () -> Unit,
+    formatTime: (Long) -> String,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPreviewMs by remember { mutableLongStateOf(positionMs) }
+    var dpadScrubTargetMs by remember { mutableLongStateOf(-1L) }
+    var barWidthPx by remember { mutableIntStateOf(1) }
+    var lastDpadScrubAt by remember { mutableLongStateOf(0L) }
+    var dpadRepeatCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(positionMs) {
+        if (!isDragging && android.os.SystemClock.elapsedRealtime() - lastDpadScrubAt > 650L) {
+            dpadScrubTargetMs = -1L
+        }
+    }
+
+    val focusAnim = remember { Animatable(0f) }
+    val active = isFocused || isDragging
+    LaunchedEffect(active) {
+        withContext(TvMotionScale) {
+            focusAnim.animateTo(
+                targetValue = if (active) 1f else 0f,
+                animationSpec = tween(durationMillis = 160)
+            )
+        }
+    }
+
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    val displayPosMs = when {
+        isDragging -> dragPreviewMs
+        dpadScrubTargetMs >= 0L -> dpadScrubTargetMs
+        else -> positionMs
+    }
+    val progress = if (durationMs > 0L) (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
+    val buffered = if (durationMs > 0L) (bufferedMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
+    val f = focusAnim.value
+    val trackHeight = (4.5f + 3.5f * f).dp
+    val thumbDiameter = (12f + 8f * f).dp
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Floating preview timestamp bubble (appears above thumb while focused or dragging!)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+        ) {
+            if (active && durationMs > 0L) {
+                val bubbleX = ((barWidthPx * progress) - 48f)
+                    .coerceIn(0f, (barWidthPx - 96f).coerceAtLeast(0f))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset { IntOffset(bubbleX.roundToInt(), 0) }
+                        .clip(CircleShape)
+                        .background(Color(0xE60B1222))
+                        .border(1.dp, Color(0x6638BDF8), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = formatTime(displayPosMs),
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        // Interactive Track + Thumb (Drag / Tap / D-pad Left-Right Scrubbing)
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable()
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown || durationMs <= 0L) return@onPreviewKeyEvent false
+                    when (ev.key) {
+                        Key.DirectionLeft, Key.DirectionRight -> {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastDpadScrubAt < 450L) {
+                                dpadRepeatCount = (dpadRepeatCount + 1).coerceAtMost(12)
+                            } else {
+                                dpadRepeatCount = 0
+                            }
+                            lastDpadScrubAt = now
+                            val stepMs = when {
+                                dpadRepeatCount >= 6 -> 30_000L
+                                dpadRepeatCount >= 2 -> 20_000L
+                                else -> 10_000L
+                            }
+                            val delta = if (ev.key == Key.DirectionRight) stepMs else -stepMs
+                            val basePos = if (dpadScrubTargetMs >= 0L) dpadScrubTargetMs else positionMs
+                            val target = (basePos + delta).coerceIn(0L, durationMs)
+                            dpadScrubTargetMs = target
+                            onScrubbing()
+                            onSeekTo(target)
+                            true
+                        }
+                        Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> {
+                            onCenterClick()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .pointerInput(durationMs) {
+                    if (durationMs <= 0L) return@pointerInput
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onScrubbing()
+                        onSeekTo((frac * durationMs).toLong())
+                    }
+                }
+                .pointerInput(durationMs) {
+                    if (durationMs <= 0L) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            dragPreviewMs = (frac * durationMs).toLong()
+                            onScrubbing()
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            dragPreviewMs = (frac * durationMs).toLong()
+                            onScrubbing()
+                        },
+                        onDragEnd = {
+                            val target = dragPreviewMs
+                            isDragging = false
+                            onSeekTo(target)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        }
+                    )
+                }
+        ) {
+            // Base translucent track + buffer + luminous active fill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .clip(CircleShape)
+                    .background(Color(0x36FFFFFF))
+            ) {
+                if (buffered > progress) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(buffered)
+                            .clip(CircleShape)
+                            .background(Color(0x48FFFFFF))
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFF38BDF8), Color(0xFF60A5FA), Color.White)
+                            )
+                        )
+                )
+            }
+
+            // Luminous draggable circular thumb
+            if (durationMs > 0L) {
+                val thumbHalfPx = with(androidx.compose.ui.platform.LocalDensity.current) { (thumbDiameter / 2).toPx() }
+                val thumbX = (barWidthPx * progress - thumbHalfPx)
+                    .coerceIn(0f, (barWidthPx - thumbHalfPx * 2f).coerceAtLeast(0f))
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(thumbX.roundToInt(), 0) }
+                        .size(thumbDiameter)
+                        .shadow(
+                            elevation = (6f + 10f * f).dp,
+                            shape = CircleShape,
+                            ambientColor = TvAccentBlue,
+                            spotColor = TvAccentBlue
+                        )
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(
+                            width = if (active) 2.5.dp else 1.dp,
+                            color = if (active) TvAccentBlue else Color(0x4438BDF8),
+                            shape = CircleShape
+                        )
+                )
+            }
+        }
     }
 }
 

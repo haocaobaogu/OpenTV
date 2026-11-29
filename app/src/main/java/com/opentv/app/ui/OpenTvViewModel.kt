@@ -373,8 +373,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tab: NavTab) {
         backExitGuard.reset()
-        if (_uiState.value.isFullscreenLive || _uiState.value.isFullscreenVod) {
+        val prevState = _uiState.value
+        if (prevState.isFullscreenLive || prevState.isFullscreenVod) {
             exitFullscreenPlayer()
+        }
+        if (tab != NavTab.LIVE && prevState.activeKtvSong == null) {
+            loadedLiveUrl = null
+            playerController.stop()
         }
         val nextRailTab = if (tab in NavTab.SIDEBAR_TABS) tab else NavTab.VOD
         _uiState.update {
@@ -585,11 +590,87 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var loadedLiveUrl: String? = null
+
+    /**
+     * Inline live broadcast preview at the top of LiveLobbyScreen (non-fullscreen).
+     * Reuses the same ExoPlayer instance so tapping again enters fullscreen with zero re-buffering!
+     */
+    fun previewLiveInLobby(channel: LiveChannel, routeIdx: Int = 0) {
+        val st = _uiState.value
+        if (st.activeTab != NavTab.LIVE || st.isFullscreenLive || st.isFullscreenVod) return
+        val safeIdx = routeIdx.coerceIn(0, (channel.routes.size - 1).coerceAtLeast(0))
+        val url = channel.routes.getOrNull(safeIdx) ?: return
+        val currentUri = playerController.exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
+        val pbState = playerController.exoPlayer.playbackState
+        val playerActive = pbState == androidx.media3.common.Player.STATE_BUFFERING ||
+            pbState == androidx.media3.common.Player.STATE_READY
+        val alreadyLoaded = st.activeLiveChannel?.id == channel.id &&
+            st.activeLiveRouteIdx == safeIdx &&
+            loadedLiveUrl == url &&
+            currentUri == url &&
+            playerActive &&
+            playerState.value.errorMessage == null
+        if (alreadyLoaded) return
+
+        loadedLiveUrl = url
+        _uiState.update {
+            it.copy(
+                activeLiveChannel = channel,
+                previewLiveChannelId = channel.id,
+                activeLiveRouteIdx = safeIdx
+            )
+        }
+        playerController.play(
+            url = url,
+            isLive = true,
+            highestQuality = st.settings.highestQuality,
+            playbackRate = 1.0f
+        )
+    }
+
+    /**
+     * Promotes an already-previewing live channel to fullscreen immediately (zero re-buffer!),
+     * or starts fresh playback if a different channel is requested.
+     */
+    fun enterLiveFullscreen(channel: LiveChannel) {
+        val st = _uiState.value
+        val expectedUrl = channel.routes.getOrNull(st.activeLiveRouteIdx)
+        val currentUri = playerController.exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
+        val pbState = playerController.exoPlayer.playbackState
+        val playerActive = pbState == androidx.media3.common.Player.STATE_BUFFERING ||
+            pbState == androidx.media3.common.Player.STATE_READY
+        val alreadyPreviewing = st.activeLiveChannel?.id == channel.id &&
+            expectedUrl != null &&
+            loadedLiveUrl == expectedUrl &&
+            currentUri == expectedUrl &&
+            playerActive &&
+            playerState.value.errorMessage == null
+        if (alreadyPreviewing) {
+            backExitGuard.reset()
+            repo.saveLastLiveChannelId(channel.id)
+            _uiState.update {
+                it.copy(
+                    lastWatchedChannelId = channel.id,
+                    isFullscreenLive = true,
+                    isFullscreenVod = false,
+                    showLiveDrawer = false,
+                    showLiveMenu = false,
+                    activeVodPanel = VodPlayerPanel.NONE
+                )
+            }
+            revealOsd(5000L)
+        } else {
+            playLiveChannel(channel, if (st.activeLiveChannel?.id == channel.id) st.activeLiveRouteIdx else 0)
+        }
+    }
+
     fun playLiveChannel(channel: LiveChannel, routeIdx: Int = 0) {
         backExitGuard.reset()
         zapDebounceJob?.cancel()
         val safeIdx = routeIdx.coerceIn(0, (channel.routes.size - 1).coerceAtLeast(0))
         val url = channel.routes.getOrNull(safeIdx) ?: return
+        loadedLiveUrl = url
         repo.saveLastLiveChannelId(channel.id)
         _uiState.update {
             it.copy(
@@ -885,6 +966,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playVodEpisode(item: VodItem, epIdx: Int, resumeFromHistory: Boolean = true) {
+        loadedLiveUrl = null
         backExitGuard.reset()
         subtitleSearchJob?.cancel()
         subtitleDownloadJob?.cancel()
@@ -1210,6 +1292,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playKtvSong(song: KtvSong) {
+        loadedLiveUrl = null
         ktvResolveJob?.cancel()
         ktvResolveJob = viewModelScope.launch {
             _uiState.update {
@@ -1458,7 +1541,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         zapDebounceJob?.cancel()
         subtitleSearchJob?.cancel()
         subtitleDownloadJob?.cancel()
-        playerController.stop()
+        val keepLivePreview = _uiState.value.isFullscreenLive &&
+            _uiState.value.activeTab == NavTab.LIVE &&
+            _uiState.value.activeLiveChannel != null
+        if (!keepLivePreview) {
+            loadedLiveUrl = null
+            playerController.stop()
+        }
         _uiState.update {
             it.copy(
                 isFullscreenLive = false,

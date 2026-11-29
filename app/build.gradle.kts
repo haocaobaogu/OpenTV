@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // Monotonic Android versionCode (+1 every release for overwrite install compatibility)
         // User-facing versionName follows SemVer starting from 0.0.0 (MAJOR.MINOR.PATCH)
-        versionCode = 18
-        versionName = "1.1.2"
+        versionCode = 19
+        versionName = "1.1.3"
     }
 
     signingConfigs {
@@ -85,6 +85,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.tv:tv-material:1.0.0")
 
     // Media3 ExoPlayer (Hardware HLS + MPEG-TS + MP4 + HEVC 4K decoding)
     val media3Version = "1.5.1"
