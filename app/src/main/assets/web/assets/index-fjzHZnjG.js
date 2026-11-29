@@ -54350,6 +54350,174 @@ function subscribeNativePlayerEvents(fn) {
 		listeners.delete(fn);
 	};
 }
+// src/components/CinemaBufferingLoader.tsx
+var CINEMA_EASE = [
+	.22,
+	1,
+	.36,
+	1
+];
+/**
+* Silky 60fps precision orbital fluid spinner (Apple TV / VisionOS inspired).
+* Uses GPU-composited SVG rotation + elastic dash breathing with a tapered luminous comet arc.
+*/
+function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
+	const gradId = accent === "blue" ? "cinema-arc-blue" : "cinema-arc-white";
+	const glowColor = accent === "blue" ? "rgba(96, 165, 250, 0.42)" : "rgba(226, 238, 255, 0.38)";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: `relative inline-flex items-center justify-center shrink-0 ${className}`,
+		style: {
+			width: size,
+			height: size
+		},
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "absolute inset-[-3px] rounded-full blur-[6px] pointer-events-none cinema-aura-breathe",
+				style: { background: glowColor }
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+				viewBox: "0 0 44 44",
+				width: size,
+				height: size,
+				className: "relative cinema-arc-rotate",
+				fill: "none",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+						id: gradId,
+						x1: "0%",
+						y1: "0%",
+						x2: "100%",
+						y2: "100%",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+								offset: "0%",
+								stopColor: accent === "blue" ? "#60A5FA" : "#FFFFFF",
+								stopOpacity: "1"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+								offset: "55%",
+								stopColor: accent === "blue" ? "#93C5FD" : "#CFE2FF",
+								stopOpacity: "0.65"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+								offset: "100%",
+								stopColor: accent === "blue" ? "#3B82F6" : "#FFFFFF",
+								stopOpacity: "0"
+							})
+						]
+					}) }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+						cx: "22",
+						cy: "22",
+						r: "18",
+						stroke: "currentColor",
+						className: accent === "blue" ? "text-blue-400/15" : "text-white/12",
+						strokeWidth: "2.4"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+						cx: "22",
+						cy: "22",
+						r: "18",
+						stroke: `url(#${gradId})`,
+						strokeWidth: "2.6",
+						strokeLinecap: "round",
+						className: "cinema-arc-dash"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+				viewBox: "0 0 44 44",
+				width: size,
+				height: size,
+				className: "absolute inset-0 cinema-arc-counter pointer-events-none",
+				fill: "none",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+					cx: "22",
+					cy: "22",
+					r: "11.5",
+					stroke: accent === "blue" ? "rgba(147,197,253,0.45)" : "rgba(255,255,255,0.34)",
+					strokeWidth: "1.5",
+					strokeLinecap: "round",
+					strokeDasharray: "16 58"
+				})
+			})
+		]
+	});
+}
+/**
+* Cinema-grade floating glass buffering overlay for TvStreamPlayer.
+* Combines a dual-ring fluid comet spinner, optical specular glass rim,
+* crisp channel/title hierarchy, and a silky indeterminate light-beam track.
+*/
+function CinemaBufferingLoader({ title, mode = "live", routeLabel }) {
+	const statusCopy = mode === "live" ? "正在缓冲高清直播流" : "正在加载高清视频流";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+		initial: {
+			opacity: 0,
+			scale: .94,
+			y: 6
+		},
+		animate: {
+			opacity: 1,
+			scale: 1,
+			y: 0
+		},
+		exit: {
+			opacity: 0,
+			scale: .95,
+			y: -4
+		},
+		transition: {
+			duration: .26,
+			ease: CINEMA_EASE
+		},
+		className: "absolute inset-0 z-20 flex items-center justify-center pointer-events-none px-6",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "relative overflow-hidden rounded-[22px] bg-[#090D16]/80 border border-white/[0.13] backdrop-blur-2xl shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,255,255,0.04)_inset] px-6 py-4 min-w-[268px] max-w-[440px]",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "cinema-glass-sheen absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative flex items-center gap-4",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaSpinner, {
+						size: 36,
+						accent: "white"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0 flex-1",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex items-center gap-2 min-w-0",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[15px] font-semibold tracking-wide text-white truncate",
+									children: title || "正在连接频道"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "mt-0.5 flex items-center gap-1.5 text-xs text-slate-300/80 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: statusCopy }), routeLabel ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									"aria-hidden": "true",
+									className: "text-white/30",
+									children: "·"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "truncate max-w-[140px] text-slate-300/70",
+									children: routeLabel
+								})] }) : null]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "relative mt-2.5 h-[2.5px] w-full overflow-hidden rounded-full bg-white/[0.1]",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "cinema-beam-glide absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/95 to-sky-200/80 shadow-[0_0_10px_rgba(255,255,255,0.65)]" })
+							})
+						]
+					})]
+				})
+			]
+		})
+	});
+}
 // src/components/TvStreamPlayer.tsx
 var STANDBY_BACKDROP = "/src/assets/images/cinema_standby_backdrop_1795878398681.jpg";
 var TV_EASE$6 = [
@@ -55064,38 +55232,10 @@ function TvStreamPlayer({ mode = "live", streamUrl, title, subtitle, remoteHint,
 				},
 				className: `relative z-10 w-full h-full ${videoObjectClass} transition-opacity duration-300 ${streamUrl && !errorMsg ? "opacity-100" : "opacity-0"}`
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: streamUrl && isBuffering && !errorMsg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
-				initial: {
-					opacity: 0,
-					scale: .94
-				},
-				animate: {
-					opacity: 1,
-					scale: 1
-				},
-				exit: {
-					opacity: 0,
-					scale: .94
-				},
-				transition: {
-					duration: .2,
-					ease: TV_EASE$6
-				},
-				className: "absolute inset-0 z-20 flex items-center justify-center pointer-events-none",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center gap-3.5 px-5 py-3 rounded-2xl bg-[#0B0E15]/82 border border-white/15 backdrop-blur-2xl shadow-2xl",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "relative w-5 h-5 shrink-0",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full border-2 border-white/20" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full border-2 border-t-white border-r-transparent border-b-transparent border-l-transparent animate-spin" })]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "text-sm text-white/95 font-medium whitespace-nowrap",
-						children: [
-							"正在缓冲 ",
-							title,
-							"..."
-						]
-					})]
-				})
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: streamUrl && isBuffering && !errorMsg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaBufferingLoader, {
+				title,
+				mode,
+				routeLabel: subtitle
 			}) }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: hudFeedback && !overlayOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
 				initial: {
@@ -57809,13 +57949,13 @@ function TvVodScreen({ vodSites, vodFavorites, settings, proxyMode, onPlayingCha
 					transition: { duration: .2 },
 					className: "space-y-5",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center justify-center gap-3 py-3 px-5 rounded-2xl bg-slate-200/60 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.07] max-w-md mx-auto",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "relative w-4 h-4 shrink-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full border-2 border-blue-500/25" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full border-2 border-t-blue-500 border-r-transparent border-b-transparent border-l-transparent animate-spin" })]
+						className: "relative overflow-hidden flex items-center justify-center gap-3.5 py-3 px-6 rounded-2xl bg-slate-200/70 dark:bg-white/[0.045] border border-slate-200/80 dark:border-white/[0.08] max-w-md mx-auto backdrop-blur-xl",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaSpinner, {
+							size: 22,
+							accent: "blue"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "text-xs font-medium text-slate-600 dark:text-slate-300",
-							children: isSearching ? `正在并发聚合搜索 ${enabledSites.length || vodSites.length} 个 TVBox 站点...` : `正在加载「${activeSite?.name || "片库"}」最新影视...`
+							className: "text-xs font-medium text-slate-700 dark:text-slate-200",
+							children: isSearching ? `正在并发聚合搜索 ${enabledSites.length || vodSites.length} 个 TVBox 站点` : `正在加载「${activeSite?.name || "片库"}」最新影视`
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-5",
@@ -60264,7 +60404,7 @@ function TvSettingsScreen({ settings, childLock, remainingSeconds, updateInfo, c
 								className: "flex items-center gap-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "text-sm font-semibold text-white",
-									children: ["当前版本 OpenTV v", updateInfo?.currentVersion || "0.0.0"]
+									children: ["当前版本 OpenTV v", updateInfo?.currentVersion || "0.0.1"]
 								}), updateInfo?.hasUpdate ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "px-2 py-0.5 rounded-md bg-blue-500/25 text-blue-300 text-[11px] font-semibold",
 									children: ["可升级至 v", updateInfo.latestVersion]
@@ -61508,7 +61648,7 @@ function UpdateModal({ open, checking, updateInfo, autoCheckEnabled, onToggleAut
 							className: "text-xs text-slate-400 font-mono tabular-nums mt-0.5",
 							children: [
 								"当前版本 v",
-								updateInfo?.currentVersion || "0.0.0",
+								updateInfo?.currentVersion || "0.0.1",
 								updateInfo?.latestVersion ? ` · 最新 v${updateInfo.latestVersion}` : ""
 							]
 						})]
@@ -61529,7 +61669,7 @@ function UpdateModal({ open, checking, updateInfo, autoCheckEnabled, onToggleAut
 							className: "flex items-center justify-between gap-2 text-xs",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "font-semibold text-white",
-								children: updateInfo?.releaseName || "OpenTV v0.0.0"
+								children: updateInfo?.releaseName || "OpenTV v0.0.1"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "text-slate-400 font-mono tabular-nums",
 								children: checking ? "正在检查..." : formatCheckedTime(updateInfo?.checkedAt)

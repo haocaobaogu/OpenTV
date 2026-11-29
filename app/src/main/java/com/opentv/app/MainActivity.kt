@@ -42,7 +42,7 @@ import com.opentv.app.server.LocalApiServer
 import org.json.JSONObject
 
 /**
- * OpenTV v0.0.0 Hybrid Native Android TV Host:
+ * OpenTV v0.0.1 Hybrid Native Android TV Host:
  * - Bottom Layer: Hardware-accelerated Media3 ExoPlayer (HLS / MPEG-TS / MP4 / HEVC 4K decoding)
  * - Top Layer: Hardware-accelerated transparent Chromium WebView rendering the EXACT same
  *   React + Tailwind + Framer Motion + Lucide TV UI as the Web Preview via LocalApiServer.

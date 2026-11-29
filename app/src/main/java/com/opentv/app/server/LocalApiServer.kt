@@ -33,7 +33,7 @@ import java.util.zip.GZIPInputStream
 class LocalApiServer(private val assets: AssetManager) {
 
     companion object {
-        const val APP_VERSION = "0.0.0"
+        const val APP_VERSION = "0.0.1"
         private const val PREFERRED_PORT = 28765
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
 
