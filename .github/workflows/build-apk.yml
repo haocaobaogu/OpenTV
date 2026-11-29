@@ -88,7 +88,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：修复部分 Android 9 电视启动闪退（ExoPlayer 缓冲阈值校验）、升级无边框丝滑流体光环缓冲动画、支持跨频道音量均衡与直播死链 9 秒自动熔断切换、内置本机硬件解码自检与局域网实时诊断日志、新增独立 version.json 国内镜像加速检测更新与 Baseline Profiles 冷启动加速。"
+          NOTES="OpenTV ${TAG}：全面重构为纯原生 Jetpack Compose 电视界面 + Media3 ExoPlayer 硬件解码架构，彻底移除对旧版系统 WebView（如 Chromium 66）的依赖，完美解决 Android 9 等老电视黑屏问题；内置 60fps 无边框流体光环缓冲动画、直播双层大厅与秒切频道栏、TVBox 多站点影视点播、家庭 KTV 同步歌词、跨台音量均衡、本机硬解自检与局域网实时排障日志。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

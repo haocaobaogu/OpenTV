@@ -1,0 +1,597 @@
+package com.opentv.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.opentv.app.data.OpenTvRepository
+import com.opentv.app.data.TvDiagnostics
+import com.opentv.app.model.AppSettings
+import com.opentv.app.model.AspectMode
+import com.opentv.app.model.ChildLockState
+import com.opentv.app.model.DeviceDiagnostics
+import com.opentv.app.model.KtvLyricLine
+import com.opentv.app.model.KtvSong
+import com.opentv.app.model.LiveChannel
+import com.opentv.app.model.LiveSource
+import com.opentv.app.model.NavTab
+import com.opentv.app.model.PlayerUiState
+import com.opentv.app.model.UpdateInfo
+import com.opentv.app.model.VodItem
+import com.opentv.app.model.VodSite
+import com.opentv.app.player.TvPlayerController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class OpenTvUiState(
+    val activeTab: NavTab = NavTab.LIVE,
+    // Live TV (2-Layer Apple TV UX: Lobby vs Fullscreen Player)
+    val liveSources: List<LiveSource> = emptyList(),
+    val channels: List<LiveChannel> = emptyList(),
+    val selectedCategory: String = "精选直播",
+    val favoriteChannelIds: Set<String> = emptySet(),
+    val isSyncingLive: Boolean = false,
+    val activeLiveChannel: LiveChannel? = null,
+    val activeLiveRouteIdx: Int = 0,
+    val isFullscreenLive: Boolean = false,
+    val showLiveDrawer: Boolean = false,
+    val showOsd: Boolean = false,
+    // VOD (TVBox Multi-Site)
+    val vodSites: List<VodSite> = OpenTvRepository.BUILTIN_VOD_SITES,
+    val activeVodSiteId: String = OpenTvRepository.BUILTIN_VOD_SITES.first().id,
+    val vodItems: List<VodItem> = emptyList(),
+    val vodSearchQuery: String = "",
+    val isLoadingVod: Boolean = false,
+    val selectedVodItem: VodItem? = null,
+    val activeVodEpisodeIdx: Int = 0,
+    val isFullscreenVod: Boolean = false,
+    val showVodEpisodeDrawer: Boolean = false,
+    // KTV
+    val ktvQuery: String = "",
+    val ktvSongs: List<KtvSong> = emptyList(),
+    val isSearchingKtv: Boolean = false,
+    val activeKtvSong: KtvSong? = null,
+    val ktvLyrics: List<KtvLyricLine> = emptyList(),
+    // Settings, Child Lock, Updates & Diagnostics
+    val settings: AppSettings = AppSettings(),
+    val childLock: ChildLockState = ChildLockState(),
+    val updateInfo: UpdateInfo? = null,
+    val checkingUpdate: Boolean = false,
+    val diagnostics: DeviceDiagnostics? = null,
+    val toastMessage: String? = null
+)
+
+class OpenTvViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = OpenTvRepository(application)
+    private val _uiState = MutableStateFlow(OpenTvUiState())
+    val uiState: StateFlow<OpenTvUiState> = _uiState.asStateFlow()
+
+    val playerController: TvPlayerController = TvPlayerController(
+        context = application,
+        onStreamFatalError = { reason -> handlePlaybackError(reason) },
+        onPlaybackEnded = { handlePlaybackEnded() }
+    )
+
+    val playerState: StateFlow<PlayerUiState> = playerController.state
+
+    private var toastJob: Job? = null
+    private var osdHideJob: Job? = null
+    private var childLockTickerJob: Job? = null
+    private var lastBackPressMs: Long = 0L
+
+    init {
+        val savedSettings = repo.loadSettings()
+        val savedSources = repo.loadLiveSources()
+        val savedFavs = repo.loadFavorites()
+        val savedPin = repo.loadChildLockPin()
+
+        playerController.setLoudnessBalanceEnabled(savedSettings.loudnessBalance)
+
+        _uiState.update {
+            it.copy(
+                settings = savedSettings,
+                liveSources = savedSources,
+                favoriteChannelIds = savedFavs,
+                childLock = ChildLockState(pin = savedPin),
+                diagnostics = TvDiagnostics.collectDiagnostics()
+            )
+        }
+
+        // Deferred non-critical startup (inspired by MyTVB AppStartupScheduler)
+        syncLiveChannels()
+        loadVodBySite(OpenTvRepository.BUILTIN_VOD_SITES.first())
+        if (savedSettings.autoCheckUpdate) {
+            viewModelScope.launch {
+                delay(2500L)
+                checkForUpdate(silent = true)
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Navigation & Toast / OSD Helpers
+    // -------------------------------------------------------------------------
+
+    fun selectTab(tab: NavTab) {
+        if (_uiState.value.isFullscreenLive || _uiState.value.isFullscreenVod) {
+            exitFullscreenPlayer()
+        }
+        _uiState.update { it.copy(activeTab = tab) }
+        if (tab == NavTab.SETTINGS) {
+            refreshDiagnostics()
+        } else if (tab == NavTab.KTV && _uiState.value.ktvSongs.isEmpty()) {
+            searchKtv("周杰伦")
+        }
+    }
+
+    fun showToast(msg: String) {
+        toastJob?.cancel()
+        _uiState.update { it.copy(toastMessage = msg) }
+        toastJob = viewModelScope.launch {
+            delay(2600L)
+            _uiState.update { it.copy(toastMessage = null) }
+        }
+    }
+
+    fun revealOsd(durationMs: Long = 4500L) {
+        osdHideJob?.cancel()
+        _uiState.update { it.copy(showOsd = true) }
+        osdHideJob = viewModelScope.launch {
+            delay(durationMs)
+            if (!_uiState.value.showLiveDrawer && !_uiState.value.showVodEpisodeDrawer) {
+                _uiState.update { it.copy(showOsd = false) }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Live TV (2-Layer: Channel Lobby <-> Fullscreen Live Player)
+    // -------------------------------------------------------------------------
+
+    fun syncLiveChannels() {
+        if (_uiState.value.isSyncingLive) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncingLive = true) }
+            val (channels, updatedSources) = repo.syncLiveSources(_uiState.value.liveSources)
+            val availableCats = buildAvailableCategories(channels, _uiState.value.favoriteChannelIds)
+            val nextCat = if (_uiState.value.selectedCategory in availableCats) {
+                _uiState.value.selectedCategory
+            } else {
+                availableCats.firstOrNull() ?: "精选直播"
+            }
+            _uiState.update {
+                it.copy(
+                    channels = channels,
+                    liveSources = updatedSources,
+                    selectedCategory = nextCat,
+                    isSyncingLive = false
+                )
+            }
+            showToast("已同步 ${channels.size} 个高清直播频道")
+        }
+    }
+
+    fun selectCategory(category: String) {
+        _uiState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun buildAvailableCategories(
+        channels: List<LiveChannel> = _uiState.value.channels,
+        favorites: Set<String> = _uiState.value.favoriteChannelIds
+    ): List<String> {
+        val cats = LinkedHashSet<String>()
+        if (favorites.isNotEmpty()) cats.add("我的收藏")
+        OpenTvRepository.CATEGORY_ORDER.forEach { cat ->
+            if (channels.any { it.category == cat }) cats.add(cat)
+        }
+        channels.forEach { cats.add(it.category) }
+        return cats.toList().ifEmpty { listOf("精选直播") }
+    }
+
+    fun filteredChannels(): List<LiveChannel> {
+        val st = _uiState.value
+        return if (st.selectedCategory == "我的收藏") {
+            st.channels.filter { it.id in st.favoriteChannelIds }
+        } else {
+            st.channels.filter { it.category == st.selectedCategory }
+        }
+    }
+
+    fun playLiveChannel(channel: LiveChannel, routeIdx: Int = 0) {
+        val safeIdx = routeIdx.coerceIn(0, (channel.routes.size - 1).coerceAtLeast(0))
+        val url = channel.routes.getOrNull(safeIdx) ?: return
+        _uiState.update {
+            it.copy(
+                activeLiveChannel = channel,
+                activeLiveRouteIdx = safeIdx,
+                isFullscreenLive = true,
+                isFullscreenVod = false,
+                showLiveDrawer = false
+            )
+        }
+        playerController.play(
+            url = url,
+            isLive = true,
+            highestQuality = _uiState.value.settings.highestQuality,
+            playbackRate = 1.0f
+        )
+        revealOsd(4200L)
+    }
+
+    fun zapLiveChannel(delta: Int) {
+        val st = _uiState.value
+        val list = filteredChannels().ifEmpty { st.channels }
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == st.activeLiveChannel?.id }
+        val nextIdx = if (curIdx < 0) 0 else (curIdx + delta + list.size) % list.size
+        playLiveChannel(list[nextIdx], 0)
+    }
+
+    fun switchLiveRoute(delta: Int) {
+        val st = _uiState.value
+        val ch = st.activeLiveChannel ?: return
+        if (ch.routes.size <= 1) {
+            showToast("当前频道仅有一条可用线路")
+            return
+        }
+        val nextIdx = (st.activeLiveRouteIdx + delta + ch.routes.size) % ch.routes.size
+        playLiveChannel(ch, nextIdx)
+        showToast("已切换至线路 ${nextIdx + 1}/${ch.routes.size}")
+    }
+
+    fun toggleLiveDrawer() {
+        val next = !_uiState.value.showLiveDrawer
+        _uiState.update { it.copy(showLiveDrawer = next) }
+        if (next) revealOsd(15000L) else revealOsd(3000L)
+    }
+
+    fun toggleFavorite(channel: LiveChannel) {
+        val next = _uiState.value.favoriteChannelIds.toMutableSet()
+        val added = if (channel.id in next) {
+            next.remove(channel.id)
+            false
+        } else {
+            next.add(channel.id)
+            true
+        }
+        repo.saveFavorites(next)
+        _uiState.update { it.copy(favoriteChannelIds = next) }
+        showToast(if (added) "已收藏 ${channel.name}" else "已取消收藏 ${channel.name}")
+    }
+
+    // -------------------------------------------------------------------------
+    // VOD (TVBox Multi-Site)
+    // -------------------------------------------------------------------------
+
+    fun selectVodSite(site: VodSite) {
+        _uiState.update { it.copy(activeVodSiteId = site.id, vodSearchQuery = "") }
+        loadVodBySite(site)
+    }
+
+    fun loadVodBySite(site: VodSite) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingVod = true) }
+            val items = repo.fetchVodList(site)
+            _uiState.update { it.copy(vodItems = items, isLoadingVod = false) }
+        }
+    }
+
+    fun updateVodSearchQuery(q: String) {
+        _uiState.update { it.copy(vodSearchQuery = q) }
+    }
+
+    fun searchVod(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.isEmpty()) {
+            val active = _uiState.value.vodSites.find { it.id == _uiState.value.activeVodSiteId }
+                ?: _uiState.value.vodSites.first()
+            loadVodBySite(active)
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(vodSearchQuery = clean, isLoadingVod = true) }
+            val results = repo.searchVod(_uiState.value.vodSites, clean)
+            _uiState.update { it.copy(vodItems = results, isLoadingVod = false) }
+            if (results.isEmpty()) {
+                showToast("未找到「$clean」相关影视")
+            }
+        }
+    }
+
+    fun openVodItem(item: VodItem) {
+        _uiState.update { it.copy(selectedVodItem = item, activeVodEpisodeIdx = 0) }
+    }
+
+    fun closeVodDetail() {
+        _uiState.update { it.copy(selectedVodItem = null) }
+    }
+
+    fun playVodEpisode(item: VodItem, epIdx: Int) {
+        val safeIdx = epIdx.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
+        val ep = item.episodes.getOrNull(safeIdx) ?: return
+        _uiState.update {
+            it.copy(
+                selectedVodItem = item,
+                activeVodEpisodeIdx = safeIdx,
+                isFullscreenVod = true,
+                isFullscreenLive = false,
+                showVodEpisodeDrawer = false
+            )
+        }
+        playerController.play(
+            url = ep.url,
+            isLive = false,
+            highestQuality = _uiState.value.settings.highestQuality,
+            playbackRate = _uiState.value.settings.playbackRate
+        )
+        revealOsd(4500L)
+    }
+
+    fun toggleVodEpisodeDrawer() {
+        val next = !_uiState.value.showVodEpisodeDrawer
+        _uiState.update { it.copy(showVodEpisodeDrawer = next) }
+        if (next) revealOsd(15000L) else revealOsd(3000L)
+    }
+
+    fun cyclePlaybackRate() {
+        val rates = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+        val cur = _uiState.value.settings.playbackRate
+        val idx = rates.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
+        val next = rates[(idx + 1) % rates.size]
+        updateSettings(_uiState.value.settings.copy(playbackRate = next))
+        playerController.setPlaybackRate(next)
+        showToast("${next}x 倍速播放")
+    }
+
+    fun cycleAspectMode() {
+        val next = _uiState.value.settings.aspectMode.next()
+        updateSettings(_uiState.value.settings.copy(aspectMode = next))
+        showToast("画面比例：${next.label}")
+    }
+
+    // -------------------------------------------------------------------------
+    // Family KTV
+    // -------------------------------------------------------------------------
+
+    fun updateKtvQuery(q: String) {
+        _uiState.update { it.copy(ktvQuery = q) }
+    }
+
+    fun searchKtv(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ktvQuery = clean, isSearchingKtv = true) }
+            val songs = repo.searchKtvSongs(clean)
+            _uiState.update { it.copy(ktvSongs = songs, isSearchingKtv = false) }
+            if (songs.isEmpty()) showToast("未搜到「$clean」")
+        }
+    }
+
+    fun playKtvSong(song: KtvSong) {
+        viewModelScope.launch {
+            showToast("正在加载《${song.title}》...")
+            val (audioUrl, lyrics) = repo.resolveKtvTrack(song)
+            if (audioUrl == null) {
+                showToast("该歌曲音源暂不可用，请换一首")
+                return@launch
+            }
+            _uiState.update { it.copy(activeKtvSong = song, ktvLyrics = lyrics) }
+            playerController.play(url = audioUrl, isLive = false, highestQuality = true, playbackRate = 1.0f)
+        }
+    }
+
+    fun stopKtv() {
+        playerController.stop()
+        _uiState.update { it.copy(activeKtvSong = null, ktvLyrics = emptyList()) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Sources, Settings, Child Lock, Updates & Diagnostics
+    // -------------------------------------------------------------------------
+
+    fun toggleLiveSource(sourceId: String) {
+        val next = _uiState.value.liveSources.map {
+            if (it.id == sourceId) it.copy(enabled = !it.enabled) else it
+        }
+        repo.saveLiveSources(next)
+        _uiState.update { it.copy(liveSources = next) }
+    }
+
+    fun addCustomLiveSource(name: String, url: String) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            showToast("请输入 http:// 或 https:// 开头的直播源地址")
+            return
+        }
+        val cleanName = name.trim().ifEmpty { "自定义源 ${_uiState.value.liveSources.size + 1}" }
+        val newSrc = LiveSource(
+            id = "custom_${System.currentTimeMillis()}",
+            name = cleanName,
+            url = cleanUrl,
+            description = "用户手动添加的自定义 M3U / TXT 直播源",
+            enabled = true,
+            builtin = false
+        )
+        val next = listOf(newSrc) + _uiState.value.liveSources
+        repo.saveLiveSources(next)
+        _uiState.update { it.copy(liveSources = next) }
+        showToast("已添加「$cleanName」，正在同步...")
+        syncLiveChannels()
+    }
+
+    fun updateSettings(next: AppSettings) {
+        repo.saveSettings(next)
+        playerController.setLoudnessBalanceEnabled(next.loudnessBalance)
+        _uiState.update { it.copy(settings = next) }
+    }
+
+    fun clearFavorites() {
+        repo.saveFavorites(emptySet())
+        _uiState.update { it.copy(favoriteChannelIds = emptySet()) }
+        showToast("已清空全部收藏频道")
+    }
+
+    fun resetSettings() {
+        val def = AppSettings()
+        updateSettings(def)
+        showToast("已恢复默认设置")
+    }
+
+    fun startChildLockTimer(minutes: Int) {
+        childLockTickerJob?.cancel()
+        if (minutes <= 0) {
+            _uiState.update {
+                it.copy(childLock = it.childLock.copy(timerMinutes = 0, lockDeadlineMs = null))
+            }
+            showToast("已关闭护眼定时锁屏")
+            return
+        }
+        val deadline = System.currentTimeMillis() + minutes * 60_000L
+        _uiState.update {
+            it.copy(childLock = it.childLock.copy(timerMinutes = minutes, lockDeadlineMs = deadline))
+        }
+        showToast("已开启 $minutes 分钟护眼定时锁屏")
+        childLockTickerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val dl = _uiState.value.childLock.lockDeadlineMs ?: break
+                if (System.currentTimeMillis() >= dl) {
+                    lockChildScreenNow()
+                    break
+                }
+            }
+        }
+    }
+
+    fun lockChildScreenNow() {
+        playerController.pause()
+        _uiState.update {
+            it.copy(childLock = it.childLock.copy(isLocked = true, lockDeadlineMs = null))
+        }
+    }
+
+    fun unlockChildScreen(pinInput: String): Boolean {
+        if (pinInput == _uiState.value.childLock.pin) {
+            _uiState.update { it.copy(childLock = it.childLock.copy(isLocked = false)) }
+            showToast("儿童锁已解锁")
+            return true
+        }
+        return false
+    }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        if (_uiState.value.checkingUpdate) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(checkingUpdate = true) }
+            val info = repo.checkForUpdate()
+            _uiState.update { it.copy(updateInfo = info, checkingUpdate = false) }
+            if (!silent) {
+                showToast(
+                    if (info.hasUpdate) "发现新版本 OpenTV v${info.latestVersion}" else "当前已是最新版本 v${info.currentVersion}"
+                )
+            } else if (info.hasUpdate) {
+                showToast("发现新版本 OpenTV v${info.latestVersion}，可在系统设置下载升级")
+            }
+        }
+    }
+
+    fun refreshDiagnostics() {
+        _uiState.update { it.copy(diagnostics = TvDiagnostics.collectDiagnostics()) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Playback Lifecycle & Back Navigation
+    // -------------------------------------------------------------------------
+
+    fun exitFullscreenPlayer() {
+        playerController.stop()
+        _uiState.update {
+            it.copy(
+                isFullscreenLive = false,
+                isFullscreenVod = false,
+                showLiveDrawer = false,
+                showVodEpisodeDrawer = false,
+                showOsd = false
+            )
+        }
+    }
+
+    /**
+     * Returns true if Back was consumed internally; false if Activity should finish().
+     */
+    fun handleBackPress(): Boolean {
+        val st = _uiState.value
+        if (st.childLock.isLocked) {
+            showToast("儿童锁保护中，请输入家长密码解锁")
+            return true
+        }
+        if (st.showLiveDrawer) {
+            _uiState.update { it.copy(showLiveDrawer = false) }
+            return true
+        }
+        if (st.showVodEpisodeDrawer) {
+            _uiState.update { it.copy(showVodEpisodeDrawer = false) }
+            return true
+        }
+        if (st.isFullscreenLive || st.isFullscreenVod) {
+            exitFullscreenPlayer()
+            return true
+        }
+        if (st.activeKtvSong != null) {
+            stopKtv()
+            return true
+        }
+        if (st.selectedVodItem != null) {
+            closeVodDetail()
+            return true
+        }
+        if (st.activeTab != NavTab.LIVE) {
+            selectTab(NavTab.LIVE)
+            return true
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressMs < 2200L) {
+            return false
+        }
+        lastBackPressMs = now
+        showToast("再按一次返回键退出 OpenTV")
+        return true
+    }
+
+    private fun handlePlaybackError(reason: String) {
+        val st = _uiState.value
+        if (st.isFullscreenLive && st.settings.autoFailover) {
+            val ch = st.activeLiveChannel
+            if (ch != null && ch.routes.size > 1 && st.activeLiveRouteIdx < ch.routes.size - 1) {
+                val nextIdx = st.activeLiveRouteIdx + 1
+                showToast("线路 ${st.activeLiveRouteIdx + 1} 不可用，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
+                playLiveChannel(ch, nextIdx)
+                return
+            }
+        }
+        TvDiagnostics.log("UI", "Playback stopped with error: $reason")
+    }
+
+    private fun handlePlaybackEnded() {
+        val st = _uiState.value
+        if (st.isFullscreenVod && st.settings.autoPlayNextEpisode) {
+            val item = st.selectedVodItem
+            if (item != null && st.activeVodEpisodeIdx + 1 < item.episodes.size) {
+                val nextEp = st.activeVodEpisodeIdx + 1
+                showToast("自动连播：${item.episodes[nextEp].name}")
+                playVodEpisode(item, nextEp)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        playerController.release()
+        super.onCleared()
+    }
+}

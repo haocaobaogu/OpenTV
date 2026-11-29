@@ -1,0 +1,148 @@
+package com.opentv.app.model
+
+enum class NavTab(val label: String) {
+    LIVE("电视直播"),
+    VOD("影视点播"),
+    KTV("家庭 KTV"),
+    SOURCES("线路仓库"),
+    SETTINGS("系统设置")
+}
+
+enum class AspectMode(val label: String) {
+    CONTAIN("适应"),
+    COVER("铺满"),
+    STRETCH_16_9("16:9");
+
+    fun next(): AspectMode = when (this) {
+        CONTAIN -> COVER
+        COVER -> STRETCH_16_9
+        STRETCH_16_9 -> CONTAIN
+    }
+}
+
+data class LiveSource(
+    val id: String,
+    val name: String,
+    val url: String,
+    val description: String,
+    val enabled: Boolean = true,
+    val builtin: Boolean = true,
+    val lastCount: Int = 0,
+    val lastOk: Boolean? = null
+)
+
+data class LiveChannel(
+    val id: String,
+    val name: String,
+    val category: String,
+    val routes: List<String>,
+    val number: Int
+)
+
+data class VodSite(
+    val id: String,
+    val name: String,
+    val api: String,
+    val description: String,
+    val enabled: Boolean = true,
+    val builtin: Boolean = true
+)
+
+data class VodEpisode(
+    val name: String,
+    val url: String
+)
+
+data class VodItem(
+    val id: String,
+    val title: String,
+    val siteId: String,
+    val siteName: String,
+    val posterUrl: String,
+    val remarks: String,
+    val year: String,
+    val area: String,
+    val typeName: String,
+    val actors: String,
+    val summary: String,
+    val episodes: List<VodEpisode>
+)
+
+data class KtvLyricLine(
+    val timeMs: Long,
+    val text: String
+)
+
+data class KtvSong(
+    val id: String,
+    val source: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val urlId: String,
+    val lyricId: String,
+    val picUrl: String = ""
+)
+
+data class UpdateInfo(
+    val currentVersion: String,
+    val latestVersion: String,
+    val hasUpdate: Boolean,
+    val releaseName: String,
+    val releaseNotes: String,
+    val downloadUrl: String,
+    val releaseUrl: String
+)
+
+data class CodecCapability(
+    val name: String,
+    val hardware: Boolean,
+    val maxResolution: String
+)
+
+data class DeviceDiagnostics(
+    val appVersion: String,
+    val deviceModel: String,
+    val osVersion: String,
+    val lanUrl: String?,
+    val codecs: List<CodecCapability>,
+    val recentLogs: List<String>
+)
+
+data class AppSettings(
+    val highestQuality: Boolean = true,
+    val aspectMode: AspectMode = AspectMode.CONTAIN,
+    val playbackRate: Float = 1.0f,
+    val autoFailover: Boolean = true,
+    val autoPlayNextEpisode: Boolean = true,
+    val autoCheckUpdate: Boolean = true,
+    val loudnessBalance: Boolean = true
+)
+
+data class ChildLockState(
+    val pin: String = "1234",
+    val timerMinutes: Int = 0,
+    val lockDeadlineMs: Long? = null,
+    val isLocked: Boolean = false
+)
+
+data class PlayerUiState(
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val errorMessage: String? = null,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val currentPositionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val bufferedPositionMs: Long = 0L
+) {
+    val qualityBadge: String
+        get() = when {
+            videoHeight >= 2160 || videoWidth >= 3840 -> "4K"
+            videoHeight >= 1440 || videoWidth >= 2560 -> "2K"
+            videoHeight >= 1080 || videoWidth >= 1920 -> "1080P"
+            videoHeight >= 720 || videoWidth >= 1280 -> "720P"
+            videoHeight > 0 -> "${videoHeight}P"
+            else -> "高清"
+        }
+}

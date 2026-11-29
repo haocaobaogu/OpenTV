@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -13,8 +14,8 @@ android {
         targetSdk = 35
         // Monotonic Android versionCode (+1 every release for overwrite install compatibility)
         // User-facing versionName follows SemVer starting from 0.0.0 (MAJOR.MINOR.PATCH)
-        versionCode = 10
-        versionName = "0.1.0"
+        versionCode = 11
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -31,7 +32,7 @@ android {
 
     buildTypes {
         release {
-            // Shrink code and resources for fast TV cold start and minimal APK footprint
+            // Shrink code and resources for fast TV cold start and minimal APK/RAM footprint
             isMinifyEnabled = true
             isShrinkResources = true
             if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
@@ -54,6 +55,7 @@ android {
     }
 
     buildFeatures {
+        compose = true
         buildConfig = false
     }
 
@@ -68,11 +70,23 @@ android {
 }
 
 dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
-    // Media3 ExoPlayer (Hardware HLS + TS + MP4 + HEVC decoding underneath transparent WebView UI)
+    // Pure Native Jetpack Compose UI (60fps on Android 5-15 TVs, zero WebView dependency)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material3:material3")
+
+    // Media3 ExoPlayer (Hardware HLS + MPEG-TS + MP4 + HEVC 4K decoding)
     val media3Version = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
