@@ -17,6 +17,7 @@ import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPageResult
 import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -48,6 +49,51 @@ class OpenTvRepository(context: Context) {
     private val prefs = appContext.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
 
     companion object {
+        fun parseLrc(raw: String): List<KtvLyricLine> {
+            if (raw.isBlank()) return emptyList()
+            val lines = mutableListOf<KtvLyricLine>()
+            val tagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]""")
+            for (rawLine in raw.split("\n")) {
+                val matches = tagRegex.findAll(rawLine).toList()
+                if (matches.isEmpty()) continue
+                val text = rawLine.replace(tagRegex, "").trim()
+                if (text.isEmpty()) continue
+                for (m in matches) {
+                    val min = m.groupValues[1].toLongOrNull() ?: 0L
+                    val sec = m.groupValues[2].toLongOrNull() ?: 0L
+                    val msRaw = m.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                    lines.add(KtvLyricLine((min * 60 + sec) * 1000 + msRaw, text))
+                }
+            }
+            return lines.sortedBy { it.timeMs }
+        }
+
+        fun mergeAndDedupKtvSongs(
+            audius: List<KtvSong>,
+            netease: List<KtvSong>,
+            tencent: List<KtvSong>,
+            itunes: List<KtvSong>
+        ): List<KtvSong> {
+            val merged = mutableListOf<KtvSong>()
+            val seenKeys = HashSet<String>()
+            fun addUnique(list: List<KtvSong>, maxTake: Int) {
+                var added = 0
+                for (s in list) {
+                    if (added >= maxTake) break
+                    val dedupKey = "${s.source}|${s.title.trim().lowercase()}|${s.artist.trim().lowercase()}"
+                    if (seenKeys.add(dedupKey)) {
+                        merged.add(s)
+                        added++
+                    }
+                }
+            }
+            addUnique(audius, 10)
+            addUnique(netease, 10)
+            addUnique(tencent, 8)
+            addUnique(itunes, 10)
+            return merged
+        }
+
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
         private const val CLOUD_MANIFEST_URL =
             "https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
@@ -882,117 +928,350 @@ class OpenTvRepository(context: Context) {
     }
 
     // -------------------------------------------------------------------------
-    // 3. Family KTV (GDStudio Search + Audio Resolve + LRC Lyrics)
+    // 3. Free Online Multi-Source Music Aggregator (Meting + Audius + iTunes + LRCLIB)
+    //    Zero self-hosting required; automatic playable-stream probing & lyrics failover
     // -------------------------------------------------------------------------
 
+    data class ResolvedMusicTrack(
+        val audioUrl: String?,
+        val lyrics: List<KtvLyricLine>,
+        val resolvedSourceNote: String = ""
+    )
+
     suspend fun searchKtvSongs(keyword: String): List<KtvSong> = withContext(Dispatchers.IO) {
-        val q = URLEncoder.encode(keyword.trim(), "UTF-8")
-        val sources = listOf("netease", "joox")
-        for (src in sources) {
-            val found = runCatching {
-                val url = "https://music-api.gdstudio.xyz/api.php?types=search&source=$src&name=$q&count=18&pages=1"
-                val text = httpGetText(url, timeoutMs = 7000)
-                val arr = JSONArray(text)
-                val list = mutableListOf<KtvSong>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val artistVal = o.opt("artist")
-                    val artist = if (artistVal is JSONArray) {
-                        (0 until artistVal.length()).mapNotNull { artistVal.optString(it) }.joinToString(" / ")
-                    } else o.optString("artist", "未知歌手")
-                    val title = o.optString("name", "").trim()
-                    val urlId = o.optString("url_id", o.optString("id", ""))
-                    if (title.isNotEmpty() && urlId.isNotEmpty()) {
-                        list.add(
-                            KtvSong(
-                                id = "${src}_${o.optString("id", i.toString())}",
-                                source = src,
-                                title = title,
-                                artist = artist,
-                                album = o.optString("album", ""),
-                                urlId = urlId,
-                                lyricId = o.optString("lyric_id", o.optString("id", ""))
-                            )
-                        )
-                    }
+        val clean = keyword.trim()
+        if (clean.isEmpty() || isUnsafeContent(clean)) return@withContext emptyList()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+
+        coroutineScope {
+            val audiusDeferred = async { searchAudiusSongs(encoded) }
+            val neteaseDeferred = async {
+                // Prefer TLS-1.2-universal NetEase public API (works on Android 9 TVs), fallback to Meting
+                searchNeteaseDirectSongs(encoded).ifEmpty { searchMetingSongs("netease", encoded) }
+            }
+            val tencentDeferred = async { searchMetingSongs("tencent", encoded) }
+            val itunesDeferred = async { searchItunesSongs(encoded) }
+
+            mergeAndDedupKtvSongs(
+                audius = audiusDeferred.await(),
+                netease = neteaseDeferred.await(),
+                tencent = tencentDeferred.await(),
+                itunes = itunesDeferred.await()
+            )
+        }
+    }
+
+    private fun searchNeteaseDirectSongs(encodedQuery: String): List<KtvSong> = runCatching {
+        val url = "https://music.163.com/api/search/get/web?s=$encodedQuery&type=1&limit=12"
+        val text = httpGetText(
+            url,
+            timeoutMs = 6500,
+            maxBytes = 512 * 1024,
+            extraHeaders = mapOf("Referer" to "https://music.163.com/")
+        )
+        val root = JSONObject(text.trim())
+        val songs = root.optJSONObject("result")?.optJSONArray("songs") ?: return@runCatching emptyList()
+        val list = mutableListOf<KtvSong>()
+        for (i in 0 until songs.length().coerceAtMost(12)) {
+            val o = songs.optJSONObject(i) ?: continue
+            val songId = o.optLong("id", 0L)
+            val title = o.optString("name", "").trim()
+            if (songId <= 0L || title.isEmpty()) continue
+            val artistsArr = o.optJSONArray("artists")
+            val artistNames = mutableListOf<String>()
+            if (artistsArr != null) {
+                for (j in 0 until artistsArr.length().coerceAtMost(3)) {
+                    val n = artistsArr.optJSONObject(j)?.optString("name", "")?.trim().orEmpty()
+                    if (n.isNotEmpty()) artistNames.add(n)
                 }
-                list
+            }
+            val artist = artistNames.joinToString(" / ").ifBlank { "未知歌手" }
+            val albumObj = o.optJSONObject("album")
+            val album = albumObj?.optString("name", "")?.trim().orEmpty().ifBlank { "网易云音乐" }
+            val pic = albumObj?.optString("picUrl", "")?.trim().orEmpty()
+                .ifBlank { albumObj?.optJSONObject("artist")?.optString("img1v1Url", "")?.trim().orEmpty() }
+                .replace("http://", "https://")
+            val durationSec = (o.optLong("duration", 0L) / 1000L).toInt().coerceAtLeast(0)
+            if (isUnsafeContent("$title $artist $album")) continue
+            list.add(
+                KtvSong(
+                    id = "netease_$songId",
+                    source = "netease",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    urlId = "https://music.163.com/song/media/outer/url?id=$songId.mp3",
+                    lyricId = "https://music.163.com/api/song/lyric?id=$songId&lv=1&tv=-1",
+                    picUrl = pic,
+                    durationSec = durationSec
+                )
+            )
+        }
+        list
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+        TvDiagnostics.log("MUSIC", "NetEase direct search failed: ${err.message}")
+    }.getOrDefault(emptyList())
+
+    private fun searchMetingSongs(server: String, encodedQuery: String): List<KtvSong> = runCatching {
+        val url = "https://api.i-meto.com/meting/api?server=$server&type=search&id=$encodedQuery"
+        val text = httpGetText(url, timeoutMs = 6500, maxBytes = 512 * 1024)
+        val arr = JSONArray(text.trim())
+        val list = mutableListOf<KtvSong>()
+        for (i in 0 until arr.length().coerceAtMost(14)) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title", "").trim()
+            val author = o.optString("author", "未知歌手").trim().ifBlank { "未知歌手" }
+            val streamUrl = o.optString("url", "").trim()
+            val picUrl = o.optString("pic", "").trim()
+            val lrcUrl = o.optString("lrc", "").trim()
+            if (title.isEmpty() || !streamUrl.startsWith("http")) continue
+            if (isUnsafeContent("$title $author")) continue
+            list.add(
+                KtvSong(
+                    id = "meting_${server}_${i}_${title.hashCode()}_${author.hashCode()}",
+                    source = server,
+                    title = title,
+                    artist = author,
+                    album = if (server == "netease") "网易云音乐" else "QQ 音乐",
+                    urlId = streamUrl,
+                    lyricId = lrcUrl,
+                    picUrl = picUrl
+                )
+            )
+        }
+        list
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+        TvDiagnostics.log("MUSIC", "Meting($server) search failed: ${err.message}")
+    }.getOrDefault(emptyList())
+
+    private fun searchAudiusSongs(encodedQuery: String): List<KtvSong> = runCatching {
+        val url = "https://discoveryprovider.audius.co/v1/tracks/search?query=$encodedQuery&app_name=OpenTV"
+        val text = httpGetText(url, timeoutMs = 7000, maxBytes = 1024 * 1024)
+        val root = JSONObject(text.trim())
+        val data = root.optJSONArray("data") ?: return@runCatching emptyList()
+        val list = mutableListOf<KtvSong>()
+        for (i in 0 until data.length().coerceAtMost(24)) {
+            val o = data.optJSONObject(i) ?: continue
+            // Only keep streamable tracks so every listed Audius song actually plays!
+            if (!o.optBoolean("is_streamable", false)) continue
+            val trackId = o.optString("id", "").trim()
+            val title = o.optString("title", "").trim()
+            val userObj = o.optJSONObject("user")
+            val artist = userObj?.optString("name", "")?.trim().orEmpty().ifBlank { "Audius Artist" }
+            val genre = o.optString("genre", "").trim()
+            val duration = o.optInt("duration", 0).coerceAtLeast(0)
+            val artObj = o.optJSONObject("artwork")
+            val pic = artObj?.optString("480x480", "")?.trim().orEmpty()
+                .ifBlank { artObj?.optString("150x150", "")?.trim().orEmpty() }
+            if (trackId.isEmpty() || title.isEmpty()) continue
+            if (isUnsafeContent("$title $artist")) continue
+            val directStream = o.optJSONObject("stream")?.optString("url", "")?.trim().orEmpty()
+            val streamUrl = if (directStream.startsWith("http")) {
+                directStream
+            } else {
+                "https://discoveryprovider.audius.co/v1/tracks/${URLEncoder.encode(trackId, "UTF-8")}/stream?app_name=OpenTV"
+            }
+            list.add(
+                KtvSong(
+                    id = "audius_$trackId",
+                    source = "audius",
+                    title = title,
+                    artist = artist,
+                    album = genre.ifBlank { "Audius 开放曲库" },
+                    urlId = streamUrl,
+                    lyricId = "",
+                    picUrl = pic,
+                    durationSec = duration
+                )
+            )
+            if (list.size >= 10) break
+        }
+        list
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+        TvDiagnostics.log("MUSIC", "Audius search failed: ${err.message}")
+    }.getOrDefault(emptyList())
+
+    private fun searchItunesSongs(encodedQuery: String): List<KtvSong> = runCatching {
+        // Use HK storefront for full Chinese & global catalog coverage (CN storefront omits many Mandopop hits)
+        val url = "https://itunes.apple.com/search?term=$encodedQuery&media=music&entity=song&country=hk&limit=10"
+        val text = httpGetText(url, timeoutMs = 6500, maxBytes = 512 * 1024)
+        val root = JSONObject(text.trim())
+        val results = root.optJSONArray("results") ?: return@runCatching emptyList()
+        val list = mutableListOf<KtvSong>()
+        for (i in 0 until results.length()) {
+            val o = results.optJSONObject(i) ?: continue
+            val trackId = o.optLong("trackId", 0L)
+            val title = o.optString("trackName", "").trim()
+            val artist = o.optString("artistName", "未知歌手").trim()
+            val album = o.optString("collectionName", "").trim()
+            val previewUrl = o.optString("previewUrl", "").trim()
+            val art100 = o.optString("artworkUrl100", "").trim()
+            val pic = art100.replace("100x100bb", "400x400bb")
+            val durationSec = (o.optLong("trackTimeMillis", 0L) / 1000L).toInt().coerceAtLeast(0)
+            if (title.isEmpty() || !previewUrl.startsWith("http")) continue
+            if (isUnsafeContent("$title $artist $album")) continue
+            list.add(
+                KtvSong(
+                    id = "itunes_${if (trackId > 0) trackId else i}",
+                    source = "itunes",
+                    title = title,
+                    artist = artist,
+                    album = album.ifBlank { "Apple Music" },
+                    urlId = previewUrl,
+                    lyricId = "",
+                    picUrl = pic,
+                    durationSec = durationSec
+                )
+            )
+        }
+        list
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+        TvDiagnostics.log("MUSIC", "iTunes search failed: ${err.message}")
+    }.getOrDefault(emptyList())
+
+    suspend fun resolveKtvTrack(song: KtvSong): ResolvedMusicTrack = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val lyricsDeferred = async { fetchSyncedLyrics(song) }
+            val audioDeferred = async { resolvePlayableAudio(song) }
+            val (audioUrl, note) = audioDeferred.await()
+            val lyrics = lyricsDeferred.await()
+            if (audioUrl == null) {
+                TvDiagnostics.log("MUSIC_ERR", "All online providers failed to resolve audio for ${song.title}")
+            }
+            ResolvedMusicTrack(audioUrl = audioUrl, lyrics = lyrics, resolvedSourceNote = note)
+        }
+    }
+
+    private fun resolvePlayableAudio(song: KtvSong): Pair<String?, String> {
+        // 1. Audius & iTunes carry direct stream URLs
+        if (song.source == "audius" && song.urlId.startsWith("http")) {
+            val finalUrl = probePlayableAudioUrl(song.urlId)
+            if (finalUrl != null) return finalUrl to "Audius 免费完整音源"
+        }
+        if (song.source == "itunes" && song.urlId.startsWith("http")) {
+            val finalUrl = probePlayableAudioUrl(song.urlId)
+            if (finalUrl != null) return finalUrl to "Apple Music 高品质试听"
+        }
+
+        // 2. Primary Meting URL probe (succeeds directly for non-VIP tracks)
+        if (song.urlId.startsWith("http")) {
+            val direct = probePlayableAudioUrl(song.urlId)
+            if (direct != null) return direct to "${song.sourceLabel} 直连音源"
+        }
+
+        // 3. Automatic cross-source failover when primary Meting track is VIP-locked (HTTP 404)
+        val cleanQuery = URLEncoder.encode("${song.title} ${song.artist.substringBefore("/")}".trim(), "UTF-8")
+        val audiusMatches = searchAudiusSongs(cleanQuery)
+        for (cand in audiusMatches.take(2)) {
+            val probed = probePlayableAudioUrl(cand.urlId)
+            if (probed != null) {
+                TvDiagnostics.log("MUSIC", "VIP failover -> Audius full track for ${song.title}")
+                return probed to "已自动匹配 Audius 完整音源"
+            }
+        }
+
+        val itunesMatches = searchItunesSongs(cleanQuery)
+        for (cand in itunesMatches.take(2)) {
+            val probed = probePlayableAudioUrl(cand.urlId)
+            if (probed != null) {
+                TvDiagnostics.log("MUSIC", "VIP failover -> iTunes preview for ${song.title}")
+                return probed to "版权受限，已切换 Apple 高品质试听"
+            }
+        }
+
+        return null to ""
+    }
+
+    private fun fetchSyncedLyrics(song: KtvSong): List<KtvLyricLine> {
+        // 1. Try direct NetEase JSON lyric API or Meting LRC URL first
+        if (song.lyricId.startsWith("http")) {
+            val directLrc = runCatching {
+                val raw = httpGetText(song.lyricId, timeoutMs = 5500, maxBytes = 256 * 1024)
+                val trimmed = raw.trim()
+                val lrcText = if (trimmed.startsWith("{")) {
+                    JSONObject(trimmed).optJSONObject("lrc")?.optString("lyric", "").orEmpty()
+                } else {
+                    trimmed
+                }
+                parseLrc(lrcText)
             }.getOrDefault(emptyList())
-            if (found.isNotEmpty()) return@withContext found
-        }
-        emptyList()
-    }
-
-    suspend fun resolveKtvTrack(song: KtvSong): Pair<String?, List<KtvLyricLine>> = withContext(Dispatchers.IO) {
-        val bitrates = listOf(320, 192, 128)
-        var audioUrl: String? = null
-        for (br in bitrates) {
-            val resolved = runCatching {
-                val u = "https://music-api.gdstudio.xyz/api.php?types=url&source=${song.source}&id=${URLEncoder.encode(song.urlId, "UTF-8")}&br=$br"
-                val obj = JSONObject(httpGetText(u, timeoutMs = 7000))
-                obj.optString("url", "").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
-            }.onFailure { err ->
-                TvDiagnostics.log("KTV_ERR", "resolve(${song.source}, br=$br) failed: ${err.message}")
-            }.getOrNull()
-            if (!resolved.isNullOrBlank()) {
-                audioUrl = resolved
-                break
-            }
+            if (directLrc.isNotEmpty()) return directLrc
         }
 
-        // Cross-source fallback if primary source returned empty/VIP-locked URL
-        if (audioUrl == null) {
-            val fallbackSources = listOf("kuwo", "joox", "netease").filterNot { it == song.source }
-            val query = URLEncoder.encode("${song.title} ${song.artist}".trim(), "UTF-8")
-            for (altSrc in fallbackSources) {
-                val altUrl = runCatching {
-                    val searchUrl = "https://music-api.gdstudio.xyz/api.php?types=search&source=$altSrc&name=$query&count=3&pages=1"
-                    val arr = JSONArray(httpGetText(searchUrl, timeoutMs = 6000))
-                    val first = arr.optJSONObject(0) ?: return@runCatching null
-                    val altId = first.optString("url_id", first.optString("id", ""))
-                    if (altId.isBlank()) return@runCatching null
-                    val u = "https://music-api.gdstudio.xyz/api.php?types=url&source=$altSrc&id=${URLEncoder.encode(altId, "UTF-8")}&br=192"
-                    val obj = JSONObject(httpGetText(u, timeoutMs = 7000))
-                    obj.optString("url", "").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
-                }.getOrNull()
-                if (!altUrl.isNullOrBlank()) {
-                    TvDiagnostics.log("KTV", "Fallback source $altSrc resolved ${song.title}")
-                    audioUrl = altUrl
-                    break
+        // 2. Official free keyless LRCLIB API fallback (synced LRC + plain lyrics fallback)
+        return runCatching {
+            val q = URLEncoder.encode("${song.title} ${song.artist.substringBefore("/")}".trim(), "UTF-8")
+            val text = httpGetText("https://lrclib.net/api/search?q=$q", timeoutMs = 6000, maxBytes = 512 * 1024)
+            val arr = JSONArray(text.trim())
+            var plainFallback: String? = null
+            for (i in 0 until arr.length().coerceAtMost(6)) {
+                val o = arr.optJSONObject(i) ?: continue
+                val synced = o.optString("syncedLyrics", "").trim()
+                if (synced.isNotEmpty()) {
+                    val parsed = parseLrc(synced)
+                    if (parsed.isNotEmpty()) return@runCatching parsed
+                }
+                if (plainFallback == null) {
+                    val plain = o.optString("plainLyrics", "").trim()
+                    if (plain.isNotEmpty()) plainFallback = plain
                 }
             }
-        }
-
-        val lyrics = runCatching {
-            val u = "https://music-api.gdstudio.xyz/api.php?types=lyric&source=${song.source}&id=${URLEncoder.encode(song.lyricId, "UTF-8")}"
-            val obj = JSONObject(httpGetText(u, timeoutMs = 6000))
-            parseLrc(obj.optString("lyric", ""))
+            if (!plainFallback.isNullOrBlank()) {
+                plainFallback.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .mapIndexed { idx, line -> KtvLyricLine(idx * 4000L, line) }
+            } else {
+                emptyList()
+            }
         }.getOrDefault(emptyList())
-
-        if (audioUrl == null) {
-            TvDiagnostics.log("KTV_ERR", "All sources failed to resolve audio URL for ${song.title}")
-        }
-        audioUrl to lyrics
     }
 
-    private fun parseLrc(raw: String): List<KtvLyricLine> {
-        if (raw.isBlank()) return emptyList()
-        val lines = mutableListOf<KtvLyricLine>()
-        val tagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]""")
-        for (rawLine in raw.split("\n")) {
-            val matches = tagRegex.findAll(rawLine).toList()
-            if (matches.isEmpty()) continue
-            val text = rawLine.replace(tagRegex, "").trim()
-            if (text.isEmpty()) continue
-            for (m in matches) {
-                val min = m.groupValues[1].toLongOrNull() ?: 0L
-                val sec = m.groupValues[2].toLongOrNull() ?: 0L
-                val msRaw = m.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-                lines.add(KtvLyricLine((min * 60 + sec) * 1000 + msRaw, text))
+    private fun probePlayableAudioUrl(urlStr: String): String? = runCatching {
+        var current = urlStr
+        for (hop in 0..4) {
+            val parsed = URL(current)
+            val proto = parsed.protocol.lowercase()
+            if (proto != "http" && proto != "https") return@runCatching null
+            val host = parsed.host
+            if (host.isNullOrBlank() || isBlockedPrivateHost(host)) return@runCatching null
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5500
+                readTimeout = 6000
+                instanceFollowRedirects = false
+                setRequestProperty("Range", "bytes=0-511")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")?.trim()
+                    if (!loc.isNullOrBlank()) {
+                        current = URL(parsed, loc).toString()
+                        continue
+                    }
+                    return@runCatching null
+                }
+                val contentType = conn.contentType?.lowercase().orEmpty()
+                val looksAudio = contentType.contains("audio") ||
+                    contentType.contains("mpeg") ||
+                    contentType.contains("mp4") ||
+                    contentType.contains("octet-stream") ||
+                    contentType.isEmpty()
+                return@runCatching if (code in listOf(200, 206) && looksAudio) current else null
+            } finally {
+                conn.disconnect()
             }
         }
-        return lines.sortedBy { it.timeMs }
-    }
+        null
+    }.getOrNull()
+
+    fun parseLrc(raw: String): List<KtvLyricLine> = Companion.parseLrc(raw)
 
     // -------------------------------------------------------------------------
     // 4. China-Accelerated version.json Update Checker

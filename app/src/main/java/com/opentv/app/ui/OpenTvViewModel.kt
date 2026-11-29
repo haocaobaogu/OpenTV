@@ -91,12 +91,14 @@ data class OpenTvUiState(
     val activeExternalSubtitle: SubtitleSearchItem? = null,
     val externalSubtitleCues: List<SubtitleCue> = emptyList(),
     val subtitleOffsetMs: Long = 0L,
-    // KTV
+    // Music / Family KTV (YesPlayMusic-Style Multi-Source Online Aggregator)
     val ktvQuery: String = "",
+    val ktvSourceFilter: String = "全部",
     val ktvSongs: List<KtvSong> = emptyList(),
     val isSearchingKtv: Boolean = false,
     val isResolvingKtv: Boolean = false,
     val ktvErrorMessage: String? = null,
+    val ktvResolvedNote: String = "",
     val activeKtvSong: KtvSong? = null,
     val ktvLyrics: List<KtvLyricLine> = emptyList(),
     // Settings (Frameless 2-Column), Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
@@ -141,6 +143,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var vodSearchJob: Job? = null
     private var subtitleSearchJob: Job? = null
     private var subtitleDownloadJob: Job? = null
+    private var ktvSearchJob: Job? = null
     private var ktvResolveJob: Job? = null
     private val backExitGuard = DoubleBackExitGuard(minRepeatIntervalMs = 250L, confirmWindowMs = 3000L)
 
@@ -715,11 +718,25 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playKtvNextSong() {
-        val list = _uiState.value.ktvSongs
+        val list = filteredKtvSongs().ifEmpty { _uiState.value.ktvSongs }
         if (list.isEmpty()) return
         val curIdx = list.indexOfFirst { it.id == _uiState.value.activeKtvSong?.id }
         val next = list[(curIdx + 1) % list.size]
         playKtvSong(next)
+    }
+
+    fun playKtvPrevSong() {
+        val list = filteredKtvSongs().ifEmpty { _uiState.value.ktvSongs }
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeKtvSong?.id }
+        val prevIdx = if (curIdx <= 0) list.lastIndex else curIdx - 1
+        playKtvSong(list[prevIdx])
+    }
+
+    fun filteredKtvSongs(): List<KtvSong> {
+        val st = _uiState.value
+        return if (st.ktvSourceFilter == "全部") st.ktvSongs
+        else st.ktvSongs.filter { it.source == st.ktvSourceFilter }
     }
 
     fun toggleFavorite(channel: LiveChannel) {
@@ -1155,21 +1172,40 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // -------------------------------------------------------------------------
-    // Family KTV
+    // Music / Family KTV (YesPlayMusic-Style Free Online Multi-Source Aggregator)
     // -------------------------------------------------------------------------
 
     fun updateKtvQuery(q: String) {
         _uiState.update { it.copy(ktvQuery = q) }
     }
 
+    fun selectKtvSourceFilter(source: String) {
+        _uiState.update { it.copy(ktvSourceFilter = source) }
+    }
+
+    fun clearKtvQuery() {
+        _uiState.update { it.copy(ktvQuery = "") }
+    }
+
     fun searchKtv(keyword: String) {
         val clean = keyword.trim()
         if (clean.isEmpty()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(ktvQuery = clean, isSearchingKtv = true) }
+        if (OpenTvRepository.isUnsafeContent(clean)) {
+            showToast("当前关键词受内容安全策略保护")
+            return
+        }
+        ktvSearchJob?.cancel()
+        ktvSearchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    ktvQuery = clean,
+                    ktvSourceFilter = "全部",
+                    isSearchingKtv = true
+                )
+            }
             val songs = repo.searchKtvSongs(clean)
             _uiState.update { it.copy(ktvSongs = songs, isSearchingKtv = false) }
-            if (songs.isEmpty()) showToast("未搜到「$clean」")
+            if (songs.isEmpty()) showToast("未搜到「$clean」，请换个关键词试试")
         }
     }
 
@@ -1179,17 +1215,20 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     isResolvingKtv = true,
-                    ktvErrorMessage = null
+                    ktvErrorMessage = null,
+                    ktvResolvedNote = ""
                 )
             }
             showToast("正在加载《${song.title}》...")
-            val (audioUrl, lyrics) = repo.resolveKtvTrack(song)
+            val resolved = repo.resolveKtvTrack(song)
+            val audioUrl = resolved.audioUrl
             if (audioUrl == null) {
-                val errMsg = "《${song.title}》音源暂不可用，请点击「切歌」或选择其他歌曲"
+                val errMsg = "《${song.title}》当前在线源暂不可用，请点击「下一首」或切换其他音源"
                 _uiState.update {
                     it.copy(
                         isResolvingKtv = false,
-                        ktvErrorMessage = errMsg
+                        ktvErrorMessage = errMsg,
+                        ktvResolvedNote = ""
                     )
                 }
                 showToast(errMsg)
@@ -1199,9 +1238,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     isResolvingKtv = false,
                     ktvErrorMessage = null,
+                    ktvResolvedNote = resolved.resolvedSourceNote,
                     activeKtvSong = song,
-                    ktvLyrics = lyrics
+                    ktvLyrics = resolved.lyrics
                 )
+            }
+            if (resolved.resolvedSourceNote.isNotBlank()) {
+                showToast(resolved.resolvedSourceNote)
             }
             playerController.play(url = audioUrl, isLive = false, highestQuality = true, playbackRate = 1.0f)
         }
@@ -1214,6 +1257,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isResolvingKtv = false,
                 ktvErrorMessage = null,
+                ktvResolvedNote = "",
                 activeKtvSong = null,
                 ktvLyrics = emptyList()
             )
@@ -1523,6 +1567,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 showToast("自动连播：${item.episodes[nextEp].name}")
                 playVodEpisode(item, nextEp)
             }
+        } else if (st.activeKtvSong != null && st.ktvSongs.size > 1) {
+            playKtvNextSong()
         }
     }
 

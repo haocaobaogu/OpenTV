@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -769,10 +770,6 @@ private fun TvObsidianTopHeader(
     val hasUpdate = uiState.updateInfo?.hasUpdate == true
     val childLockDeadlineMs = uiState.childLock.lockDeadlineMs
     val metrics = LocalTvMetrics.current
-    val context = LocalContext.current
-    val localView = LocalView.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
 
     var clockText by remember { mutableStateOf("") }
     var remainingMinutes by remember(childLockDeadlineMs) { mutableIntStateOf(0) }
@@ -781,75 +778,14 @@ private fun TvObsidianTopHeader(
     val hotChips = remember {
         listOf("流浪地球", "庆余年", "狂飙", "风生水起", "科幻", "动漫", "喜剧", "悬疑")
     }
-    val textFieldFocusRequester = remember { FocusRequester() }
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = uiState.vodSearchQuery,
-                selection = TextRange(uiState.vodSearchQuery.length)
-            )
-        )
-    }
-    var isInputBoxFocused by remember { mutableStateOf(false) }
-    var isEditingText by remember { mutableStateOf(false) }
-    var textFieldEverFocused by remember { mutableStateOf(false) }
     var topSearchRowHasFocus by remember { mutableStateOf(false) }
     var quickRibbonHasFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeTab) {
         if (activeTab != NavTab.VOD) {
-            isEditingText = false
-            textFieldEverFocused = false
             topSearchRowHasFocus = false
             quickRibbonHasFocus = false
-            keyboardController?.hide()
         }
-    }
-
-    LaunchedEffect(uiState.vodSearchQuery) {
-        if (textFieldValue.text != uiState.vodSearchQuery) {
-            textFieldValue = TextFieldValue(
-                text = uiState.vodSearchQuery,
-                selection = TextRange(uiState.vodSearchQuery.length)
-            )
-        }
-    }
-
-    LaunchedEffect(isEditingText) {
-        if (isEditingText) {
-            textFieldEverFocused = false
-            // Request focus on the very next frame so focus never falls back to neighboring header buttons
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { textFieldFocusRequester.requestFocus() }
-            delay(80L)
-            keyboardController?.show()
-            runCatching {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(localView, InputMethodManager.SHOW_IMPLICIT)
-            }
-        } else {
-            keyboardController?.hide()
-            runCatching {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.hideSoftInputFromWindow(localView.windowToken, 0)
-            }
-        }
-    }
-
-    fun deleteLastChar() {
-        val txt = textFieldValue.text
-        if (txt.isEmpty()) return
-        val start = textFieldValue.selection.min.coerceIn(0, txt.length)
-        val end = textFieldValue.selection.max.coerceIn(0, txt.length)
-        val (nextText, nextCursor) = if (start != end) {
-            txt.removeRange(start, end) to start
-        } else if (start > 0) {
-            txt.removeRange(start - 1, start) to (start - 1)
-        } else {
-            txt to 0
-        }
-        textFieldValue = TextFieldValue(text = nextText, selection = TextRange(nextCursor))
-        viewModel.updateVodSearchQuery(nextText)
     }
 
     LaunchedEffect(Unit) {
@@ -876,9 +812,7 @@ private fun TvObsidianTopHeader(
     val isVodTab = activeTab == NavTab.VOD
     val submittedQ = uiState.submittedVodSearch.trim()
     val isSearchMode = isVodTab && submittedQ.isNotEmpty()
-    val hasQuery = textFieldValue.text.isNotEmpty()
-    val inputHighlighted = isInputBoxFocused || isEditingText
-    val showQuickRibbon = isVodTab && (isSearchMode || topSearchRowHasFocus || quickRibbonHasFocus || isEditingText)
+    val showQuickRibbon = isVodTab && (isSearchMode || topSearchRowHasFocus || quickRibbonHasFocus)
 
     Column(
         modifier = modifier.fillMaxWidth()
@@ -927,181 +861,21 @@ private fun TvObsidianTopHeader(
                 }
             }
 
-            // Center: Mainstream Top-Bar Integrated VOD Search Capsule (only on VOD tab)
+            // Center: Mainstream Top-Bar Integrated VOD Search Capsule (with cursor ◀ ▶, ⌫, 清空 & TV IME)
             if (isVodTab) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .onFocusChanged { topSearchRowHasFocus = it.hasFocus }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(if (inputHighlighted) Color(0xCC11192B) else Color(0x88101626))
-                            .border(
-                                width = if (inputHighlighted) 2.dp else 1.dp,
-                                color = if (inputHighlighted) TvAccentBlue else Color(0x28FFFFFF),
-                                shape = CircleShape
-                            )
-                            .then(
-                                if (!isEditingText) {
-                                    Modifier
-                                        .onFocusChanged { isInputBoxFocused = it.isFocused }
-                                        .clickable {
-                                            textFieldEverFocused = false
-                                            isEditingText = true
-                                        }
-                                } else Modifier
-                            )
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        TvSearchIcon(
-                            tint = if (inputHighlighted) TvAccentBlue else Color(0xCCE2E8F0),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.weight(1f)) {
-                            if (isEditingText) {
-                                if (textFieldValue.text.isEmpty()) {
-                                    Text(
-                                        text = "输入片名、剧集、动漫或演员...",
-                                        color = Color(0x80F3F6FC),
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = textFieldValue,
-                                    onValueChange = { next ->
-                                        textFieldValue = next
-                                        viewModel.updateVodSearchQuery(next.text)
-                                    },
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    cursorBrush = SolidColor(TvAccentBlue),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(
-                                        onSearch = {
-                                            isEditingText = false
-                                            viewModel.searchVod(textFieldValue.text)
-                                        }
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(textFieldFocusRequester)
-                                        .onFocusChanged { st ->
-                                            if (st.isFocused) {
-                                                textFieldEverFocused = true
-                                            } else if (textFieldEverFocused && isEditingText) {
-                                                isEditingText = false
-                                            }
-                                        }
-                                        .onPreviewKeyEvent { ev ->
-                                            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                            when (ev.key) {
-                                                Key.DirectionDown -> {
-                                                    isEditingText = false
-                                                    focusManager.moveFocus(FocusDirection.Down)
-                                                    true
-                                                }
-                                                Key.DirectionRight -> {
-                                                    if (textFieldValue.selection.end >= textFieldValue.text.length) {
-                                                        isEditingText = false
-                                                        focusManager.moveFocus(FocusDirection.Right)
-                                                        true
-                                                    } else false
-                                                }
-                                                Key.Enter, Key.NumPadEnter -> {
-                                                    if (textFieldValue.text.isNotBlank()) {
-                                                        isEditingText = false
-                                                        viewModel.searchVod(textFieldValue.text)
-                                                        true
-                                                    } else {
-                                                        keyboardController?.show()
-                                                        true
-                                                    }
-                                                }
-                                                Key.Back, Key.Escape -> {
-                                                    isEditingText = false
-                                                    true
-                                                }
-                                                else -> false
-                                            }
-                                        }
-                                )
-                            } else if (textFieldValue.text.isEmpty()) {
-                                Text(
-                                    text = "搜索电影、剧集、动漫、演员...",
-                                    color = Color(0xA6F3F6FC),
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            } else {
-                                Text(
-                                    text = textFieldValue.text,
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        if (!hasQuery && isInputBoxFocused) {
-                            Text(
-                                text = "按确认键输入",
-                                color = TvAccentBlue,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0x2838BDF8))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    if (hasQuery) {
-                        TvToolbarPillButton(
-                            label = "⌫",
-                            onClick = { deleteLastChar() }
-                        )
-                        TvToolbarPillButton(
-                            label = "清空",
-                            onClick = {
-                                isEditingText = false
-                                textFieldValue = TextFieldValue("", TextRange(0))
-                                viewModel.clearVodSearch()
-                            }
-                        )
-                    }
-
-                    TvToolbarPillButton(
-                        label = if (uiState.isSearchingVod) "搜片中" else "搜索",
-                        primary = true,
-                        onClick = {
-                            if (textFieldValue.text.isNotBlank()) {
-                                isEditingText = false
-                                viewModel.searchVod(textFieldValue.text)
-                            } else {
-                                textFieldEverFocused = false
-                                isEditingText = true
-                            }
-                        }
-                    )
-                }
+                TvSearchInputBar(
+                    query = uiState.vodSearchQuery,
+                    onQueryChange = { viewModel.updateVodSearchQuery(it) },
+                    onSearch = { viewModel.searchVod(it) },
+                    onClear = { viewModel.clearVodSearch() },
+                    placeholder = "搜索电影、剧集、动漫、演员...",
+                    actionLabel = "搜索",
+                    isSearching = uiState.isSearchingVod,
+                    showCursorButtons = true,
+                    compact = true,
+                    onFocusAreaChanged = { topSearchRowHasFocus = it },
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 Spacer(Modifier.weight(1f))
             }
@@ -1230,10 +1004,7 @@ private fun TvObsidianTopHeader(
                     items(uiState.recentSearches.take(6), key = { "top_vhist_$it" }) { kw ->
                         val isCurrent = submittedQ.equals(kw, ignoreCase = true)
                         TvFocusCard(
-                            onClick = {
-                                isEditingText = false
-                                viewModel.searchVod(kw)
-                            },
+                            onClick = { viewModel.searchVod(kw) },
                             shape = CircleShape,
                             containerColor = if (isCurrent) Color(0x3438BDF8) else Color(0x1EFFFFFF),
                             focusedColor = Color.White,
@@ -1280,10 +1051,7 @@ private fun TvObsidianTopHeader(
                 items(hotChips, key = { "top_vhot_$it" }) { kw ->
                     val isCurrent = submittedQ.equals(kw, ignoreCase = true)
                     TvFocusCard(
-                        onClick = {
-                            isEditingText = false
-                            viewModel.searchVod(kw)
-                        },
+                        onClick = { viewModel.searchVod(kw) },
                         shape = CircleShape,
                         containerColor = if (isCurrent) Color(0x3438BDF8) else Color(0x18FFFFFF),
                         focusedColor = Color.White,
@@ -3865,43 +3633,12 @@ private fun VodSubtitleSearchDrawer(
     playerState: PlayerUiState,
     viewModel: OpenTvViewModel
 ) {
-    val context = LocalContext.current
-    val localView = LocalView.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val firstFocus = remember { FocusRequester() }
-    val textFieldFocus = remember { FocusRequester() }
-    var isEditing by remember { mutableStateOf(false) }
-    var textFieldEverFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.activeVodPanel) {
         if (uiState.activeVodPanel == VodPlayerPanel.SUBTITLE_SEARCH) {
             delay(90L)
             runCatching { firstFocus.requestFocus() }
-        } else {
-            isEditing = false
-            textFieldEverFocused = false
-            keyboardController?.hide()
-        }
-    }
-
-    LaunchedEffect(isEditing) {
-        if (isEditing) {
-            textFieldEverFocused = false
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { textFieldFocus.requestFocus() }
-            delay(80L)
-            keyboardController?.show()
-            runCatching {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(localView, InputMethodManager.SHOW_IMPLICIT)
-            }
-        } else {
-            keyboardController?.hide()
-            runCatching {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.hideSoftInputFromWindow(localView.windowToken, 0)
-            }
         }
     }
 
@@ -3934,107 +3671,20 @@ private fun VodSubtitleSearchDrawer(
 
         Spacer(Modifier.height(14.dp))
 
-        // Inline Subtitle Search Box
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(if (isEditing) Color(0x28FFFFFF) else Color(0x16FFFFFF))
-                    .border(
-                        width = if (isEditing) 1.6.dp else 1.dp,
-                        color = if (isEditing) TvAccentBlue else Color(0x24FFFFFF),
-                        shape = CircleShape
-                    )
-                    .then(
-                        if (!isEditing) {
-                            Modifier
-                                .focusRequester(firstFocus)
-                                .clickable {
-                                    textFieldEverFocused = false
-                                    isEditing = true
-                                }
-                        } else Modifier
-                    )
-                    .padding(horizontal = 14.dp)
-            ) {
-                TvSearchIcon(tint = TvAccentBlue, modifier = Modifier.size(16.dp))
-                Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.weight(1f)) {
-                    if (isEditing) {
-                        BasicTextField(
-                            value = uiState.subtitleSearchQuery,
-                            onValueChange = { viewModel.updateSubtitleSearchQuery(it) },
-                            singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                            cursorBrush = SolidColor(TvAccentBlue),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    isEditing = false
-                                    viewModel.searchSubtitles(uiState.subtitleSearchQuery)
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(textFieldFocus)
-                                .onFocusChanged { st ->
-                                    if (st.isFocused) {
-                                        textFieldEverFocused = true
-                                    } else if (textFieldEverFocused && isEditing) {
-                                        isEditing = false
-                                    }
-                                }
-                                .onPreviewKeyEvent { ev ->
-                                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    when (ev.key) {
-                                        Key.DirectionDown -> {
-                                            isEditing = false
-                                            focusManager.moveFocus(FocusDirection.Down)
-                                            true
-                                        }
-                                        Key.DirectionUp -> {
-                                            isEditing = false
-                                            focusManager.moveFocus(FocusDirection.Up)
-                                            true
-                                        }
-                                        Key.Back, Key.Escape -> {
-                                            isEditing = false
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                        )
-                    } else {
-                        Text(
-                            text = uiState.subtitleSearchQuery.ifBlank { "按确认键输入片名搜索字幕..." },
-                            color = if (uiState.subtitleSearchQuery.isBlank()) Color(0x88CBD5E1) else Color.White,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            TvToolbarPillButton(
-                label = if (uiState.isSearchingSubtitles) "搜索中" else "搜索",
-                primary = true,
-                onClick = {
-                    isEditing = false
-                    viewModel.searchSubtitles(uiState.subtitleSearchQuery)
-                }
-            )
-        }
+        // Unified TV Search Input Box (with cursor ◀ ▶, ⌫, 清空 & TV IME)
+        TvSearchInputBar(
+            query = uiState.subtitleSearchQuery,
+            onQueryChange = { viewModel.updateSubtitleSearchQuery(it) },
+            onSearch = { viewModel.searchSubtitles(it) },
+            onClear = { viewModel.updateSubtitleSearchQuery("") },
+            placeholder = "按确认键输入片名搜索字幕...",
+            actionLabel = "搜索",
+            isSearching = uiState.isSearchingSubtitles,
+            showCursorButtons = true,
+            compact = true,
+            inputBoxModifier = Modifier.focusRequester(firstFocus),
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Spacer(Modifier.height(10.dp))
 
@@ -4823,7 +4473,7 @@ private fun ExitConfirmDialog(
 }
 
 // =============================================================================
-// Tab 3: Obsidian Family KTV (Left 38% Vinyl + 3-Line Lyrics / Right 62% Song List)
+// Tab 3: YesPlayMusic-Inspired Free Online Aggregated Music & Synced Lyrics Stage
 // =============================================================================
 
 @Composable
@@ -4832,7 +4482,26 @@ private fun KtvScreen(
     playerState: PlayerUiState,
     viewModel: OpenTvViewModel
 ) {
-    val singers = remember { listOf("周杰伦", "陈奕迅", "孙燕姿", "林俊杰", "邓紫棋", "Beyond") }
+    val quickArtists = remember {
+        listOf("周杰伦", "陈奕迅", "林俊杰", "邓紫棋", "孙燕姿", "Beyond", "Taylor Swift", "Lo-Fi")
+    }
+    val sourceFilters = remember {
+        listOf(
+            "all" to "全部源",
+            "audius" to "Audius 完整",
+            "netease" to "网易云",
+            "tencent" to "QQ音乐",
+            "itunes" to "Apple 试听"
+        )
+    }
+    val ypmBlue = Color(0xFF4F8BFF)
+    val ypmSurface = Color(0xB80E1424)
+    val filteredSongs = remember(uiState.ktvSongs, uiState.ktvSourceFilter) {
+        viewModel.filteredKtvSongs()
+    }
+    val sourceCounts = remember(uiState.ktvSongs) {
+        uiState.ktvSongs.groupingBy { it.source }.eachCount()
+    }
     val activeLyricIndex = remember(uiState.ktvLyrics, playerState.currentPositionMs) {
         if (uiState.ktvLyrics.isEmpty()) -1
         else {
@@ -4846,300 +4515,531 @@ private fun KtvScreen(
         }
     }
     val metrics = LocalTvMetrics.current
-    val vsyncSec = rememberVSyncSeconds()
-    val vinylAngle = if (uiState.activeKtvSong != null && playerState.isPlaying) (vsyncSec * 22f) % 360f else 0f
+    val activeSong = uiState.activeKtvSong
+    val ktvEntryFocus = LocalContentFocusRequester.current
+
+    fun sourceAccent(source: String): Color = when (source) {
+        "audius" -> TvAccentEmerald
+        "netease" -> Color(0xFFFB7185)
+        "tencent" -> TvAccentBlue
+        "itunes" -> TvAccentAmber
+        else -> TvTextSecondary
+    }
+
+    fun formatTrackSec(sec: Int): String {
+        if (sec <= 0) return "--:--"
+        val m = sec / 60
+        val s = sec % 60
+        return String.format("%02d:%02d", m, s)
+    }
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(
                 start = metrics.horizontalPadding,
                 end = metrics.horizontalPadding,
-                top = metrics.headerHeight + 10.dp,
+                top = metrics.headerHeight + 8.dp,
                 bottom = 18.dp
             )
     ) {
-        // Left 38%: Obsidian Glass Vinyl Disc & Synced 3-Line Lyrics Stage
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+        // Left 40%: YesPlayMusic Now-Playing Stage (Album Art + Track Meta + Progress + 5-Line Synced LRC + Transport)
+        Box(
             modifier = Modifier
-                .weight(0.38f)
+                .weight(0.40f)
                 .fillMaxHeight()
                 .clip(Shape24)
-                .background(Color(0x990D1322))
-                .padding(24.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xE6141D36),
+                            ypmSurface,
+                            Color(0xE60A0F1D)
+                        )
+                    )
+                )
+                .border(1.dp, Color(0x1EFFFFFF), Shape24)
         ) {
-            val activeSong = uiState.activeKtvSong
-
-            // Vinyl Disc
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(168.dp)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    rotate(degrees = vinylAngle) {
-                        drawCircle(color = Color(0xFF0A0E17), radius = size.minDimension * 0.49f)
-                        drawCircle(
-                            color = Color(0x22FFFFFF),
-                            radius = size.minDimension * 0.42f,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawCircle(
-                            color = Color(0x18FFFFFF),
-                            radius = size.minDimension * 0.34f,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF7C3AED), Color(0xFFEC4899))
-                            ),
-                            radius = size.minDimension * 0.22f
-                        )
-                        drawCircle(color = TvBgDeep, radius = size.minDimension * 0.06f)
-                    }
-                }
-            }
-
-            // Song Title & Progress
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = activeSong?.title ?: "家庭 KTV 欢唱舞台",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (activeSong != null) {
-                        "${activeSong.artist} · ${formatDurationMs(playerState.currentPositionMs)} / ${formatDurationMs(playerState.durationMs)}"
-                    } else {
-                        "在右侧选择歌曲即刻开启大屏歌词欢唱"
-                    },
-                    color = TvAccentBlue,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // 3-Line Synced Lyrics Window
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
             ) {
-                if (uiState.isResolvingKtv) {
-                    Text(text = "正在解析无损音源与同步歌词...", color = TvAccentBlue, fontSize = 14.sp)
-                } else if (uiState.ktvErrorMessage != null) {
-                    Text(
-                        text = uiState.ktvErrorMessage,
-                        color = TvAccentAmber,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                } else if (activeSong == null) {
-                    Text(text = "高清无损音频 · 实时同步大屏歌词", color = TvTextSecondary, fontSize = 13.sp)
-                } else if (uiState.ktvLyrics.isEmpty()) {
-                    Text(text = "正在高清播放中（纯音乐或暂无歌词）", color = TvTextSecondary, fontSize = 13.sp)
-                } else {
-                    val prevLine = uiState.ktvLyrics.getOrNull(activeLyricIndex - 1)?.text.orEmpty()
-                    val curLine = uiState.ktvLyrics.getOrNull(activeLyricIndex.coerceAtLeast(0))?.text.orEmpty()
-                    val nextLine = uiState.ktvLyrics.getOrNull(activeLyricIndex + 1)?.text.orEmpty()
-                    Text(
-                        text = prevLine.ifBlank { " " },
-                        color = Color(0x66CBD5E1),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = curLine.ifBlank { "♪ ♪ ♪" },
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = nextLine.ifBlank { " " },
-                        color = Color(0x66CBD5E1),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Playback Controls
-            val ktvEntryFocus = LocalContentFocusRequester.current
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                TvActionButton(
-                    label = if (playerState.isPlaying) "暂停" else "播放",
-                    primary = true,
-                    onClick = { viewModel.playerController.togglePlayPause() },
+                // Album Cover Art (YesPlayMusic rounded square with ambient shadow)
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
-                        .then(if (ktvEntryFocus != null) Modifier.focusRequester(ktvEntryFocus) else Modifier)
-                )
-                TvActionButton(
-                    label = "切歌",
-                    onClick = { viewModel.playKtvNextSong() },
-                    modifier = Modifier.weight(1f)
-                )
-                if (activeSong != null) {
-                    TvActionButton(
-                        label = "停止",
-                        onClick = { viewModel.stopKtv() }
+                        .size(if (metrics.isCompact) 142.dp else 166.dp)
+                        .shadow(18.dp, Shape18, ambientColor = ypmBlue, spotColor = Color(0x66335EEA))
+                        .clip(Shape18)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF1E293B), Color(0xFF335EEA).copy(alpha = 0.55f))
+                            )
+                        )
+                        .border(1.dp, Color(0x2EFFFFFF), Shape18)
+                ) {
+                    if (activeSong != null && activeSong.picUrl.isNotBlank()) {
+                        TvPosterImage(
+                            url = activeSong.picUrl,
+                            title = activeSong.title,
+                            modifier = Modifier.fillMaxSize(),
+                            showFallbackText = false
+                        )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "♫",
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 52.sp,
+                                fontWeight = FontWeight.Light
+                            )
+                            Text(
+                                text = "OpenTV Music",
+                                color = Color(0xAACBD5E1),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    }
+                }
+
+                // Song Title, Artist & Source Pill
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = activeSong?.title ?: "免费全网音乐聚合",
+                        color = Color.White,
+                        fontSize = if (metrics.isCompact) 18.sp else 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (activeSong != null) {
+                            buildString {
+                                append(activeSong.artist)
+                                if (activeSong.album.isNotBlank()) append(" · ${activeSong.album}")
+                            }
+                        } else {
+                            "Meting · Audius · LRCLIB · Apple 免费在线直连"
+                        },
+                        color = Color(0xBBCBD5E1),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (activeSong != null) {
+                        Spacer(Modifier.height(6.dp))
+                        val badgeColor = sourceAccent(activeSong.source)
+                        val note = uiState.ktvResolvedNote.takeIf { it.isNotBlank() } ?: activeSong.sourceLabel
+                        Text(
+                            text = note,
+                            color = badgeColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(badgeColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                // YesPlayMusic Slim Progress Bar + Timestamps
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val durMs = playerState.durationMs.coerceAtLeast(1L)
+                    val posMs = playerState.currentPositionMs.coerceIn(0L, durMs)
+                    val progress = if (activeSong != null && playerState.durationMs > 0L) {
+                        (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x24FFFFFF))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(listOf(ypmBlue, TvAccentBlue))
+                                )
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (activeSong != null) formatDurationMs(playerState.currentPositionMs) else "00:00",
+                            color = Color(0x99CBD5E1),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = if (activeSong != null && playerState.durationMs > 0L) {
+                                formatDurationMs(playerState.durationMs)
+                            } else {
+                                formatTrackSec(activeSong?.durationSec ?: 0)
+                            },
+                            color = Color(0x99CBD5E1),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // 5-Line Synced LRC Lyrics Stage (YesPlayMusic bold active lyric)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                ) {
+                    if (uiState.isResolvingKtv) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CinemaFluidSpinner(size = 18.dp, accentColor = ypmBlue)
+                            Text(text = "正在解析音源与 LRCLIB 同步歌词...", color = TvAccentBlue, fontSize = 13.sp)
+                        }
+                    } else if (uiState.ktvErrorMessage != null) {
+                        Text(
+                            text = uiState.ktvErrorMessage,
+                            color = TvAccentAmber,
+                            fontSize = 12.5.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (activeSong == null) {
+                        Text(
+                            text = "右侧搜索或点击任意歌曲即可在线畅听",
+                            color = TvTextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "无需自建服务端 · 自动多源容灾 · 同步滚动歌词",
+                            color = Color(0x8894A3B8),
+                            fontSize = 11.5.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    } else if (uiState.ktvLyrics.isEmpty()) {
+                        Text(
+                            text = "正在高清播放中（纯音乐或暂无同步歌词）",
+                            color = TvTextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        val safeIdx = activeLyricIndex.coerceAtLeast(0)
+                        val offsets = listOf(-1, 0, 1, 2)
+                        offsets.forEach { delta ->
+                            val line = uiState.ktvLyrics.getOrNull(safeIdx + delta)?.text.orEmpty()
+                            val isCurrent = delta == 0
+                            Text(
+                                text = if (isCurrent) line.ifBlank { "♪ ♪ ♪" } else line.ifBlank { " " },
+                                color = when {
+                                    isCurrent -> Color.White
+                                    delta == -1 || delta == 1 -> Color(0x80CBD5E1)
+                                    else -> Color(0x44CBD5E1)
+                                },
+                                fontSize = if (isCurrent) 17.sp else 12.5.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (isCurrent) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // YesPlayMusic Transport Controls Row (Prev / Play-Pause / Next / Stop)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TvActionButton(
+                        label = "上一首",
+                        onClick = { viewModel.playKtvPrevSong() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TvActionButton(
+                        label = if (playerState.isPlaying) "暂停" else "播放",
+                        primary = true,
+                        onClick = {
+                            if (activeSong == null && filteredSongs.isNotEmpty()) {
+                                viewModel.playKtvSong(filteredSongs.first())
+                            } else {
+                                viewModel.playerController.togglePlayPause()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .then(if (ktvEntryFocus != null) Modifier.focusRequester(ktvEntryFocus) else Modifier)
+                    )
+                    TvActionButton(
+                        label = "下一首",
+                        onClick = { viewModel.playKtvNextSong() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (activeSong != null) {
+                        TvActionButton(
+                            label = "停止",
+                            onClick = { viewModel.stopKtv() }
+                        )
+                    }
                 }
             }
         }
 
-        // Right 62%: Search Bar, Quick Singer Tabs & Numbered Vertical Song List
+        // Right 60%: YesPlayMusic Search Bar + Artist Pills + Source Filter + Track List
         Column(
             modifier = Modifier
-                .weight(0.62f)
+                .weight(0.60f)
                 .fillMaxHeight()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Unified TV Search Input Bar with cursor ◀ ▶, ⌫, 清空 & reliable TV IME
+            TvSearchInputBar(
+                query = uiState.ktvQuery,
+                onQueryChange = { viewModel.updateKtvQuery(it) },
+                onSearch = { viewModel.searchKtv(it) },
+                onClear = { viewModel.clearKtvQuery() },
+                placeholder = "搜索歌名、歌手、专辑（免费多源聚合）...",
+                actionLabel = "搜索",
+                isSearching = uiState.isSearchingKtv,
+                showCursorButtons = true,
+                accentColor = ypmBlue,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(Shape12)
-                        .background(Color(0x16FFFFFF))
-                        .padding(horizontal = 14.dp)
-                ) {
-                    if (uiState.ktvQuery.isEmpty()) {
-                        Text(text = "输入歌名或歌手点歌...", color = TvTextSecondary, fontSize = 13.sp)
-                    }
-                    BasicTextField(
-                        value = uiState.ktvQuery,
-                        onValueChange = { viewModel.updateKtvQuery(it) },
-                        singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                        cursorBrush = SolidColor(TvAccentBlue),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { viewModel.searchKtv(uiState.ktvQuery) }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                TvActionButton(
-                    label = if (uiState.isSearchingKtv) "搜索中..." else "点歌",
-                    primary = true,
-                    onClick = { viewModel.searchKtv(uiState.ktvQuery) }
-                )
-            }
+            )
 
             Spacer(Modifier.height(10.dp))
 
+            // Quick Artist / Vibe Discovery Strip
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(singers, key = { it }) { singer ->
-                    val active = uiState.ktvQuery == singer
+                items(quickArtists, key = { "artist_$it" }) { artist ->
+                    val active = uiState.ktvQuery.equals(artist, ignoreCase = true)
                     TvFocusCard(
-                        onClick = { viewModel.searchKtv(singer) },
-                        shape = Shape10,
+                        onClick = { viewModel.searchKtv(artist) },
+                        shape = CircleShape,
                         containerColor = if (active) Color.White else Color(0x14FFFFFF),
                         focusedColor = Color.White,
                         selected = active,
-                        focusScale = 1.05f
+                        focusScale = 1.04f
                     ) { isFocused ->
                         Text(
-                            text = singer,
+                            text = artist,
                             color = if (isFocused || active) TvBgDeep else Color(0xDDFFFFFF),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+
+            // Source Filter Pills (全部 / Audius 完整 / 网易云 / QQ音乐 / Apple 试听)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(sourceFilters, key = { "src_${it.first}" }) { (srcKey, srcLabel) ->
+                    val count = if (srcKey == "all") uiState.ktvSongs.size else (sourceCounts[srcKey] ?: 0)
+                    val selected = uiState.ktvSourceFilter == srcKey
+                    val dotColor = if (srcKey == "all") ypmBlue else sourceAccent(srcKey)
+                    TvFocusCard(
+                        onClick = { viewModel.selectKtvSourceFilter(srcKey) },
+                        shape = Shape10,
+                        containerColor = if (selected) dotColor.copy(alpha = 0.24f) else Color(0x10FFFFFF),
+                        focusedColor = Color.White,
+                        selected = selected,
+                        focusScale = 1.04f
+                    ) { isFocused ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isFocused) TvBgDeep else dotColor)
+                            )
+                            Text(
+                                text = "$srcLabel ($count)",
+                                color = if (isFocused) TvBgDeep else if (selected) Color.White else Color(0xB8CBD5E1),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             if (uiState.isSearchingKtv) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CinemaFluidSpinner(size = 38.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CinemaFluidSpinner(size = 38.dp, accentColor = ypmBlue)
+                        Spacer(Modifier.height(10.dp))
+                        Text("正在并发聚合全网免费曲库...", color = TvTextSecondary, fontSize = 13.sp)
+                    }
+                }
+            } else if (filteredSongs.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = uiState.ktvErrorMessage ?: "当前筛选下暂无歌曲，试试切换「全部源」或搜索其他歌名",
+                        color = TvTextSecondary,
+                        fontSize = 13.5.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 36.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
-                    itemsIndexed(uiState.ktvSongs, key = { _, s -> s.id }) { idx, song ->
-                        val active = uiState.activeKtvSong?.id == song.id
+                    itemsIndexed(filteredSongs, key = { _, s -> s.id }) { idx, song ->
+                        val active = activeSong?.id == song.id
+                        val badgeColor = sourceAccent(song.source)
                         TvFocusCard(
                             onClick = { viewModel.playKtvSong(song) },
                             shape = Shape14,
-                            containerColor = if (active) Color(0xFF212B46) else TvSurface,
+                            containerColor = if (active) Color(0x30335EEA) else Color(0x99121828),
                             focusedColor = Color.White,
                             selected = active,
-                            focusScale = 1.025f,
+                            focusScale = 1.02f,
                             modifier = Modifier.fillMaxWidth()
                         ) { isFocused ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                // Track index or live playing indicator
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.width(24.dp)
                                 ) {
-                                    Text(
-                                        text = String.format("%02d", idx + 1),
-                                        color = if (isFocused) Color(0xFF475569) else TvTextSecondary,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    if (active) {
                                         Text(
-                                            text = song.title,
-                                            color = if (isFocused) TvBgDeep else Color.White,
+                                            text = if (playerState.isPlaying) "♫" else "❚❚",
+                                            color = if (isFocused) ypmBlue else TvAccentEmerald,
                                             fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            fontWeight = FontWeight.Bold
                                         )
+                                    } else {
                                         Text(
-                                            text = "${song.artist}${if (song.album.isNotBlank()) " · ${song.album}" else ""}",
-                                            color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            text = String.format("%02d", idx + 1),
+                                            color = if (isFocused) Color(0xFF475569) else Color(0x8894A3B8),
+                                            fontSize = 12.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
+
+                                // Album Cover Thumbnail (YesPlayMusic 42dp rounded square)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(Shape10)
+                                        .background(Color(0xFF1E293B))
+                                ) {
+                                    if (song.picUrl.isNotBlank()) {
+                                        TvPosterImage(
+                                            url = song.picUrl,
+                                            title = song.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            showFallbackText = false
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "♪",
+                                            color = Color(0x88CBD5E1),
+                                            fontSize = 16.sp
+                                        )
+                                    }
+                                }
+
+                                // Track Title & Artist · Album
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        color = if (isFocused) TvBgDeep else if (active) Color(0xFF93C5FD) else Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = buildString {
+                                            append(song.artist)
+                                            if (song.album.isNotBlank()) append(" · ${song.album}")
+                                        },
+                                        color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // Source Badge Pill
                                 Text(
-                                    text = if (active) "演唱中" else "点唱",
-                                    color = if (isFocused) TvBgDeep else if (active) TvAccentEmerald else TvAccentBlue,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = song.sourceLabel,
+                                    color = if (isFocused) TvBgDeep else badgeColor,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isFocused) Color(0x18000000) else badgeColor.copy(alpha = 0.16f)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+
+                                // Duration
+                                Text(
+                                    text = formatTrackSec(song.durationSec),
+                                    color = if (isFocused) Color(0xFF475569) else Color(0x9994A3B8),
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace
                                 )
                             }
                         }

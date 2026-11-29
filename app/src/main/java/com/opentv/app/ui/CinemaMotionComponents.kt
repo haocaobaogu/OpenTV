@@ -1,8 +1,10 @@
 package com.opentv.app.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,9 +31,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -49,9 +56,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,9 +86,15 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1177,6 +1201,330 @@ fun TvToolbarPillButton(
                     .padding(horizontal = 6.dp, vertical = 1.5.dp)
             )
         }
+    }
+}
+
+/**
+ * Unified TV-Remote Ergonomic Search Input Bar:
+ * - Full TextFieldValue cursor tracking with visible luminous cursor (▏) even outside IME mode
+ * - Dedicated TV remote editing pills (◀ move left, ▶ move right, ⌫ backspace at cursor, 清空 clear all)
+ * - Zero focus-bounce (standard ACTION_UP clickable + withFrameNanos focus handoff + InputMethodManager IME trigger)
+ */
+@Composable
+fun TvSearchInputBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    onClear: () -> Unit,
+    placeholder: String,
+    actionLabel: String = "搜索",
+    isSearching: Boolean = false,
+    showCursorButtons: Boolean = true,
+    compact: Boolean = false,
+    accentColor: Color = TvAccentBlue,
+    inputBoxModifier: Modifier = Modifier,
+    onFocusAreaChanged: ((Boolean) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val localView = LocalView.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val textFieldFocusRequester = remember { FocusRequester() }
+
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    }
+    var isInputBoxFocused by remember { mutableStateOf(false) }
+    var isEditingText by remember { mutableStateOf(false) }
+    var textFieldEverFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        if (textFieldValue.text != query) {
+            textFieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            keyboardController?.hide()
+            runCatching {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(localView.windowToken, 0)
+            }
+        }
+    }
+
+    LaunchedEffect(isEditingText, isInputBoxFocused) {
+        onFocusAreaChanged?.invoke(isEditingText || isInputBoxFocused)
+    }
+
+    LaunchedEffect(isEditingText) {
+        if (isEditingText) {
+            textFieldEverFocused = false
+            withFrameNanos { }
+            runCatching { textFieldFocusRequester.requestFocus() }
+            delay(80L)
+            keyboardController?.show()
+            runCatching {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(localView, InputMethodManager.SHOW_IMPLICIT)
+            }
+        } else {
+            keyboardController?.hide()
+            runCatching {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(localView.windowToken, 0)
+            }
+        }
+    }
+
+    fun moveCursor(delta: Int) {
+        val len = textFieldValue.text.length
+        val sel = textFieldValue.selection
+        val nextPos = if (!sel.collapsed) {
+            if (delta < 0) sel.min else sel.max
+        } else {
+            (sel.start + delta).coerceIn(0, len)
+        }
+        textFieldValue = textFieldValue.copy(selection = TextRange(nextPos))
+    }
+
+    fun deleteAtCursor() {
+        val txt = textFieldValue.text
+        if (txt.isEmpty()) return
+        val start = textFieldValue.selection.min.coerceIn(0, txt.length)
+        val end = textFieldValue.selection.max.coerceIn(0, txt.length)
+        val (nextText, nextCursor) = if (start != end) {
+            txt.removeRange(start, end) to start
+        } else if (start > 0) {
+            txt.removeRange(start - 1, start) to (start - 1)
+        } else {
+            txt to 0
+        }
+        textFieldValue = TextFieldValue(text = nextText, selection = TextRange(nextCursor))
+        onQueryChange(nextText)
+    }
+
+    val hasQuery = textFieldValue.text.isNotEmpty()
+    val inputHighlighted = isInputBoxFocused || isEditingText
+    val barHeight = if (compact) 40.dp else 44.dp
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        modifier = modifier
+            .height(barHeight)
+            .then(
+                if (onFocusAreaChanged != null) {
+                    Modifier.onFocusChanged { onFocusAreaChanged(it.hasFocus || isEditingText) }
+                } else Modifier
+            )
+    ) {
+        // Main Search Input Capsule
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(if (inputHighlighted) Color(0xCC11192B) else Color(0x88101626))
+                .border(
+                    width = if (inputHighlighted) 2.dp else 1.dp,
+                    color = if (inputHighlighted) accentColor else Color(0x28FFFFFF),
+                    shape = CircleShape
+                )
+                .then(
+                    if (!isEditingText) {
+                        inputBoxModifier
+                            .onFocusChanged { isInputBoxFocused = it.isFocused }
+                            .clickable {
+                                textFieldEverFocused = false
+                                isEditingText = true
+                            }
+                    } else Modifier
+                )
+                .padding(horizontal = if (compact) 14.dp else 16.dp)
+        ) {
+            TvSearchIcon(
+                tint = if (inputHighlighted) accentColor else Color(0xCCE2E8F0),
+                modifier = Modifier.size(if (compact) 16.dp else 17.dp)
+            )
+            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.weight(1f)) {
+                if (isEditingText) {
+                    if (textFieldValue.text.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = Color(0x80F3F6FC),
+                            fontSize = if (compact) 13.5.sp else 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = textFieldValue,
+                        onValueChange = { next ->
+                            textFieldValue = next
+                            onQueryChange(next.text)
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = if (compact) 14.sp else 15.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        cursorBrush = SolidColor(accentColor),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                isEditingText = false
+                                onSearch(textFieldValue.text)
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(textFieldFocusRequester)
+                            .onFocusChanged { st ->
+                                if (st.isFocused) {
+                                    textFieldEverFocused = true
+                                } else if (textFieldEverFocused && isEditingText) {
+                                    isEditingText = false
+                                }
+                            }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (ev.key) {
+                                    Key.DirectionDown -> {
+                                        isEditingText = false
+                                        focusManager.moveFocus(FocusDirection.Down)
+                                        true
+                                    }
+                                    Key.DirectionUp -> {
+                                        isEditingText = false
+                                        focusManager.moveFocus(FocusDirection.Up)
+                                        true
+                                    }
+                                    Key.DirectionRight -> {
+                                        if (textFieldValue.selection.end >= textFieldValue.text.length) {
+                                            isEditingText = false
+                                            focusManager.moveFocus(FocusDirection.Right)
+                                            true
+                                        } else {
+                                            moveCursor(1)
+                                            true
+                                        }
+                                    }
+                                    Key.DirectionLeft -> {
+                                        if (textFieldValue.selection.start > 0) {
+                                            moveCursor(-1)
+                                            true
+                                        } else {
+                                            isEditingText = false
+                                            focusManager.moveFocus(FocusDirection.Left)
+                                            true
+                                        }
+                                    }
+                                    Key.Enter, Key.NumPadEnter -> {
+                                        if (textFieldValue.text.isNotBlank()) {
+                                            isEditingText = false
+                                            onSearch(textFieldValue.text)
+                                        } else {
+                                            keyboardController?.show()
+                                        }
+                                        true
+                                    }
+                                    Key.Back, Key.Escape -> {
+                                        isEditingText = false
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+                } else if (textFieldValue.text.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = Color(0xA6F3F6FC),
+                        fontSize = if (compact) 13.5.sp else 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    val pos = textFieldValue.selection.start.coerceIn(0, textFieldValue.text.length)
+                    val before = textFieldValue.text.substring(0, pos)
+                    val after = textFieldValue.text.substring(pos)
+                    Text(
+                        text = buildAnnotatedString {
+                            append(before)
+                            withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.Black)) {
+                                append("▏")
+                            }
+                            append(after)
+                        },
+                        color = Color.White,
+                        fontSize = if (compact) 14.sp else 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (!hasQuery && isInputBoxFocused) {
+                Text(
+                    text = "按确认键输入",
+                    color = accentColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 9.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        // TV-Remote Cursor Move + Backspace + Clear Pills (appear whenever text is non-empty!)
+        if (hasQuery) {
+            if (showCursorButtons) {
+                TvToolbarPillButton(
+                    label = "◀",
+                    onClick = { moveCursor(-1) }
+                )
+                TvToolbarPillButton(
+                    label = "▶",
+                    onClick = { moveCursor(1) }
+                )
+            }
+            TvToolbarPillButton(
+                label = "⌫",
+                onClick = { deleteAtCursor() }
+            )
+            TvToolbarPillButton(
+                label = "清空",
+                onClick = {
+                    isEditingText = false
+                    textFieldValue = TextFieldValue("", TextRange(0))
+                    onClear()
+                }
+            )
+        }
+
+        // Primary Search / Submit Pill
+        TvToolbarPillButton(
+            label = if (isSearching) "搜索中" else actionLabel,
+            primary = true,
+            onClick = {
+                if (textFieldValue.text.isNotBlank()) {
+                    isEditingText = false
+                    onSearch(textFieldValue.text)
+                } else {
+                    textFieldEverFocused = false
+                    isEditingText = true
+                }
+            }
+        )
     }
 }
 

@@ -1,5 +1,7 @@
 package com.opentv.app.player
 
+import com.opentv.app.data.OpenTvRepository
+import com.opentv.app.model.KtvSong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,5 +94,55 @@ class PlayerLogicTest {
         val cues = SubtitleParser.parseBytes(baos.toByteArray(), "zip")
         assertEquals(1, cues.size)
         assertEquals("简体中文字幕", cues[0].text)
+    }
+
+    @Test
+    fun `lrc parser handles multi-timestamp lines and sorts chronologically`() {
+        val raw = """
+            [ti:晴天]
+            [00:28.50][01:12.3]刮风这天我试过握着你手
+            [00:15.05]故事的小黄花
+            [00:20.00]
+        """.trimIndent()
+        val lines = OpenTvRepository.parseLrc(raw)
+        assertEquals(3, lines.size)
+        assertEquals(15_050L, lines[0].timeMs)
+        assertEquals("故事的小黄花", lines[0].text)
+        assertEquals(28_500L, lines[1].timeMs)
+        assertEquals("刮风这天我试过握着你手", lines[1].text)
+        assertEquals(72_300L, lines[2].timeMs)
+        assertEquals("刮风这天我试过握着你手", lines[2].text)
+    }
+
+    @Test
+    fun `ktv song source labels map online free music sources cleanly`() {
+        val sample = KtvSong(
+            id = "1",
+            source = "audius",
+            title = "T",
+            artist = "A",
+            album = "Al",
+            urlId = "u",
+            lyricId = "l"
+        )
+        assertEquals("Audius 完整", sample.copy(source = "audius").sourceLabel)
+        assertEquals("网易云", sample.copy(source = "netease").sourceLabel)
+        assertEquals("QQ音乐", sample.copy(source = "tencent").sourceLabel)
+        assertEquals("Apple 试听", sample.copy(source = "itunes").sourceLabel)
+    }
+
+    @Test
+    fun `mergeAndDedupKtvSongs deduplicates within source and preserves cross-source ordering`() {
+        val a1 = KtvSong("a1", "audius", "七里香", "周杰伦", "Pop", "https://a/1", "")
+        val aDup = KtvSong("a2", "audius", "七里香", "周杰伦", "Pop", "https://a/2", "")
+        val n1 = KtvSong("n1", "netease", "七里香", "周杰伦", "七里香", "https://n/1", "")
+        val i1 = KtvSong("i1", "itunes", "晴天", "周杰伦", "叶惠美", "https://i/1", "")
+        val merged = OpenTvRepository.mergeAndDedupKtvSongs(
+            audius = listOf(a1, aDup),
+            netease = listOf(n1),
+            tencent = emptyList(),
+            itunes = listOf(i1)
+        )
+        assertEquals(listOf("a1", "n1", "i1"), merged.map { it.id })
     }
 }
