@@ -1,11 +1,15 @@
 package com.opentv.app.model
 
 enum class NavTab(val label: String, val subtitle: String) {
-    SEARCH("全局搜索", "调用电视原生输入法 · 聚合检索直播、影视与 KTV"),
+    SEARCH("影视搜索", "聚合全网高速 TVBox 片源 · 精准秒搜"),
     LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
     VOD("影视点播", "GitHub 云端每日优选片源 · 高清秒播"),
     KTV("家庭 KTV", "客厅沉浸大屏歌词 · 海量曲库实时同步"),
-    SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新")
+    SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新");
+
+    companion object {
+        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, KTV, SETTINGS)
+    }
 }
 
 enum class SettingsCategory(val label: String, val subtitle: String) {

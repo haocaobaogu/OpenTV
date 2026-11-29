@@ -32,7 +32,11 @@ import kotlinx.coroutines.launch
 
 data class OpenTvUiState(
     val activeTab: NavTab = NavTab.LIVE,
-    // Live TV (Obsidian Hero Stage + 4-Col Grid + Channel Drawer + Right-Side Source/Resolution Menu)
+    val isNavRailOpen: Boolean = false,
+    val railOpenedByBack: Boolean = false,
+    val focusedRailTab: NavTab = NavTab.LIVE,
+    val contentFocusRequestToken: Int = 0,
+    // Live TV (Obsidian Hero Stage + Adaptive Grid + Channel Drawer + Right-Side Source/Resolution Menu)
     val liveSources: List<LiveSource> = emptyList(),
     val channels: List<LiveChannel> = emptyList(),
     val selectedCategory: String = "全部",
@@ -66,10 +70,12 @@ data class OpenTvUiState(
     val vodHistory: List<VodWatchRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
     val showVodEpisodeDrawer: Boolean = false,
-    // Global Search (Native TV IME + Aggregated Live/VOD/KTV Results)
+    // VOD Search (Native TV IME + Cursor/History Controls + Multi-Source VOD Results)
     val globalSearchQuery: String = "",
+    val submittedGlobalSearchQuery: String = "",
     val globalSearchFilter: String = "全部",
-    val recentSearches: List<String> = listOf("CCTV", "流浪地球", "周杰伦"),
+    val globalSearchSiteFilter: String = "全部",
+    val recentSearches: List<String> = emptyList(),
     val globalVodResults: List<VodItem> = emptyList(),
     val globalKtvResults: List<KtvSong> = emptyList(),
     val isGlobalSearching: Boolean = false,
@@ -77,6 +83,8 @@ data class OpenTvUiState(
     val ktvQuery: String = "",
     val ktvSongs: List<KtvSong> = emptyList(),
     val isSearchingKtv: Boolean = false,
+    val isResolvingKtv: Boolean = false,
+    val ktvErrorMessage: String? = null,
     val activeKtvSong: KtvSong? = null,
     val ktvLyrics: List<KtvLyricLine> = emptyList(),
     // Settings (Frameless 2-Column), Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
@@ -117,6 +125,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var zapDebounceJob: Job? = null
     private var childLockTickerJob: Job? = null
     private var vodProgressSaveJob: Job? = null
+    private var vodLoadJob: Job? = null
+    private var globalSearchJob: Job? = null
+    private var ktvResolveJob: Job? = null
 
     init {
         val savedSettings = repo.loadSettings()
@@ -125,13 +136,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val savedPin = repo.loadChildLockPin()
         val savedLastCh = repo.loadLastLiveChannelId()
         val savedVodHistory = repo.loadVodHistory()
+        val savedSearchHistory = repo.loadSearchHistory()
         val disabledVodIds = repo.loadDisabledVodSiteIds()
         val cachedManifest = repo.loadCachedCloudManifest()
 
-        val initialVodSites = (cachedManifest?.vodSites?.takeIf { it.isNotEmpty() }
-            ?: OpenTvRepository.BUILTIN_VOD_SITES).map { site ->
-            site.copy(enabled = site.id !in disabledVodIds)
-        }
+        val initialVodSites = mergeVodSites(
+            cloudSites = cachedManifest?.vodSites.orEmpty(),
+            disabledVodIds = disabledVodIds
+        )
         val initialActiveVodSite = initialVodSites.firstOrNull { it.enabled } ?: initialVodSites.first()
 
         val initialLiveSources = if (cachedManifest != null && cachedManifest.liveSources.isNotEmpty()) {
@@ -152,6 +164,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 favoriteChannelIds = savedFavs,
                 lastWatchedChannelId = savedLastCh,
                 vodHistory = savedVodHistory,
+                recentSearches = savedSearchHistory,
                 childLock = ChildLockState(pin = savedPin),
                 diagnostics = TvDiagnostics.collectDiagnostics()
             )
@@ -169,25 +182,63 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun normalizeVodApiKey(api: String): String =
+        api.trim().lowercase().removePrefix("https://").removePrefix("http://").trimEnd('/')
+
+    private fun mergeVodSites(
+        cloudSites: List<VodSite>,
+        disabledVodIds: Set<String>
+    ): List<VodSite> {
+        val builtins = OpenTvRepository.BUILTIN_VOD_SITES
+        // If cloud manifest already contains aggregated tvyuan + own sources, keep cloud speed-rank first
+        // and append any missing built-in own fallback sites; otherwise lead with built-ins and append unique cloud sites.
+        val cloudHasAggregated = cloudSites.any { it.id.startsWith("tvyuan-") }
+        val ordered = if (cloudHasAggregated) cloudSites + builtins else builtins + cloudSites
+        val seenKeys = mutableSetOf<String>()
+        val result = mutableListOf<VodSite>()
+        for (site in ordered) {
+            if (OpenTvRepository.isUnsafeContent("${site.id} ${site.name} ${site.api}")) continue
+            val key = normalizeVodApiKey(site.api)
+            if (key.isNotEmpty() && seenKeys.add(key)) {
+                result.add(site.copy(enabled = site.id !in disabledVodIds))
+            }
+        }
+        return if (result.isNotEmpty()) result else builtins.map { it.copy(enabled = it.id !in disabledVodIds) }
+    }
+
     private fun mergeCloudLiveSources(
         cloudSources: List<LiveSource>,
         existingSources: List<LiveSource>
     ): List<LiveSource> {
         val existingById = existingSources.associateBy { it.id }
-        val mergedCloud = cloudSources.map { cloud ->
-            val prev = existingById[cloud.id]
-            if (prev != null) {
-                cloud.copy(
-                    enabled = prev.enabled,
-                    lastCount = if (prev.lastCount > 0) prev.lastCount else cloud.lastCount,
-                    lastOk = prev.lastOk
-                )
-            } else {
-                cloud
-            }
+        val seenIds = mutableSetOf<String>()
+        val seenUrls = mutableSetOf<String>()
+        val result = mutableListOf<LiveSource>()
+
+        fun addSource(src: LiveSource) {
+            if (OpenTvRepository.isUnsafeContent("${src.id} ${src.name} ${src.url}")) return
+            val urlKey = src.url.trim().trimEnd('/').lowercase()
+            if (src.id in seenIds || (urlKey.isNotEmpty() && urlKey in seenUrls)) return
+            seenIds.add(src.id)
+            if (urlKey.isNotEmpty()) seenUrls.add(urlKey)
+            val prev = existingById[src.id]
+            result.add(
+                if (prev != null) {
+                    src.copy(
+                        enabled = prev.enabled,
+                        lastCount = if (prev.lastCount > 0) prev.lastCount else src.lastCount,
+                        lastOk = prev.lastOk
+                    )
+                } else {
+                    src
+                }
+            )
         }
-        val customOnly = existingSources.filter { !it.builtin && cloudSources.none { c -> c.id == it.id } }
-        return mergedCloud + customOnly
+
+        cloudSources.forEach(::addSource)
+        OpenTvRepository.BUILTIN_LIVE_SOURCES.forEach(::addSource)
+        existingSources.filter { !it.builtin }.forEach(::addSource)
+        return result
     }
 
     /**
@@ -201,13 +252,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val manifest = repo.fetchCloudSourceManifest()
             if (manifest != null) {
                 val disabledVodIds = repo.loadDisabledVodSiteIds()
-                val nextVodSites = if (manifest.vodSites.isNotEmpty()) {
-                    manifest.vodSites.map { site ->
-                        site.copy(enabled = site.id !in disabledVodIds)
-                    }
-                } else {
-                    _uiState.value.vodSites
-                }
+                val nextVodSites = mergeVodSites(manifest.vodSites, disabledVodIds)
 
                 val nextLiveSources = if (manifest.liveSources.isNotEmpty()) {
                     mergeCloudLiveSources(manifest.liveSources, _uiState.value.liveSources).also {
@@ -265,20 +310,63 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             _uiState.value.activeVodSiteId
         }
+        val activeChanged = nextActiveId != _uiState.value.activeVodSiteId
         _uiState.update { it.copy(vodSites = next, activeVodSiteId = nextActiveId) }
+        if (activeChanged) {
+            next.find { it.id == nextActiveId }?.let { loadVodBySite(it, typeId = "") }
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Navigation, Modals & OSD Helpers
+    // Navigation, Rail Auto-Hide State Machine, Modals & OSD Helpers
     // -------------------------------------------------------------------------
+
+    fun openNavRail(openedByBack: Boolean = false) {
+        _uiState.update {
+            val targetRailTab = if (it.activeTab in NavTab.SIDEBAR_TABS) it.activeTab else NavTab.VOD
+            it.copy(
+                isNavRailOpen = true,
+                railOpenedByBack = openedByBack,
+                focusedRailTab = targetRailTab
+            )
+        }
+    }
+
+    fun moveNavRailFocus(delta: Int) {
+        val entries = NavTab.SIDEBAR_TABS
+        _uiState.update { st ->
+            val cur = entries.indexOf(st.focusedRailTab).coerceAtLeast(0)
+            val next = (cur + delta + entries.size) % entries.size
+            st.copy(focusedRailTab = entries[next])
+        }
+    }
+
+    fun confirmNavRailSelection() {
+        selectTab(_uiState.value.focusedRailTab)
+    }
+
+    fun closeNavRail(focusContent: Boolean = true) {
+        _uiState.update {
+            it.copy(
+                isNavRailOpen = false,
+                railOpenedByBack = false,
+                contentFocusRequestToken = if (focusContent) it.contentFocusRequestToken + 1 else it.contentFocusRequestToken
+            )
+        }
+    }
 
     fun selectTab(tab: NavTab) {
         if (_uiState.value.isFullscreenLive || _uiState.value.isFullscreenVod) {
             exitFullscreenPlayer()
         }
+        val nextRailTab = if (tab in NavTab.SIDEBAR_TABS) tab else NavTab.VOD
         _uiState.update {
             it.copy(
                 activeTab = tab,
+                isNavRailOpen = false,
+                railOpenedByBack = false,
+                focusedRailTab = nextRailTab,
+                contentFocusRequestToken = it.contentFocusRequestToken + 1,
                 selectedVodItem = null,
                 showChildLockModal = false,
                 showExitConfirmDialog = false
@@ -359,12 +447,31 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(globalSearchFilter = filter) }
     }
 
+    fun selectGlobalSearchSiteFilter(siteName: String) {
+        _uiState.update { it.copy(globalSearchSiteFilter = siteName) }
+    }
+
+    fun removeSearchHistoryItem(keyword: String) {
+        val next = _uiState.value.recentSearches.filterNot { it == keyword }
+        repo.saveSearchHistory(next)
+        _uiState.update { it.copy(recentSearches = next) }
+    }
+
+    fun clearSearchHistory() {
+        repo.clearSearchHistory()
+        _uiState.update { it.copy(recentSearches = emptyList()) }
+        showToast("已清空搜索历史")
+    }
+
     fun runGlobalSearch(keyword: String) {
+        globalSearchJob?.cancel()
         val clean = keyword.trim()
         if (clean.isEmpty()) {
             _uiState.update {
                 it.copy(
                     globalSearchQuery = "",
+                    submittedGlobalSearchQuery = "",
+                    globalSearchSiteFilter = "全部",
                     globalVodResults = emptyList(),
                     globalKtvResults = emptyList(),
                     isGlobalSearching = false
@@ -372,21 +479,27 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
             return
         }
-        val nextRecent = (listOf(clean) + _uiState.value.recentSearches.filterNot { it == clean }).take(5)
-        viewModelScope.launch {
+        if (OpenTvRepository.isUnsafeContent(clean)) {
+            showToast("当前关键词受内容安全策略保护，请换个影视名称试试")
+            return
+        }
+        val nextRecent = (listOf(clean) + _uiState.value.recentSearches.filterNot { it == clean }).take(12)
+        repo.saveSearchHistory(nextRecent)
+        globalSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     globalSearchQuery = clean,
+                    submittedGlobalSearchQuery = clean,
+                    globalSearchSiteFilter = "全部",
                     recentSearches = nextRecent,
                     isGlobalSearching = true
                 )
             }
             val vodRes = repo.searchVod(_uiState.value.vodSites, clean, page = 1)
-            val ktvRes = repo.searchKtvSongs(clean)
             _uiState.update {
                 it.copy(
                     globalVodResults = vodRes.items,
-                    globalKtvResults = ktvRes,
+                    globalKtvResults = emptyList(),
                     isGlobalSearching = false
                 )
             }
@@ -634,16 +747,55 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         loadVodBySite(active, typeId = typeId)
     }
 
-    fun loadVodBySite(site: VodSite, typeId: String = _uiState.value.activeVodTypeId) {
-        viewModelScope.launch {
+    fun loadVodBySite(
+        site: VodSite,
+        typeId: String = _uiState.value.activeVodTypeId,
+        allowAutoFailover: Boolean = typeId.isBlank()
+    ) {
+        vodLoadJob?.cancel()
+        vodLoadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingVod = true, isLoadingMoreVod = false) }
             val result = repo.fetchVodList(site = site, page = 1, typeId = typeId)
+            if (result.items.isNotEmpty() || !allowAutoFailover) {
+                _uiState.update { st ->
+                    st.copy(
+                        activeVodSiteId = site.id,
+                        vodItems = result.items,
+                        vodCategories = if (result.categories.isNotEmpty()) result.categories else st.vodCategories,
+                        vodPage = result.page,
+                        vodPageCount = result.pageCount,
+                        isLoadingVod = false
+                    )
+                }
+                return@launch
+            }
+
+            // Primary site returned empty: silently failover across up to 3 other enabled sites
+            val enabled = _uiState.value.vodSites.filter { it.enabled && it.id != site.id }.take(3)
+            for (fallback in enabled) {
+                val fbRes = repo.fetchVodList(site = fallback, page = 1, typeId = "")
+                if (fbRes.items.isNotEmpty()) {
+                    TvDiagnostics.log("VOD", "${site.name} empty -> auto-switched to ${fallback.name} (${fbRes.items.size} items)")
+                    _uiState.update { st ->
+                        st.copy(
+                            activeVodSiteId = fallback.id,
+                            activeVodTypeId = "",
+                            vodItems = fbRes.items,
+                            vodCategories = fbRes.categories,
+                            vodPage = fbRes.page,
+                            vodPageCount = fbRes.pageCount,
+                            isLoadingVod = false
+                        )
+                    }
+                    return@launch
+                }
+            }
+
             _uiState.update { st ->
                 st.copy(
-                    vodItems = result.items,
-                    vodCategories = if (result.categories.isNotEmpty()) result.categories else st.vodCategories,
-                    vodPage = result.page,
-                    vodPageCount = result.pageCount,
+                    vodItems = emptyList(),
+                    vodPage = 1,
+                    vodPageCount = 1,
                     isLoadingVod = false
                 )
             }
@@ -886,21 +1038,50 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playKtvSong(song: KtvSong) {
-        viewModelScope.launch {
+        ktvResolveJob?.cancel()
+        ktvResolveJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isResolvingKtv = true,
+                    ktvErrorMessage = null
+                )
+            }
             showToast("正在加载《${song.title}》...")
             val (audioUrl, lyrics) = repo.resolveKtvTrack(song)
             if (audioUrl == null) {
-                showToast("该歌曲音源暂不可用，请换一首")
+                val errMsg = "《${song.title}》音源暂不可用，请点击「切歌」或选择其他歌曲"
+                _uiState.update {
+                    it.copy(
+                        isResolvingKtv = false,
+                        ktvErrorMessage = errMsg
+                    )
+                }
+                showToast(errMsg)
                 return@launch
             }
-            _uiState.update { it.copy(activeKtvSong = song, ktvLyrics = lyrics) }
+            _uiState.update {
+                it.copy(
+                    isResolvingKtv = false,
+                    ktvErrorMessage = null,
+                    activeKtvSong = song,
+                    ktvLyrics = lyrics
+                )
+            }
             playerController.play(url = audioUrl, isLive = false, highestQuality = true, playbackRate = 1.0f)
         }
     }
 
     fun stopKtv() {
+        ktvResolveJob?.cancel()
         playerController.stop()
-        _uiState.update { it.copy(activeKtvSong = null, ktvLyrics = emptyList()) }
+        _uiState.update {
+            it.copy(
+                isResolvingKtv = false,
+                ktvErrorMessage = null,
+                activeKtvSong = null,
+                ktvLyrics = emptyList()
+            )
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1124,6 +1305,20 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(showExitConfirmDialog = false) }
             return true
         }
+        if (st.isNavRailOpen) {
+            if (st.railOpenedByBack) {
+                _uiState.update {
+                    it.copy(
+                        isNavRailOpen = false,
+                        railOpenedByBack = false,
+                        showExitConfirmDialog = true
+                    )
+                }
+            } else {
+                closeNavRail(focusContent = true)
+            }
+            return true
+        }
         if (st.showChildLockModal) {
             _uiState.update { it.copy(showChildLockModal = false) }
             return true
@@ -1156,11 +1351,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             closeVodDetail()
             return true
         }
-        if (st.activeTab != NavTab.LIVE) {
-            selectTab(NavTab.LIVE)
+        if (st.activeTab == NavTab.SEARCH) {
+            selectTab(NavTab.VOD)
             return true
         }
-        _uiState.update { it.copy(showExitConfirmDialog = true) }
+        // Main-tab Back behavior (Netflix TV standard):
+        // Open Left Navigation Rail keeping the CURRENT tab highlighted (never force-jump to LIVE!)
+        openNavRail(openedByBack = true)
         return true
     }
 

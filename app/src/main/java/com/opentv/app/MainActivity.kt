@@ -136,6 +136,35 @@ class MainActivity : ComponentActivity() {
                     pState.errorMessage != null
 
             if (!hasOverlayBlockingShortcuts) {
+                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null) {
+                    if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                        if (st.isNavRailOpen) viewModel.closeNavRail(focusContent = true) else viewModel.openNavRail()
+                        return true
+                    }
+                    if (st.isNavRailOpen) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                viewModel.moveNavRailFocus(-1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                viewModel.moveNavRailFocus(1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                                viewModel.confirmNavRailSelection()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                viewModel.closeNavRail(focusContent = true)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                return true
+                            }
+                        }
+                    }
+                }
                 if (st.isFullscreenLive) {
                     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
                         viewModel.toggleLiveMenu()

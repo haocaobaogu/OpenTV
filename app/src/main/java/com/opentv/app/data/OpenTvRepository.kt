@@ -70,70 +70,88 @@ class OpenTvRepository(context: Context) {
             "综合频道"
         )
 
+        // Strict content safety filter: excludes adult/NSFW/18+ and politically sensitive channels/VOD items
+        // Kept 100% identical with scripts/maintain-sources.mjs (verified by scripts/verify-safety-rules.mjs)
+        private val BLOCKED_ADULT_REGEX = Regex(
+            "(成人|伦理|福利|色情|三级|情色|写真|里番|禁片|肉蒲|涩情|涩图|涩漫|黄片|苍井|麻豆|偷拍|自拍|无码|有码|人妻|熟女|萝莉|丝袜|制服诱惑|巨乳|SM调教|18\\+|18禁|R18|AV女优|鸡坤|奶香|大奶|嘿嘿|滴滴|裤佬|乐播|老鸭|草榴|杏吧|丝瓜|秋葵|探花|番号|香奶|淫|污|玉兔|森林采集|奥斯卡采集|火速采集|午夜福利|午夜剧场|午夜伦理|美少女自拍|selive|fl\\.m3u|dadiapi|danaizi|naixx|jkunzy|heiapi|ddapi|wsyzy|sebo|avzy|155api|huosuapi|slapibf|apiyutu|aosikazy|gdlsp|kxgav|pgxdy|fhapi9|apilj|\\b(?:PORN|XXX|HENTAI|NSFW|ADULT|SEX|PLAYBOY|BRAZZERS)\\b)",
+            RegexOption.IGNORE_CASE
+        )
+        private val BLOCKED_POLITICAL_REGEX = Regex(
+            "(新唐人|大纪元|希望之声|法轮|明慧|干净世界|神韵|美国之音|自由亚洲|自由时报|民视新闻|三立新闻|年代新闻|壹电视|东森政治|看中国|阿波罗网|禁闻|翻墙|六四|反共|台独|港独|藏独|疆独|大外宣|政论|政治敏感|\\b(?:NTDTV|NTD|Epoch\\s*Times|SOH|VOA|RFA)\\b)",
+            RegexOption.IGNORE_CASE
+        )
+
+        fun isUnsafeContent(text: String): Boolean {
+            if (text.isBlank()) return false
+            return BLOCKED_ADULT_REGEX.containsMatchIn(text) || BLOCKED_POLITICAL_REGEX.containsMatchIn(text)
+        }
+
         val BUILTIN_LIVE_SOURCES = listOf(
-            LiveSource(
-                id = "mytvb-official",
-                name = "MyTVB 官方频道表 (tv2.json)",
-                url = MYTVB_TV2_URL,
-                description = "同步 qianxuntudou-ops/MyTVB 官方 tv2.json 直连高清台、频道分组与高清台标"
-            ),
             LiveSource(
                 id = "guovin-ipv4",
                 name = "Guovin 每日测速源 (IPv4)",
                 url = "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
-                description = "每日自动测速过滤的央视 CCTV、各省卫视与地方台 IPv4 高清直连源"
+                description = "每日自动测速筛选的央视 CCTV、各省卫视与地方台高可用 IPv4 高清直连源"
             ),
             LiveSource(
                 id = "suxuang-myiptv",
                 name = "myIPTV 央视卫视全套 (IPv4)",
                 url = "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
-                description = "大容量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路备份"
+                description = "高质量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路容灾备份"
             ),
             LiveSource(
                 id = "yang-gather",
                 name = "YanG-1989 央视卫视聚合源",
                 url = "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
-                description = "长期维护的经典央视、卫视与综合频道聚合源"
+                description = "长期高口碑维护的经典央视、卫视与精品综合频道聚合源"
             ),
             LiveSource(
                 id = "aptv-hd",
-                name = "APTV 港澳台与高清精选",
+                name = "APTV 精品高清直播",
                 url = "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
-                description = "画质清晰、分类工整的央视、卫视与港澳台高清源"
+                description = "画质清晰、分类工整的央视、卫视与高清精选源"
             ),
             LiveSource(
-                id = "fanmingming-cn",
-                name = "范明明国内直连源 (.cn)",
-                url = "https://live.fanmingming.cn/tv/m3u/ipv6.m3u",
-                description = "国内直连 .cn 域名托管，CCTV 与卫视高清源"
+                id = "mytvb-official",
+                name = "MyTVB 官方直连源 (tv2.json)",
+                url = MYTVB_TV2_URL,
+                description = "同步 MyTVB 纯直连高清流与官方台标（已自动过滤网页链接）"
+            ),
+            LiveSource(
+                id = "tvyuan-wwb521",
+                name = "精选高清聚合源 (tvyuan)",
+                url = "https://raw.githubusercontent.com/wwb521/live/main/tv.m3u",
+                description = "聚合 25175/tvyuan 高速纯净央视与卫视直播（自有源兜底备份）"
             ),
             LiveSource(
                 id = "featured-global",
                 name = "精选 24h 直连高清台",
                 url = "builtin://featured",
-                description = "内置 24 小时开放高清公共直播流（CGTN / NHK / DW / Red Bull 等）"
+                description = "内置 24 小时开放高清公共直播流（CGTN / 纪录 / 体育等纯净频道）"
             )
         )
 
         val BUILTIN_VOD_SITES = listOf(
-            VodSite("vod-modu", "魔都资源", "https://www.mdzyapi.com/api.php/provide/vod/", "实测可直连秒播 m3u8，电影、国产剧、动漫齐全"),
-            VodSite("vod-360", "360 资源", "https://360zy.com/api.php/provide/vod/", "高可用 TVBox 主力高清采集源，院线与热剧更新快"),
-            VodSite("vod-ruyi", "如意资源", "https://cj.rycjapi.com/api.php/provide/vod/", "高速原生 m3u8 直出源，支持流畅拖拽进度"),
-            VodSite("vod-ikun", "爱坤资源", "https://ikunzyapi.com/api.php/provide/vod/", "稳定高清 m3u8 点播源，剧集与综艺覆盖全面"),
-            VodSite("vod-jinying", "金鹰资源", "https://jyzyapi.com/provide/vod/", "老牌稳定 TVBox 点播线路，支持全网聚合搜片"),
-            VodSite("vod-taopian", "淘片采集", "https://taopianapi.com/cjapi/mc/vod/json.html", "高命中率 TVBox 影视接口，经典影视丰富"),
-            VodSite("vod-zuida", "最大资源", "https://api.zuidapi.com/api.php/provide/vod/", "大容量 m3u8 影视库，备用搜片与换源通道")
+            VodSite("tvyuan-maoyan", "猫眼影视", "https://api.maoyanapi.top/api.php/provide/vod/", "聚合 25175/tvyuan 极速直连 m3u8（586ms · 30/30 纯净）"),
+            VodSite("vod-jinying", "金鹰资源", "https://jyzyapi.com/provide/vod/", "自有优选 · 老牌稳定 TVBox 主力线路，热剧电影同步快"),
+            VodSite("tvyuan-ffzy", "非凡直连", "http://ffzy.tv/api.php/provide/vod/", "聚合 25175/tvyuan 非凡直连镜像，院线大片与热剧齐全"),
+            VodSite("vod-wujin", "无尽资源", "https://api.wujinapi.me/api.php/provide/vod/", "自有优选 · 高画质 m3u8 主力库，电影、国剧与动漫齐全"),
+            VodSite("vod-hongniu", "红牛资源", "https://www.hongniuzy2.com/api.php/provide/vod/", "自有优选 · 高速直连 m3u8，老牌稳定高清片库"),
+            VodSite("vod-zuida", "最大资源", "https://api.zuidapi.com/api.php/provide/vod/", "自有优选 · 大容量高速 m3u8 影视库，聚合搜片主力源"),
+            VodSite("vod-360", "360 资源", "https://360zy.com/api.php/provide/vod/", "自有优选 · 高可用 TVBox 高清采集源，更新快"),
+            VodSite("vod-guangsu", "光速资源", "https://api.guangsuapi.com/api.php/provide/vod/", "自有优选 · 高速稳定 m3u8 资源站，加载迅速"),
+            VodSite("vod-haohua", "豪华资源", "https://hhzyapi.com/api.php/provide/vod/", "自有优选 · 热播影视与综艺更新稳定，电视端流畅"),
+            VodSite("tvyuan-diyi", "第一资源", "https://caiji.diyizy.net/api.php/provide/vod/", "聚合 25175/tvyuan 纯净高速 m3u8 采集库"),
+            VodSite("vod-modu", "魔都资源", "https://www.mdzyapi.com/api.php/provide/vod/", "自有优选 · 国内直连秒播 m3u8，电影国漫综艺齐全"),
+            VodSite("vod-jisu", "极速资源", "https://jszyapi.com/api.php/provide/vod/", "自有优选 · 低延迟 m3u8 采集源，大屏秒开"),
+            VodSite("tvyuan-iqiyi", "爱奇艺源", "https://iqiyizyapi.com/api.php/provide/vod/", "聚合 25175/tvyuan 热门剧集与院线高清源"),
+            VodSite("vod-taopian", "淘片采集", "https://taopianapi.com/cjapi/mc/vod/json.html", "自有优选 · 高命中率 TVBox 影视接口，经典片库丰富")
         )
 
         private val FEATURED_ENTRIES = listOf(
-            Triple("CGTN 国际新闻", "https://english-livebkali.cgtn.com/live/encgtn.m3u8", "精选直播"),
-            Triple("CGTN 国际新闻", "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8", "精选直播"),
+            Triple("CGTN 国际频道", "https://english-livebkali.cgtn.com/live/encgtn.m3u8", "精选直播"),
             Triple("CGTN 纪录频道", "https://news.cgtn.com/resource/live/document/cgtn-doc.m3u8", "精选直播"),
-            Triple("NHK World Japan", "https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8", "精选直播"),
-            Triple("Al Jazeera English", "https://live-hls-web-aje.getaj.net/AJE/index.m3u8", "精选直播"),
-            Triple("DW English 德国之声", "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8", "精选直播"),
-            Triple("France 24 English", "https://static.france24.com/live/F24_EN_HI_HLS/live_web.m3u8", "精选直播"),
-            Triple("Red Bull TV 极限体育", "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8", "精选直播")
+            Triple("Red Bull TV 极限体育", "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8", "体育竞技")
         )
     }
 
@@ -206,10 +224,13 @@ class OpenTvRepository(context: Context) {
                 )
             }
             if (list.isEmpty()) BUILTIN_LIVE_SOURCES else {
-                // Ensure MyTVB official source is present after upgrade
-                if (list.none { it.id == "mytvb-official" }) {
-                    listOf(BUILTIN_LIVE_SOURCES.first()) + list
-                } else list
+                val safeList = list.filterNot { isUnsafeContent("${it.id} ${it.name} ${it.url}") }
+                val existingIds = safeList.map { it.id }.toSet()
+                val existingUrls = safeList.map { it.url.trimEnd('/') }.toSet()
+                val missingBuiltins = BUILTIN_LIVE_SOURCES.filter { b ->
+                    b.id !in existingIds && b.url.trimEnd('/') !in existingUrls
+                }
+                safeList + missingBuiltins
             }
         }.getOrDefault(BUILTIN_LIVE_SOURCES)
     }
@@ -281,6 +302,36 @@ class OpenTvRepository(context: Context) {
         prefs.edit().remove("vod_history_json").apply()
     }
 
+    fun loadSearchHistory(): List<String> {
+        val raw = prefs.getString("vod_search_history_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val kw = arr.optString(i, "").trim()
+                if (kw.isNotEmpty() && !isUnsafeContent(kw) && kw !in list) {
+                    list.add(kw)
+                }
+            }
+            list.take(12)
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveSearchHistory(keywords: List<String>) {
+        val arr = JSONArray()
+        keywords
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !isUnsafeContent(it) }
+            .distinct()
+            .take(12)
+            .forEach { arr.put(it) }
+        prefs.edit().putString("vod_search_history_json", arr.toString()).apply()
+    }
+
+    fun clearSearchHistory() {
+        prefs.edit().remove("vod_search_history_json").apply()
+    }
+
     fun loadDisabledVodSiteIds(): Set<String> =
         prefs.getStringSet("disabled_vod_sites", emptySet())?.toSet() ?: emptySet()
 
@@ -333,6 +384,7 @@ class OpenTvRepository(context: Context) {
                     val name = o.optString("name", "").trim()
                     val api = o.optString("api", "").trim()
                     if (id.isEmpty() || name.isEmpty() || !api.startsWith("http")) continue
+                    if (isUnsafeContent("$id $name $api")) continue
                     vodList.add(
                         VodSite(
                             id = id,
@@ -357,6 +409,7 @@ class OpenTvRepository(context: Context) {
                     val name = o.optString("name", "").trim()
                     val url = o.optString("url", "").trim()
                     if (id.isEmpty() || name.isEmpty() || url.isEmpty()) continue
+                    if (isUnsafeContent("$id $name $url")) continue
                     liveList.add(
                         LiveSource(
                             id = id,
@@ -495,10 +548,12 @@ class OpenTvRepository(context: Context) {
             for (g in 0 until groups.length()) {
                 val grp = groups.optJSONObject(g) ?: continue
                 val grpName = grp.optString("name", "").trim()
+                if (isUnsafeContent(grpName)) continue
                 val vods = grp.optJSONArray("vods") ?: continue
                 for (i in 0 until vods.length()) {
                     val v = vods.optJSONObject(i) ?: continue
                     val name = v.optString("name", "").trim()
+                    if (isUnsafeContent(name)) continue
                     val rawUrl = v.optString("url", "").trim()
                     val directUrl = extractDirectStreamFromMyTvb(rawUrl) ?: continue
                     val mappedGroup = when {
@@ -522,16 +577,37 @@ class OpenTvRepository(context: Context) {
                 rawUrl.substringAfter("url=").substringBefore("&").trim()
             else -> rawUrl
         }
-        val lower = extracted.lowercase(Locale.US)
-        return if (
-            (lower.startsWith("http://") || lower.startsWith("https://")) &&
-            (lower.contains(".m3u8") || lower.contains(".flv") || lower.contains(".mp4") || lower.contains("/hls/") || lower.contains("/live/"))
+        return if (isPlayableDirectStreamUrl(extracted)) extracted else null
+    }
+
+    private fun isPlayableDirectStreamUrl(url: String): Boolean {
+        val lower = url.trim().lowercase(Locale.US)
+        if (!(lower.startsWith("http://") || lower.startsWith("https://") ||
+                lower.startsWith("rtmp://") || lower.startsWith("rtsp://"))
         ) {
-            // Avoid non-stream HTML wrapper pages
-            if (lower.endsWith(".html") || lower.endsWith(".shtml") || lower.endsWith(".htm")) null else extracted
-        } else {
-            null
+            return false
         }
+        val pathOnly = lower.substringBefore("?").substringBefore("#")
+        // Reject HTML/webpage wrappers (e.g. https://tv.cctv.com/live/cctv1/) that cannot be decoded by ExoPlayer
+        if (pathOnly.endsWith(".html") || pathOnly.endsWith(".shtml") || pathOnly.endsWith(".htm") ||
+            pathOnly.endsWith("/") || lower.contains("tv.cctv.com/live/")
+        ) {
+            return false
+        }
+        return pathOnly.endsWith(".m3u8") ||
+            pathOnly.endsWith(".m3u") ||
+            pathOnly.endsWith(".flv") ||
+            pathOnly.endsWith(".ts") ||
+            pathOnly.endsWith(".mp4") ||
+            pathOnly.endsWith(".mpd") ||
+            lower.contains(".m3u8?") ||
+            lower.contains(".flv?") ||
+            lower.contains(".ts?") ||
+            lower.contains("/hls/") ||
+            lower.contains("type=m3u8") ||
+            lower.contains("format=hls") ||
+            lower.startsWith("rtmp://") ||
+            lower.startsWith("rtsp://")
     }
 
     /**
@@ -567,7 +643,11 @@ class OpenTvRepository(context: Context) {
                     pendingName = trimmed.substringAfterLast(",", "").trim()
                 } else if (!trimmed.startsWith("#") && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))) {
                     val streamUrl = trimmed.substringBefore("$").trim()
-                    if (pendingName.isNotEmpty() && streamUrl.isNotEmpty()) {
+                    if (pendingName.isNotEmpty() && streamUrl.isNotEmpty() &&
+                        !isUnsafeContent(pendingName) && !isUnsafeContent(pendingGroup) &&
+                        !streamUrl.lowercase(Locale.US).endsWith(".html") &&
+                        !streamUrl.lowercase(Locale.US).endsWith(".htm")
+                    ) {
                         result.add(Triple(pendingName, streamUrl, pendingGroup))
                     }
                     pendingName = ""
@@ -585,10 +665,14 @@ class OpenTvRepository(context: Context) {
                 val comma = trimmed.indexOf(',')
                 if (comma > 0) {
                     val name = trimmed.substring(0, comma).trim()
+                    if (isUnsafeContent(name) || isUnsafeContent(currentGroup)) continue
                     val urlsPart = trimmed.substring(comma + 1).trim()
                     for (single in urlsPart.split("#")) {
                         val u = single.substringBefore("$").trim()
-                        if (u.startsWith("http://") || u.startsWith("https://")) {
+                        if ((u.startsWith("http://") || u.startsWith("https://")) &&
+                            !u.lowercase(Locale.US).endsWith(".html") &&
+                            !u.lowercase(Locale.US).endsWith(".htm")
+                        ) {
                             result.add(Triple(name, u, currentGroup))
                         }
                     }
@@ -689,7 +773,7 @@ class OpenTvRepository(context: Context) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optString("type_id", "").trim()
                 val name = o.optString("type_name", "").trim()
-                if (id.isNotEmpty() && name.isNotEmpty() && !name.contains("伦理") && !name.contains("福利")) {
+                if (id.isNotEmpty() && name.isNotEmpty() && !isUnsafeContent(name)) {
                     out.add(VodCategory(id = id, name = name))
                 }
             }
@@ -724,19 +808,22 @@ class OpenTvRepository(context: Context) {
             val items = mutableListOf<VodItem>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
+                val title = o.optString("vod_name", "").trim()
+                val typeName = o.optString("type_name", "").trim()
+                if (title.isEmpty() || isUnsafeContent(title) || isUnsafeContent(typeName)) continue
                 val episodes = parseVodPlayUrl(o.optString("vod_play_from", ""), o.optString("vod_play_url", ""))
                 if (episodes.isEmpty()) continue
                 items.add(
                     VodItem(
                         id = "${site.id}_${o.optString("vod_id", i.toString())}",
-                        title = o.optString("vod_name", "").trim(),
+                        title = title,
                         siteId = site.id,
                         siteName = site.name,
                         posterUrl = o.optString("vod_pic", "").trim(),
                         remarks = o.optString("vod_remarks", "").trim(),
                         year = o.optString("vod_year", "").trim(),
                         area = o.optString("vod_area", "").trim(),
-                        typeName = o.optString("type_name", "").trim(),
+                        typeName = typeName,
                         actors = o.optString("vod_actor", "").trim(),
                         summary = o.optString("vod_content", "")
                             .replace(Regex("<[^>]*>"), "")
@@ -746,6 +833,8 @@ class OpenTvRepository(context: Context) {
                 )
             }
             VodPageResult(items = items, page = page, pageCount = pageCount.coerceAtLeast(page))
+        }.onFailure { err ->
+            TvDiagnostics.log("VOD_ERR", "${site.name} fetch failed: ${err.javaClass.simpleName}: ${err.message}")
         }.getOrDefault(VodPageResult(emptyList(), emptyList(), requestedPage, requestedPage))
     }
 
@@ -817,11 +906,44 @@ class OpenTvRepository(context: Context) {
     }
 
     suspend fun resolveKtvTrack(song: KtvSong): Pair<String?, List<KtvLyricLine>> = withContext(Dispatchers.IO) {
-        val audioUrl = runCatching {
-            val u = "https://music-api.gdstudio.xyz/api.php?types=url&source=${song.source}&id=${URLEncoder.encode(song.urlId, "UTF-8")}&br=320"
-            val obj = JSONObject(httpGetText(u, timeoutMs = 7000))
-            obj.optString("url", "").takeIf { it.startsWith("http") }
-        }.getOrNull()
+        val bitrates = listOf(320, 192, 128)
+        var audioUrl: String? = null
+        for (br in bitrates) {
+            val resolved = runCatching {
+                val u = "https://music-api.gdstudio.xyz/api.php?types=url&source=${song.source}&id=${URLEncoder.encode(song.urlId, "UTF-8")}&br=$br"
+                val obj = JSONObject(httpGetText(u, timeoutMs = 7000))
+                obj.optString("url", "").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            }.onFailure { err ->
+                TvDiagnostics.log("KTV_ERR", "resolve(${song.source}, br=$br) failed: ${err.message}")
+            }.getOrNull()
+            if (!resolved.isNullOrBlank()) {
+                audioUrl = resolved
+                break
+            }
+        }
+
+        // Cross-source fallback if primary source returned empty/VIP-locked URL
+        if (audioUrl == null) {
+            val fallbackSources = listOf("kuwo", "joox", "netease").filterNot { it == song.source }
+            val query = URLEncoder.encode("${song.title} ${song.artist}".trim(), "UTF-8")
+            for (altSrc in fallbackSources) {
+                val altUrl = runCatching {
+                    val searchUrl = "https://music-api.gdstudio.xyz/api.php?types=search&source=$altSrc&name=$query&count=3&pages=1"
+                    val arr = JSONArray(httpGetText(searchUrl, timeoutMs = 6000))
+                    val first = arr.optJSONObject(0) ?: return@runCatching null
+                    val altId = first.optString("url_id", first.optString("id", ""))
+                    if (altId.isBlank()) return@runCatching null
+                    val u = "https://music-api.gdstudio.xyz/api.php?types=url&source=$altSrc&id=${URLEncoder.encode(altId, "UTF-8")}&br=192"
+                    val obj = JSONObject(httpGetText(u, timeoutMs = 7000))
+                    obj.optString("url", "").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                }.getOrNull()
+                if (!altUrl.isNullOrBlank()) {
+                    TvDiagnostics.log("KTV", "Fallback source $altSrc resolved ${song.title}")
+                    audioUrl = altUrl
+                    break
+                }
+            }
+        }
 
         val lyrics = runCatching {
             val u = "https://music-api.gdstudio.xyz/api.php?types=lyric&source=${song.source}&id=${URLEncoder.encode(song.lyricId, "UTF-8")}"
@@ -829,6 +951,9 @@ class OpenTvRepository(context: Context) {
             parseLrc(obj.optString("lyric", ""))
         }.getOrDefault(emptyList())
 
+        if (audioUrl == null) {
+            TvDiagnostics.log("KTV_ERR", "All sources failed to resolve audio URL for ${song.title}")
+        }
         audioUrl to lyrics
     }
 

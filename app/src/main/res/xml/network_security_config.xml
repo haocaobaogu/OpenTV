@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow cleartext HTTP for legacy IPTV live streams while trusting both system CAs
+         and bundled modern root CAs (ISRG Root X1/X2, GTS, DigiCert, Sectigo, GlobalSign, etc.)
+         so Android 7-9 TVs can verify modern HTTPS VOD CDNs & APIs cleanly. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/modern_ca_bundle" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -30,7 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -83,16 +86,83 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// OpenTV v1.0 Obsidian Glass Palette (matched to opentv_v1_0_tv_ui)
-val TvBgDeep = Color(0xFF090C14)
-val TvSurface = Color(0x14FFFFFF)
-val TvSurfaceRaised = Color(0x24FFFFFF)
-val TvBorderSubtle = Color(0x18FFFFFF)
-val TvTextPrimary = Color(0xFFF3F6FC)
-val TvTextSecondary = Color(0xFF94A3B8)
+// OpenTV Netflix-Grade Immersive Cinema Palette (borderless tonal depth for 720p / 1080p / 4K TVs)
+val TvBgDeep = Color(0xFF060910)
+val TvSurface = Color(0x0BFFFFFF)
+val TvSurfaceRaised = Color(0x1CFFFFFF)
+val TvBorderSubtle = Color.Transparent
+val TvTextPrimary = Color(0xFFF5F8FD)
+val TvTextSecondary = Color(0xFF9AA8BC)
 val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
 val TvAccentAmber = Color(0xFFFBBF24)
+
+/**
+ * Multi-resolution responsive TV layout metrics (adapts smoothly across 720p boxes,
+ * 1080p TVs, and 4K UHD TVs regardless of system density / logical dp width).
+ */
+data class TvLayoutMetrics(
+    val screenWidthDp: Int = 960,
+    val screenHeightDp: Int = 540,
+    val horizontalPadding: Dp = 36.dp,
+    val headerHeight: Dp = 62.dp,
+    val railDrawerWidth: Dp = 248.dp,
+    val liveGridColumns: Int = 4,
+    val vodGridColumns: Int = 5,
+    val episodeGridColumns: Int = 5,
+    val isCompact: Boolean = false,
+    val isWide: Boolean = false
+)
+
+val LocalTvMetrics = compositionLocalOf { TvLayoutMetrics() }
+val LocalContentFocusRequester = compositionLocalOf<FocusRequester?> { null }
+
+@Composable
+fun rememberTvLayoutMetrics(): TvLayoutMetrics {
+    val cfg = LocalConfiguration.current
+    val w = cfg.screenWidthDp.coerceAtLeast(320)
+    val h = cfg.screenHeightDp.coerceAtLeast(240)
+    return remember(w, h) {
+        when {
+            w < 780 -> TvLayoutMetrics(
+                screenWidthDp = w,
+                screenHeightDp = h,
+                horizontalPadding = 22.dp,
+                headerHeight = 54.dp,
+                railDrawerWidth = 220.dp,
+                liveGridColumns = 3,
+                vodGridColumns = 4,
+                episodeGridColumns = 4,
+                isCompact = true,
+                isWide = false
+            )
+            w >= 1180 -> TvLayoutMetrics(
+                screenWidthDp = w,
+                screenHeightDp = h,
+                horizontalPadding = 48.dp,
+                headerHeight = 70.dp,
+                railDrawerWidth = 272.dp,
+                liveGridColumns = 5,
+                vodGridColumns = 6,
+                episodeGridColumns = 6,
+                isCompact = false,
+                isWide = true
+            )
+            else -> TvLayoutMetrics(
+                screenWidthDp = w,
+                screenHeightDp = h,
+                horizontalPadding = 36.dp,
+                headerHeight = 62.dp,
+                railDrawerWidth = 248.dp,
+                liveGridColumns = 4,
+                vodGridColumns = 5,
+                episodeGridColumns = 5,
+                isCompact = false,
+                isWide = false
+            )
+        }
+    }
+}
 
 // Pre-allocated shapes & brushes to avoid per-frame allocations during 60fps TV grid scroll
 val Shape10 = RoundedCornerShape(10.dp)
@@ -712,11 +782,13 @@ fun TvFocusCard(
 
     val p = focusProgress.value.coerceIn(0f, 1.15f)
     val bg = lerp(containerColor, focusedColor, p.coerceIn(0f, 1f))
-    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.78f) else TvBorderSubtle
-    val borderColor = lerp(baseBorder, Color.White, p.coerceIn(0f, 1f))
-    val scale = 1f + (focusScale - 1f) * p
-    val elevation = (18f * p.coerceIn(0f, 1f)).dp
-    val borderWidth = if (p > 0.25f) 2.5.dp else 1.dp
+    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.45f) else Color.Transparent
+    val borderColor = lerp(baseBorder, Color.White.copy(alpha = 0.92f), p.coerceIn(0f, 1f))
+    val clampedFocusScale = focusScale.coerceAtMost(1.055f)
+    val scale = 1f + (clampedFocusScale - 1f) * p
+    val elevation = (16f * p.coerceIn(0f, 1f)).dp
+    val showBorder = p > 0.15f || selected
+    val borderWidth = if (p > 0.25f) 2.dp else 1.dp
 
     Box(
         modifier = modifier
@@ -726,20 +798,20 @@ fun TvFocusCard(
                 elevation = elevation,
                 shape = shape,
                 ambientColor = Color.White,
-                spotColor = Color(0xAA38BDF8)
+                spotColor = Color(0x6638BDF8)
             )
             .clip(shape)
             .background(bg, shape)
-            .border(borderWidth, borderColor, shape)
+            .then(if (showBorder) Modifier.border(borderWidth, borderColor, shape) else Modifier)
             .drawWithContent {
                 drawContent()
                 if (p > 0.05f) {
-                    val sheenH = 26.dp.toPx().coerceAtMost(size.height)
+                    val sheenH = 20.dp.toPx().coerceAtMost(size.height)
                     drawRect(
                         brush = FocusSheenBrush,
                         topLeft = Offset.Zero,
                         size = Size(size.width, sheenH),
-                        alpha = p.coerceIn(0f, 1f)
+                        alpha = 0.55f * p.coerceIn(0f, 1f)
                     )
                 }
             }
@@ -750,7 +822,6 @@ fun TvFocusCard(
                 }
                 isFocused = now
             }
-            .focusable()
             .clickable(onClick = onClick)
     ) {
         content(isFocused)
@@ -781,19 +852,19 @@ fun TvActionButton(
     }
 
     val p = focusProgress.value
-    val scale = 1f + 0.065f * p
+    val scale = 1f + 0.048f * p
     val baseBg = when {
-        accent != null -> accent.copy(alpha = 0.22f)
-        primary -> Color(0xFFF1F5F9)
-        else -> Color(0x1CFFFFFF)
+        accent != null -> accent.copy(alpha = 0.20f)
+        primary -> Color(0xFFEFF6FF)
+        else -> Color(0x16FFFFFF)
     }
     val bg = lerp(baseBg, Color.White, p.coerceIn(0f, 1f))
     val baseFg = when {
-        primary -> Color(0xFF07090D)
+        primary -> Color(0xFF070A12)
         accent != null -> accent
         else -> Color.White
     }
-    val fg = lerp(baseFg, Color(0xFF07090D), p.coerceIn(0f, 1f))
+    val fg = lerp(baseFg, Color(0xFF070A12), p.coerceIn(0f, 1f))
 
     Box(
         contentAlignment = Alignment.Center,
@@ -802,25 +873,24 @@ fun TvActionButton(
             .scale(scale)
             .shadow(
                 elevation = (14f * p.coerceIn(0f, 1f)).dp,
-                shape = Shape12,
-                spotColor = Color.White
+                shape = Shape14,
+                spotColor = Color(0x7738BDF8)
             )
-            .clip(Shape12)
-            .background(bg, Shape12)
-            .border(
-                width = if (p > 0.25f) 2.5.dp else 1.dp,
-                color = lerp(accent?.copy(alpha = 0.45f) ?: Color(0x1EFFFFFF), Color.White, p.coerceIn(0f, 1f)),
-                shape = Shape12
+            .clip(Shape14)
+            .background(bg, Shape14)
+            .then(
+                if (p > 0.2f) {
+                    Modifier.border(2.dp, Color.White.copy(alpha = 0.95f), Shape14)
+                } else Modifier
             )
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .padding(horizontal = 22.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
             color = fg,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -932,6 +1002,21 @@ fun TvToastHud(message: String?) {
  * - Bounded concurrent network semaphore (max 6 parallel downloads so scroll stays 60fps)
  * - LruCache(128) + smooth TvMotionScale fade-in on load
  */
+private fun isBlockedPrivateHost(host: String): Boolean {
+    val addrs = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return true
+    if (addrs.isEmpty()) return true
+    return addrs.any { addr ->
+        val raw = addr.address
+        val isIpv6Ula = raw.size == 16 && (raw[0].toInt() and 0xFE) == 0xFC
+        addr.isLoopbackAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isAnyLocalAddress ||
+            addr.isMulticastAddress ||
+            isIpv6Ula
+    }
+}
+
 private object PosterBitmapCache {
     val cache = LruCache<String, ImageBitmap>(128)
     val networkSemaphore = Semaphore(6)
@@ -959,22 +1044,41 @@ fun TvPosterImage(
         val loaded = withContext(Dispatchers.IO) {
             PosterBitmapCache.networkSemaphore.withPermit {
                 runCatching {
-                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 4500
-                        readTimeout = 5500
-                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
-                    }
-                    try {
-                        if (conn.responseCode in 200..299) {
-                            val opts = BitmapFactory.Options().apply {
-                                inSampleSize = 2
-                                inPreferredConfig = Bitmap.Config.RGB_565
+                    var currentUrl = url
+                    var decoded: ImageBitmap? = null
+                    for (hop in 0 until 4) {
+                        val parsed = URL(currentUrl)
+                        val proto = parsed.protocol.lowercase()
+                        if (proto != "http" && proto != "https") break
+                        val host = parsed.host
+                        if (host.isNullOrBlank() || isBlockedPrivateHost(host)) break
+                        val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 4500
+                            readTimeout = 5500
+                            instanceFollowRedirects = false
+                            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
+                        }
+                        try {
+                            val code = conn.responseCode
+                            if (code in listOf(301, 302, 303, 307, 308)) {
+                                val loc = conn.getHeaderField("Location")?.trim()
+                                if (loc.isNullOrBlank()) break
+                                currentUrl = URL(parsed, loc).toString()
+                                continue
                             }
-                            BitmapFactory.decodeStream(conn.inputStream, null, opts)?.asImageBitmap()
-                        } else null
-                    } finally {
-                        conn.disconnect()
+                            if (code in 200..299) {
+                                val opts = BitmapFactory.Options().apply {
+                                    inSampleSize = 2
+                                    inPreferredConfig = Bitmap.Config.RGB_565
+                                }
+                                decoded = BitmapFactory.decodeStream(conn.inputStream, null, opts)?.asImageBitmap()
+                            }
+                            break
+                        } finally {
+                            conn.disconnect()
+                        }
                     }
+                    decoded
                 }.getOrNull()
             }
         }
