@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // Monotonic Android versionCode (+1 every release for overwrite install compatibility)
         // User-facing versionName follows SemVer starting from 0.0.0 (MAJOR.MINOR.PATCH)
-        versionCode = 11
-        versionName = "0.2.0"
+        versionCode = 12
+        versionName = "0.3.0"
     }
 
     signingConfigs {

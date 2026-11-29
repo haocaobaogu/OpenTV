@@ -1,24 +1,12 @@
 package com.opentv.app.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,13 +31,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -57,11 +52,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -69,24 +67,73 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 // Apple TV Cinema Dark Palette
 val TvBgDeep = Color(0xFF07090D)
-val TvSurface = Color(0xFF101520)
-val TvSurfaceRaised = Color(0xFF171E2E)
-val TvBorderSubtle = Color(0x18FFFFFF)
+val TvSurface = Color(0xFF101622)
+val TvSurfaceRaised = Color(0xFF1A2336)
+val TvBorderSubtle = Color(0x1CFFFFFF)
 val TvTextPrimary = Color(0xFFF3F6FA)
 val TvTextSecondary = Color(0xFF94A3B8)
 val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
+val TvAccentAmber = Color(0xFFFBBF24)
+
+// Pre-allocated shapes & brushes to avoid per-frame allocations during 60fps TV grid scroll
+val Shape10 = RoundedCornerShape(10.dp)
+val Shape12 = RoundedCornerShape(12.dp)
+val Shape14 = RoundedCornerShape(14.dp)
+val Shape16 = RoundedCornerShape(16.dp)
+val Shape18 = RoundedCornerShape(18.dp)
+val Shape22 = RoundedCornerShape(22.dp)
+val Shape24 = RoundedCornerShape(24.dp)
+
+private val PosterFallbackBrush = Brush.linearGradient(
+    colors = listOf(Color(0xFF162033), Color(0xFF0B101A))
+)
+private val FocusSheenBrush = Brush.verticalGradient(
+    colors = listOf(Color(0x2EFFFFFF), Color.Transparent)
+)
 
 /**
- * Pure Native 60fps Borderless Silky Fluid Orbital Spinner (zero border, zero box).
- * Matches the frameless CinemaBufferingLoader on Web Preview with elastic comet sweep + inner counter arc.
+ * Forces 1.0x MotionDurationScale for all Compose Animatable springs/tweens even on Android TV ROMs
+ * (e.g. TCL Android 9) that ship with system Settings.Global.ANIMATOR_DURATION_SCALE = 0!
+ */
+object TvMotionScale : MotionDurationScale {
+    override val scaleFactor: Float = 1f
+}
+
+/**
+ * 60fps Choreographer VSync wall-clock ticker (100% immune to system animator_duration_scale = 0).
+ */
+@Composable
+fun rememberVSyncSeconds(): Float {
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val startNanos = System.nanoTime()
+        while (true) {
+            withFrameNanos { frameNanos ->
+                elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
+            }
+        }
+    }
+    return elapsedSec
+}
+
+/**
+ * Pure Native 60fps VSync-Driven Borderless Silky Fluid Orbital Spinner (zero border, zero box).
+ * Never freezes even when Android TV ROM disables system animators!
  */
 @Composable
 fun CinemaFluidSpinner(
@@ -94,54 +141,18 @@ fun CinemaFluidSpinner(
     accentColor: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "cinema_spinner")
-
-    val outerRotation by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1450, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "outer_rot"
-    )
-
-    val sweepAngle by infinite.animateFloat(
-        initialValue = 38f,
-        targetValue = 235f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sweep"
-    )
-
-    val innerRotation by infinite.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "inner_rot"
-    )
-
-    val auraAlpha by infinite.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.52f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "aura"
-    )
+    val t = rememberVSyncSeconds()
+    val outerRotation = (t * 265f) % 360f
+    val sweepWave = (sin(t * 3.1f) + 1f) * 0.5f
+    val sweepAngle = 42f + sweepWave * 195f
+    val innerRotation = (360f - (t * 165f) % 360f)
+    val auraAlpha = 0.24f + ((sin(t * 2.4f) + 1f) * 0.5f) * 0.30f
 
     Canvas(modifier = modifier.size(size)) {
         val strokePx = size.toPx() * 0.068f
         val inset = strokePx * 1.4f
         val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
 
-        // Ambient breathing halo behind the fluid ring
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(accentColor.copy(alpha = auraAlpha * 0.45f), Color.Transparent),
@@ -151,9 +162,8 @@ fun CinemaFluidSpinner(
             radius = this.size.minDimension * 0.72f
         )
 
-        // Recessed hairline orbital track
         drawArc(
-            color = accentColor.copy(alpha = 0.14f),
+            color = accentColor.copy(alpha = 0.15f),
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
@@ -162,12 +172,11 @@ fun CinemaFluidSpinner(
             style = Stroke(width = strokePx * 0.9f)
         )
 
-        // Primary luminous comet arc with sweep gradient tail
         rotate(degrees = outerRotation, pivot = center) {
             drawArc(
                 brush = Brush.sweepGradient(
                     0.0f to Color.Transparent,
-                    0.35f to accentColor.copy(alpha = 0.45f),
+                    0.35f to accentColor.copy(alpha = 0.48f),
                     0.75f to Color(0xFFDCEEFF),
                     1.0f to accentColor
                 ),
@@ -180,14 +189,13 @@ fun CinemaFluidSpinner(
             )
         }
 
-        // Delicate counter-rotating inner specular arc
         val innerInset = this.size.minDimension * 0.28f
         val innerSize = Size(this.size.width - innerInset * 2f, this.size.height - innerInset * 2f)
         rotate(degrees = innerRotation, pivot = center) {
             drawArc(
-                color = accentColor.copy(alpha = 0.34f),
+                color = accentColor.copy(alpha = 0.36f),
                 startAngle = 0f,
-                sweepAngle = 78f,
+                sweepAngle = 82f,
                 useCenter = false,
                 topLeft = Offset(innerInset, innerInset),
                 size = innerSize,
@@ -198,9 +206,8 @@ fun CinemaFluidSpinner(
 }
 
 /**
- * Completely borderless, frameless cinema buffering overlay floating over the video canvas.
- * Zero box, zero border — only a soft ambient vignette, fluid dual-ring comet spinner,
- * drop-shadowed title, and a silky gliding indeterminate light beam.
+ * Completely borderless, frameless 60fps cinema buffering overlay floating over the video canvas.
+ * Driven by Choreographer VSync + TvMotionScale so it NEVER stalls or freezes on any TV ROM.
  */
 @Composable
 fun CinemaBufferingOverlay(
@@ -209,107 +216,116 @@ fun CinemaBufferingOverlay(
     subtitle: String,
     isLive: Boolean
 ) {
-    val infinite = rememberInfiniteTransition(label = "beam")
-    val beamProgress by infinite.animateFloat(
-        initialValue = -0.45f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1450, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "beam_x"
-    )
+    val visibilityAnim = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible) {
+        withContext(TvMotionScale) {
+            visibilityAnim.animateTo(
+                targetValue = if (visible) 1f else 0f,
+                animationSpec = tween(durationMillis = if (visible) 220 else 180)
+            )
+        }
+    }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(220)) + scaleIn(tween(240), initialScale = 0.94f),
-        exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.96f),
-        modifier = Modifier.fillMaxSize()
+    val alphaVal = visibilityAnim.value
+    if (alphaVal <= 0.01f) return
+
+    val t = rememberVSyncSeconds()
+    val beamCycle = (t / 1.45f) % 1f
+    val easedCycle = (1f - cos(beamCycle * PI.toFloat())) * 0.5f
+    val beamProgress = -0.45f + easedCycle * 1.6f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = alphaVal
+                val s = 0.94f + 0.06f * alphaVal
+                scaleX = s
+                scaleY = s
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Canvas(modifier = Modifier.size(width = 360.dp, height = 220.dp)) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xD2060A12),
+                        Color(0x70060A12),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = this.size.width * 0.55f
+                )
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 24.dp)
         ) {
-            // Soft borderless radial scrim ensuring legibility on bright or dark video frames
-            Canvas(modifier = Modifier.size(width = 360.dp, height = 220.dp)) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xD2060A12),
-                            Color(0x70060A12),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = this.size.width * 0.55f
+            CinemaFluidSpinner(size = 48.dp, accentColor = Color.White)
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = title.ifBlank { "正在连接频道" },
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.4.sp,
+                    shadow = Shadow(
+                        color = Color(0xCC000000),
+                        offset = Offset(0f, 2f),
+                        blurRadius = 10f
                     )
-                )
-            }
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 24.dp)
-            ) {
-                CinemaFluidSpinner(size = 48.dp, accentColor = Color.White)
+            Spacer(Modifier.height(4.dp))
 
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = title.ifBlank { "正在连接频道" },
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.4.sp,
-                        shadow = Shadow(
-                            color = Color(0xCC000000),
-                            offset = Offset(0f, 2f),
-                            blurRadius = 10f
-                        )
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                val statusLine = buildString {
-                    append(if (isLive) "正在缓冲高清直播流" else "正在加载高清视频流")
-                    if (subtitle.isNotBlank()) {
-                        append(" · ")
-                        append(subtitle)
-                    }
+            val statusLine = buildString {
+                append(if (isLive) "正在缓冲高清直播流" else "正在加载高清视频流")
+                if (subtitle.isNotBlank()) {
+                    append(" · ")
+                    append(subtitle)
                 }
-                Text(
-                    text = statusLine,
-                    style = TextStyle(
-                        color = Color(0xCCFFFFFF),
-                        fontSize = 13.sp,
-                        shadow = Shadow(
-                            color = Color(0xCC000000),
-                            offset = Offset(0f, 1f),
-                            blurRadius = 8f
-                        )
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.height(14.dp))
-
-                // Silky borderless indeterminate luminous light beam
-                Canvas(
-                    modifier = Modifier
-                        .width(180.dp)
-                        .height(3.dp)
-                ) {
-                    val h = size.height
-                    val w = size.width
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.14f),
-                        cornerRadius = CornerRadius(h, h)
+            }
+            Text(
+                text = statusLine,
+                style = TextStyle(
+                    color = Color(0xCCFFFFFF),
+                    fontSize = 13.sp,
+                    shadow = Shadow(
+                        color = Color(0xCC000000),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 8f
                     )
-                    val beamW = w * 0.48f
-                    val startX = beamProgress * w
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            Canvas(
+                modifier = Modifier
+                    .width(180.dp)
+                    .height(3.dp)
+            ) {
+                val h = size.height
+                val w = size.width
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.14f),
+                    cornerRadius = CornerRadius(h, h)
+                )
+                val beamW = w * 0.48f
+                val startX = beamProgress * w
+                val left = startX.coerceIn(0f, w)
+                val right = (startX + beamW).coerceIn(0f, w)
+                if (right > left) {
                     drawRoundRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
@@ -321,11 +337,8 @@ fun CinemaBufferingOverlay(
                             startX = startX,
                             endX = startX + beamW
                         ),
-                        topLeft = Offset(startX.coerceIn(0f, w), 0f),
-                        size = Size(
-                            width = ((startX + beamW).coerceIn(0f, w) - startX.coerceIn(0f, w)).coerceAtLeast(0f),
-                            height = h
-                        ),
+                        topLeft = Offset(left, 0f),
+                        size = Size(width = right - left, height = h),
                         cornerRadius = CornerRadius(h, h)
                     )
                 }
@@ -335,52 +348,79 @@ fun CinemaBufferingOverlay(
 }
 
 /**
- * Apple TV Spring Focus Card / Button:
- * Smooth 60fps spring scale + crisp 2dp luminous white rim on D-Pad focus.
+ * Apple TV Spring Parallax Focus Card:
+ * - Driven by Animatable + TvMotionScale (runs smoothly at 60fps even when TV ROM disables system animations!)
+ * - Floats above neighboring cards via zIndex(12f) + spring scale + luminous white rim + top glass sheen
  */
 @Composable
 fun TvFocusCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
+    shape: RoundedCornerShape = Shape16,
     containerColor: Color = TvSurface,
     focusedColor: Color = TvSurfaceRaised,
     selected: Boolean = false,
+    focusScale: Float = 1.06f,
+    onFocused: (() -> Unit)? = null,
     content: @Composable BoxScope.(isFocused: Boolean) -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.038f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "tv_focus_scale"
-    )
+    val focusProgress = remember { Animatable(0f) }
 
-    val bg = when {
-        isFocused -> focusedColor
-        selected -> Color(0xFF1D273B)
-        else -> containerColor
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 380f
+                )
+            )
+        }
     }
-    val borderColor = when {
-        isFocused -> Color.White.copy(alpha = 0.95f)
-        selected -> TvAccentBlue.copy(alpha = 0.65f)
-        else -> TvBorderSubtle
-    }
-    val borderWidth = if (isFocused) 2.dp else 1.dp
+
+    val p = focusProgress.value.coerceIn(0f, 1.15f)
+    val baseBg = if (selected) Color(0xFF1D2940) else containerColor
+    val bg = lerp(baseBg, focusedColor, p.coerceIn(0f, 1f))
+    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.72f) else TvBorderSubtle
+    val borderColor = lerp(baseBorder, Color.White, p.coerceIn(0f, 1f))
+    val scale = 1f + (focusScale - 1f) * p
+    val elevation = (18f * p.coerceIn(0f, 1f)).dp
+    val borderWidth = if (p > 0.25f) 2.5.dp else 1.dp
 
     Box(
         modifier = modifier
+            .zIndex(if (isFocused) 12f else 0f)
             .scale(scale)
+            .shadow(
+                elevation = elevation,
+                shape = shape,
+                ambientColor = Color.White,
+                spotColor = Color(0xAA38BDF8)
+            )
             .clip(shape)
             .background(bg, shape)
             .border(borderWidth, borderColor, shape)
-            .onFocusChanged { isFocused = it.isFocused }
+            .onFocusChanged { state ->
+                val now = state.isFocused
+                if (now && !isFocused) {
+                    onFocused?.invoke()
+                }
+                isFocused = now
+            }
             .focusable()
             .clickable(onClick = onClick)
     ) {
         content(isFocused)
+        if (p > 0.05f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .alpha(p.coerceIn(0f, 1f))
+                    .background(FocusSheenBrush)
+            )
+        }
     }
 }
 
@@ -389,35 +429,55 @@ fun TvActionButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    primary: Boolean = false
+    primary: Boolean = false,
+    accent: Color? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.045f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "btn_scale"
-    )
-    val shape = RoundedCornerShape(12.dp)
-    val bg = when {
-        isFocused -> Color.White
+    val focusProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 400f
+                )
+            )
+        }
+    }
+
+    val p = focusProgress.value
+    val scale = 1f + 0.065f * p
+    val baseBg = when {
+        accent != null -> accent.copy(alpha = 0.22f)
         primary -> Color(0xFFF1F5F9)
         else -> Color(0x1CFFFFFF)
     }
-    val fg = if (isFocused || primary) Color(0xFF07090D) else Color.White
+    val bg = lerp(baseBg, Color.White, p.coerceIn(0f, 1f))
+    val baseFg = when {
+        primary -> Color(0xFF07090D)
+        accent != null -> accent
+        else -> Color.White
+    }
+    val fg = lerp(baseFg, Color(0xFF07090D), p.coerceIn(0f, 1f))
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .zIndex(if (isFocused) 10f else 0f)
             .scale(scale)
-            .clip(shape)
-            .background(bg, shape)
+            .shadow(
+                elevation = (14f * p.coerceIn(0f, 1f)).dp,
+                shape = Shape12,
+                spotColor = Color.White
+            )
+            .clip(Shape12)
+            .background(bg, Shape12)
             .border(
-                width = if (isFocused) 2.dp else 1.dp,
-                color = if (isFocused) Color.White else Color(0x1AFFFFFF),
-                shape = shape
+                width = if (p > 0.25f) 2.5.dp else 1.dp,
+                color = lerp(accent?.copy(alpha = 0.45f) ?: Color(0x1EFFFFFF), Color.White, p.coerceIn(0f, 1f)),
+                shape = Shape12
             )
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -434,85 +494,168 @@ fun TvActionButton(
     }
 }
 
+/**
+ * 60fps VSync-driven pulsing skeleton placeholder card (never freezes on TV ROMs).
+ */
+@Composable
+fun CinemaSkeletonCard(modifier: Modifier = Modifier) {
+    val t = rememberVSyncSeconds()
+    val pulse = 0.06f + ((sin(t * 3.4f) + 1f) * 0.5f) * 0.08f
+    Box(
+        modifier = modifier
+            .clip(Shape16)
+            .background(Color.White.copy(alpha = pulse))
+    )
+}
+
+/**
+ * Smooth Apple TV slide+fade drawer container immune to animator_duration_scale = 0.
+ */
+@Composable
+fun TvSlideDrawerContainer(
+    visible: Boolean,
+    fromRight: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val progress = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible) {
+        withContext(TvMotionScale) {
+            progress.animateTo(
+                targetValue = if (visible) 1f else 0f,
+                animationSpec = if (visible) {
+                    spring(dampingRatio = 0.86f, stiffness = 360f)
+                } else {
+                    tween(190)
+                }
+            )
+        }
+    }
+
+    val p = progress.value
+    if (p <= 0.01f) return
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = p.coerceIn(0f, 1f)
+            val offset = (1f - p) * (if (fromRight) 480f else -560f)
+            translationX = offset
+        }
+    ) {
+        content()
+    }
+}
+
 @Composable
 fun TvToastHud(message: String?) {
+    val show = !message.isNullOrBlank()
+    var lastMessage by remember { mutableStateOf("") }
+    if (!message.isNullOrBlank()) lastMessage = message
+
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(show) {
+        withContext(TvMotionScale) {
+            progress.animateTo(
+                targetValue = if (show) 1f else 0f,
+                animationSpec = tween(durationMillis = if (show) 200 else 170)
+            )
+        }
+    }
+
+    val p = progress.value
+    if (p <= 0.01f) return
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = 26.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        AnimatedVisibility(
-            visible = !message.isNullOrBlank(),
-            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it / 2 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 }
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = p
+                    translationY = (1f - p) * -28f
+                }
+                .shadow(16.dp, Shape14)
+                .clip(Shape14)
+                .background(Color(0xE80C1220))
+                .border(1.dp, Color(0x30FFFFFF), Shape14)
+                .padding(horizontal = 22.dp, vertical = 10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xE00C111C))
-                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = message.orEmpty(),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = lastMessage,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
 
 /**
- * Lightweight zero-dependency async poster loader with LruCache & styled cinema fallback.
+ * High-performance TV Poster & Channel Logo loader:
+ * - RGB_565 decoding (50% RAM + 2x faster GPU upload on Android 9 TVs)
+ * - Bounded concurrent network semaphore (max 6 parallel downloads so scroll stays 60fps)
+ * - LruCache(128) + smooth TvMotionScale fade-in on load
  */
 private object PosterBitmapCache {
-    val cache = LruCache<String, ImageBitmap>(64)
+    val cache = LruCache<String, ImageBitmap>(128)
+    val networkSemaphore = Semaphore(6)
 }
 
 @Composable
 fun TvPosterImage(
     url: String,
     title: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    showFallbackText: Boolean = true
 ) {
     var bitmap by remember(url) { mutableStateOf(PosterBitmapCache.cache.get(url)) }
+    val fadeAnim = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
 
     LaunchedEffect(url) {
-        if (bitmap != null || url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+        if (bitmap != null) {
+            fadeAnim.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
             return@LaunchedEffect
         }
         val loaded = withContext(Dispatchers.IO) {
-            runCatching {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 6000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
-                }
-                try {
-                    if (conn.responseCode in 200..299) {
-                        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                        BitmapFactory.decodeStream(conn.inputStream, null, opts)?.asImageBitmap()
-                    } else null
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
+            PosterBitmapCache.networkSemaphore.withPermit {
+                runCatching {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4500
+                        readTimeout = 5500
+                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
+                    }
+                    try {
+                        if (conn.responseCode in 200..299) {
+                            val opts = BitmapFactory.Options().apply {
+                                inSampleSize = 2
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                            BitmapFactory.decodeStream(conn.inputStream, null, opts)?.asImageBitmap()
+                        } else null
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+            }
         }
         if (loaded != null) {
             PosterBitmapCache.cache.put(url, loaded)
             bitmap = loaded
+            withContext(TvMotionScale) {
+                fadeAnim.animateTo(1f, tween(200))
+            }
         }
     }
 
     Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                colors = listOf(Color(0xFF162033), Color(0xFF0C101A))
-            )
-        ),
+        modifier = modifier.background(PosterFallbackBrush),
         contentAlignment = Alignment.Center
     ) {
         val bmp = bitmap
@@ -520,10 +663,12 @@ fun TvPosterImage(
             Image(
                 bitmap = bmp,
                 contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                contentScale = contentScale,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(fadeAnim.value)
             )
-        } else {
+        } else if (showFallbackText) {
             Text(
                 text = title.take(6),
                 color = Color(0x99CBD5E1),
@@ -536,101 +681,316 @@ fun TvPosterImage(
 }
 
 /**
- * Native Compose Child Lock Sleep Screen (D-Pad friendly 4-digit PIN keypad).
+ * Adorable Native 60fps VSync-Driven Starry-Moon Sleeping Teddy Bear Child Lock Screen!
+ * Always animates smoothly at 60fps regardless of system animator scale.
  */
 @Composable
 fun ChildLockScreen(
     onUnlock: (String) -> Boolean
 ) {
+    var showKeypad by remember { mutableStateOf(false) }
     var entered by remember { mutableStateOf("") }
     var wrongHint by remember { mutableStateOf(false) }
+
+    val unlockBtnFocus = remember { FocusRequester() }
+    val firstKeyFocus = remember { FocusRequester() }
+
+    LaunchedEffect(showKeypad) {
+        delay(80L)
+        runCatching {
+            if (showKeypad) firstKeyFocus.requestFocus() else unlockBtnFocus.requestFocus()
+        }
+    }
+
+    // 60fps Choreographer VSync real-time clock (never freezes!)
+    val t = rememberVSyncSeconds()
+    val breath = (sin(t * 1.4f) + 1f) * 0.5f
+    val twinkle = t * 1.5f
+    val zzzFloat = (t / 3.0f) % 1f
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0A1024), Color(0xFF111936), Color(0xFF070B16))
+                    colors = listOf(Color(0xFF0C1538), Color(0xFF1A2250), Color(0xFF101531))
                 )
-            ),
-        contentAlignment = Alignment.Center
+            )
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Twinkling starry night sky + glowing crescent moon background
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val starPositions = listOf(
+                Triple(0.08f, 0.14f, 4.5f), Triple(0.16f, 0.28f, 3.2f), Triple(0.24f, 0.11f, 5.2f),
+                Triple(0.35f, 0.22f, 3.6f), Triple(0.48f, 0.09f, 4.0f), Triple(0.62f, 0.18f, 3.8f),
+                Triple(0.73f, 0.12f, 5.0f), Triple(0.86f, 0.24f, 4.2f), Triple(0.92f, 0.13f, 3.5f),
+                Triple(0.12f, 0.62f, 3.8f), Triple(0.22f, 0.78f, 4.4f), Triple(0.80f, 0.66f, 4.6f),
+                Triple(0.89f, 0.79f, 3.6f), Triple(0.68f, 0.84f, 3.2f), Triple(0.30f, 0.86f, 3.5f)
+            )
+            starPositions.forEachIndexed { idx, (fx, fy, r) ->
+                val a = (0.35f + 0.65f * ((sin(twinkle + idx * 0.9f) + 1f) * 0.5f)).coerceIn(0.2f, 1f)
+                drawCircle(
+                    color = Color(0xFFFDE68A).copy(alpha = a),
+                    radius = r,
+                    center = Offset(w * fx, h * fy)
+                )
+            }
+
+            val moonCenter = Offset(w * 0.80f, h * 0.21f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x55FDE68A), Color.Transparent),
+                    center = moonCenter,
+                    radius = 150f
+                ),
+                radius = 150f,
+                center = moonCenter
+            )
+            drawCircle(color = Color(0xFFFDE68A), radius = 44f, center = moonCenter)
+            drawCircle(
+                color = Color(0xFF141D44),
+                radius = 38f,
+                center = Offset(moonCenter.x + 16f, moonCenter.y - 10f)
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
             modifier = Modifier
-                .width(420.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xCC111827))
-                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(28.dp))
-                .padding(32.dp)
+                .fillMaxSize()
+                .padding(horizontal = 48.dp)
         ) {
-            Text(
-                text = "护眼休息时间到",
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (wrongHint) "密码不正确，默认密码 1234" else "让眼睛休息一下吧 · 输入家长密码解锁",
-                color = if (wrongHint) Color(0xFFFCA5A5) else TvTextSecondary,
-                fontSize = 13.sp
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(end = if (showKeypad) 40.dp else 0.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(250.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.54f
+                        val breathDy = (breath - 0.5f) * 8f
 
-            Spacer(Modifier.height(20.dp))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x45818CF8), Color.Transparent),
+                                center = Offset(cx, cy),
+                                radius = size.minDimension * 0.52f
+                            ),
+                            radius = size.minDimension * 0.52f,
+                            center = Offset(cx, cy)
+                        )
+                        drawOval(
+                            color = Color(0xFFE0E7FF),
+                            topLeft = Offset(cx - 104f, cy + 36f),
+                            size = Size(208f, 56f)
+                        )
 
-            // 4-dot PIN indicator
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                repeat(4) { idx ->
-                    val filled = idx < entered.length
-                    Box(
+                        val bearBrown = Color(0xFFD99B66)
+                        val earInner = Color(0xFFF5CBA7)
+                        drawCircle(bearBrown, radius = 26f, center = Offset(cx - 50f, cy - 52f + breathDy * 0.4f))
+                        drawCircle(earInner, radius = 14f, center = Offset(cx - 50f, cy - 52f + breathDy * 0.4f))
+                        drawCircle(bearBrown, radius = 26f, center = Offset(cx + 50f, cy - 52f + breathDy * 0.4f))
+                        drawCircle(earInner, radius = 14f, center = Offset(cx + 50f, cy - 52f + breathDy * 0.4f))
+
+                        drawCircle(bearBrown, radius = 64f, center = Offset(cx, cy - 8f + breathDy * 0.5f))
+
+                        drawOval(
+                            color = Color(0xFFFCE8D5),
+                            topLeft = Offset(cx - 26f, cy - 6f + breathDy * 0.5f),
+                            size = Size(52f, 36f)
+                        )
+                        drawOval(
+                            color = Color(0xFF5C3A21),
+                            topLeft = Offset(cx - 9f, cy - 1f + breathDy * 0.5f),
+                            size = Size(18f, 12f)
+                        )
+
+                        val eyeStroke = Stroke(width = 4.5f, cap = StrokeCap.Round)
+                        drawArc(
+                            color = Color(0xFF4A2E1B),
+                            startAngle = 20f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(cx - 38f, cy - 26f + breathDy * 0.5f),
+                            size = Size(22f, 16f),
+                            style = eyeStroke
+                        )
+                        drawArc(
+                            color = Color(0xFF4A2E1B),
+                            startAngle = 20f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(cx + 16f, cy - 26f + breathDy * 0.5f),
+                            size = Size(22f, 16f),
+                            style = eyeStroke
+                        )
+
+                        drawOval(
+                            color = Color(0x88FDA4AF),
+                            topLeft = Offset(cx - 48f, cy - 4f + breathDy * 0.5f),
+                            size = Size(22f, 13f)
+                        )
+                        drawOval(
+                            color = Color(0x88FDA4AF),
+                            topLeft = Offset(cx + 26f, cy - 4f + breathDy * 0.5f),
+                            size = Size(22f, 13f)
+                        )
+
+                        val blanketPath = Path().apply {
+                            moveTo(cx - 88f, cy + 56f)
+                            quadraticTo(cx, cy + 8f + breathDy, cx + 88f, cy + 56f)
+                            lineTo(cx + 88f, cy + 84f)
+                            quadraticTo(cx, cy + 96f, cx - 88f, cy + 84f)
+                            close()
+                        }
+                        drawPath(
+                            path = blanketPath,
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color(0xFF60A5FA), Color(0xFF818CF8))
+                            )
+                        )
+
+                        drawCircle(bearBrown, radius = 15f, center = Offset(cx - 36f, cy + 36f + breathDy))
+                        drawCircle(bearBrown, radius = 15f, center = Offset(cx + 36f, cy + 36f + breathDy))
+                    }
+
+                    Text(
+                        text = "Z",
+                        color = Color(0xFFFDE68A).copy(alpha = (1f - zzzFloat).coerceIn(0.15f, 0.95f)),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(if (filled) TvAccentBlue else Color(0x28FFFFFF))
+                            .align(Alignment.TopEnd)
+                            .padding(top = (42f - zzzFloat * 24f).dp, end = 24.dp)
+                    )
+                    Text(
+                        text = "z",
+                        color = Color(0xFFBAE6FD).copy(alpha = (0.4f + cos(zzzFloat * 6.28f) * 0.4f).coerceIn(0.2f, 0.95f)),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = (66f - zzzFloat * 16f).dp, end = 48.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "小熊已经盖好被子睡着啦",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "护眼休息时间到 · 让眼睛和电视一起休息一下吧",
+                    color = Color(0xCCCBD5E1),
+                    fontSize = 15.sp
+                )
+                Spacer(Modifier.height(22.dp))
+
+                if (!showKeypad) {
+                    TvActionButton(
+                        label = "家长输入密码解锁",
+                        primary = true,
+                        onClick = { showKeypad = true },
+                        modifier = Modifier.focusRequester(unlockBtnFocus)
                     )
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            if (showKeypad) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(380.dp)
+                        .clip(Shape24)
+                        .background(Color(0xD8111936))
+                        .border(1.dp, Color(0x2EFFFFFF), Shape24)
+                        .padding(28.dp)
+                ) {
+                    Text(
+                        text = "家长密码解锁",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (wrongHint) "密码不正确，默认密码为 1234" else "使用遥控器方向键输入 4 位密码",
+                        color = if (wrongHint) Color(0xFFFCA5A5) else TvTextSecondary,
+                        fontSize = 12.sp
+                    )
 
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("清空", "0", "退格")
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEach { row ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        row.forEach { key ->
-                            TvActionButton(
-                                label = key,
-                                onClick = {
-                                    wrongHint = false
-                                    when (key) {
-                                        "清空" -> entered = ""
-                                        "退格" -> if (entered.isNotEmpty()) entered = entered.dropLast(1)
-                                        else -> {
-                                            if (entered.length < 4) {
-                                                val next = entered + key
-                                                if (next.length == 4) {
-                                                    if (!onUnlock(next)) {
-                                                        wrongHint = true
-                                                        entered = ""
+                    Spacer(Modifier.height(18.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        repeat(4) { idx ->
+                            val filled = idx < entered.length
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(CircleShape)
+                                    .background(if (filled) TvAccentBlue else Color(0x28FFFFFF))
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    val rows = listOf(
+                        listOf("1", "2", "3"),
+                        listOf("4", "5", "6"),
+                        listOf("7", "8", "9"),
+                        listOf("返回", "0", "退格")
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows.forEachIndexed { rIdx, row ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                row.forEachIndexed { cIdx, key ->
+                                    val btnMod = if (rIdx == 0 && cIdx == 0) {
+                                        Modifier.weight(1f).focusRequester(firstKeyFocus)
+                                    } else {
+                                        Modifier.weight(1f)
+                                    }
+                                    TvActionButton(
+                                        label = key,
+                                        onClick = {
+                                            wrongHint = false
+                                            when (key) {
+                                                "返回" -> {
+                                                    entered = ""
+                                                    showKeypad = false
+                                                }
+                                                "退格" -> if (entered.isNotEmpty()) entered = entered.dropLast(1)
+                                                else -> {
+                                                    if (entered.length < 4) {
+                                                        val next = entered + key
+                                                        if (next.length == 4) {
+                                                            if (!onUnlock(next)) {
+                                                                wrongHint = true
+                                                                entered = ""
+                                                            }
+                                                        } else {
+                                                            entered = next
+                                                        }
                                                     }
-                                                } else {
-                                                    entered = next
                                                 }
                                             }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
+                                        },
+                                        modifier = btnMod
+                                    )
+                                }
+                            }
                         }
                     }
                 }

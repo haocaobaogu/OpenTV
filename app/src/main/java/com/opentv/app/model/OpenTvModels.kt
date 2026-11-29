@@ -36,7 +36,8 @@ data class LiveChannel(
     val name: String,
     val category: String,
     val routes: List<String>,
-    val number: Int
+    val number: Int,
+    val logoUrl: String = ""
 )
 
 data class VodSite(
@@ -46,6 +47,11 @@ data class VodSite(
     val description: String,
     val enabled: Boolean = true,
     val builtin: Boolean = true
+)
+
+data class VodCategory(
+    val id: String,
+    val name: String
 )
 
 data class VodEpisode(
@@ -66,6 +72,13 @@ data class VodItem(
     val actors: String,
     val summary: String,
     val episodes: List<VodEpisode>
+)
+
+data class VodPageResult(
+    val items: List<VodItem>,
+    val categories: List<VodCategory> = emptyList(),
+    val page: Int = 1,
+    val pageCount: Int = 1
 )
 
 data class KtvLyricLine(
@@ -116,7 +129,8 @@ data class AppSettings(
     val autoFailover: Boolean = true,
     val autoPlayNextEpisode: Boolean = true,
     val autoCheckUpdate: Boolean = true,
-    val loudnessBalance: Boolean = true
+    val loudnessBalance: Boolean = true,
+    val alwaysOnClock: Boolean = true
 )
 
 data class ChildLockState(

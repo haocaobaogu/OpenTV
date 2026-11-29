@@ -17,10 +17,13 @@ import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
 
 /**
- * OpenTV v0.2.0 Pure Native Jetpack Compose Android TV Host:
- * - Zero WebView dependency (runs smoothly at 60fps on Android 5-15 TVs including Chromium 66 devices)
- * - Hardware-accelerated Media3 ExoPlayer with safe TV buffers, loudness balance & 9s CDN auto-failover
- * - Built-in hardware decoder self-check & read-only LAN diagnostic log server
+ * OpenTV v0.3.0 Pure Native Jetpack Compose Android TV Host:
+ * - Zero WebView dependency (60fps native Compose on Android 5-15 TVs including Chromium 66 devices)
+ * - 100% TV-Remote ergonomic key routing:
+ *   * Whenever a drawer, modal, VOD control dock, or error dialog is open, D-Pad keys pass directly
+ *     to Compose focus navigation without interference!
+ *   * When in clean fullscreen playback, remote keys trigger MyTVB-style debounced channel zapping,
+ *     route switching, ±15s seeking, or instant channel/episode drawers.
  */
 class MainActivity : ComponentActivity() {
 
@@ -29,7 +32,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Fullscreen immersive 10-foot TV display (defensive on older Android 9 TV ROMs)
         runCatching {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -40,13 +42,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Start lightweight read-only LAN diagnostic log viewer (http://<TV-IP>:28765/lan)
         TvDiagnostics.startLanLogServer()
 
         setContent {
             OpenTvApp(
                 viewModel = viewModel,
-                onOpenExternalUrl = { url -> openExternalUrl(url) }
+                onOpenExternalUrl = { url -> openExternalUrl(url) },
+                onExitApp = { finish() }
             )
         }
 
@@ -70,16 +72,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Fullscreen TV Remote Shortcuts:
-     * - Fullscreen Live TV (when drawer closed): Up/Down zaps channel, Left/Right switches route, OK opens drawer
-     * - Fullscreen VOD (when drawer closed): Left/Right seeks ±15s, OK/Media toggles play/pause, Menu opens episodes
-     * - All lobby / drawer / settings screens use native Compose D-Pad focus navigation!
-     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val st = viewModel.uiState.value
-            if (!st.childLock.isLocked) {
+            val pState = viewModel.playerState.value
+            val hasOverlayBlockingShortcuts =
+                st.childLock.isLocked ||
+                    st.showChildLockModal ||
+                    st.showExitConfirmDialog ||
+                    pState.errorMessage != null
+
+            if (!hasOverlayBlockingShortcuts) {
                 if (st.isFullscreenLive && !st.showLiveDrawer) {
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
@@ -104,27 +107,59 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else if (st.isFullscreenVod && !st.showVodEpisodeDrawer) {
+                    // Always allow hardware media keys & MENU to open episode drawer
                     when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            viewModel.playerController.seekBy(-15_000L)
-                            viewModel.revealOsd()
-                            viewModel.showToast("快退 15 秒")
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            viewModel.playerController.seekBy(15_000L)
-                            viewModel.revealOsd()
-                            viewModel.showToast("快进 15 秒")
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                             viewModel.playerController.togglePlayPause()
                             viewModel.revealOsd()
                             return true
                         }
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
-                            viewModel.toggleVodEpisodeDrawer()
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            viewModel.playerController.seekBy(-15_000L)
+                            viewModel.revealOsd()
+                            viewModel.showToast("快退 15 秒")
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            viewModel.playerController.seekBy(15_000L)
+                            viewModel.revealOsd()
+                            viewModel.showToast("快进 15 秒")
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MENU -> {
+                            viewModel.openVodEpisodeDrawer()
+                            return true
+                        }
+                    }
+
+                    // When VOD OSD dock is HIDDEN, D-Pad shortcuts work cleanly:
+                    // Left/Right seeks ±15s, Up/Down opens Episode Drawer, OK reveals focusable Control Dock!
+                    // When VOD OSD dock is VISIBLE, D-Pad passes straight through to Compose buttons!
+                    if (!st.showOsd) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                viewModel.playerController.seekBy(-15_000L)
+                                viewModel.showToast("快退 15 秒")
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                viewModel.playerController.seekBy(15_000L)
+                                viewModel.showToast("快进 15 秒")
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                viewModel.openVodEpisodeDrawer()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                                viewModel.revealOsd(6000L)
+                                return true
+                            }
+                        }
+                    } else {
+                        // OSD is visible: pressing Up jumps smoothly into Episode Drawer
+                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                            viewModel.openVodEpisodeDrawer()
                             return true
                         }
                     }

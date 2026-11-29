@@ -88,7 +88,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：全面重构为纯原生 Jetpack Compose 电视界面 + Media3 ExoPlayer 硬件解码架构，彻底移除对旧版系统 WebView（如 Chromium 66）的依赖，完美解决 Android 9 等老电视黑屏问题；内置 60fps 无边框流体光环缓冲动画、直播双层大厅与秒切频道栏、TVBox 多站点影视点播、家庭 KTV 同步歌词、跨台音量均衡、本机硬解自检与局域网实时排障日志。"
+          NOTES="OpenTV ${TAG}：深度融合 Apple TV 丝滑弹簧动效与遥控器全交互体验；全面接入 MyTVB 官方直播频道表（tv2.json）、高清台标、550ms 极速防抖切台、上次观看记忆与右上角常驻时钟；修复影视点播播放弹窗/详情页遥控器无法选集问题并新增分类栏与 60fps 丝滑下滑自动加载分页；顶部导航栏新增儿童锁快捷按钮并升级星空小熊可爱动画锁屏，同时新增符合电视习惯的返回键退出确认弹窗。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

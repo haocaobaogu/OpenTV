@@ -8,8 +8,10 @@ import com.opentv.app.model.KtvSong
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
 import com.opentv.app.model.UpdateInfo
+import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodEpisode
 import com.opentv.app.model.VodItem
+import com.opentv.app.model.VodPageResult
 import com.opentv.app.model.VodSite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,45 +29,58 @@ import java.util.zip.GZIPInputStream
 
 /**
  * Pure Native OpenTV Data Repository:
- * - Fast domestic IPTV M3U/TXT live source sync with China CDN mirrors + 24h featured channels
- * - TVBox MacCMS v10 JSON VOD browsing & concurrent multi-site search
+ * - MyTVB-inspired Live TV source sync (integrates MyTVB tv2.json direct HLS + official channel logos
+ *   alongside high-speed China IPv4/IPv6 M3U sources for reliable hardware playback)
+ * - TVBox MacCMS v10 JSON VOD with category discovery & infinite-scroll pagination
  * - Family KTV search, audio resolve & synced LRC lyric parsing
  * - China-accelerated version.json update check with GitHub Releases fallback
- * - SharedPreferences persistence for favorites, custom sources, settings & child lock PIN
+ * - SharedPreferences persistence for last watched live channel, favorites, sources & settings
  */
 class OpenTvRepository(context: Context) {
 
-    private val prefs = context.getSharedPreferences("opentv_native_v2", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
 
     companion object {
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
+        private const val MYTVB_TV2_URL =
+            "https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json"
+        private const val MYTVB_LOGO_BASE =
+            "https://fastly.jsdelivr.net/gh/qianxuntudou-ops/MyTVB@main/logos/"
 
+        // MyTVB-inspired curated channel grouping order
         val CATEGORY_ORDER = listOf(
-            "精选直播",
             "央视",
+            "央视频超清",
             "卫视",
+            "地方台",
+            "少儿",
+            "教育",
             "港澳台",
             "影视剧场",
-            "新闻资讯",
             "体育竞技",
-            "纪录科教",
-            "综艺娱乐",
-            "少儿动漫",
+            "新闻资讯",
+            "精选直播",
             "综合频道"
         )
 
         val BUILTIN_LIVE_SOURCES = listOf(
             LiveSource(
+                id = "mytvb-official",
+                name = "MyTVB 官方频道表 (tv2.json)",
+                url = MYTVB_TV2_URL,
+                description = "同步 qianxuntudou-ops/MyTVB 官方 tv2.json 直连高清台、频道分组与高清台标"
+            ),
+            LiveSource(
                 id = "guovin-ipv4",
                 name = "Guovin 每日测速源 (IPv4)",
                 url = "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
-                description = "GitHub 每日自动测速过滤的央视、卫视与地方台 IPv4 高清源"
+                description = "每日自动测速过滤的央视 CCTV、各省卫视与地方台 IPv4 高清直连源"
             ),
             LiveSource(
                 id = "suxuang-myiptv",
                 name = "myIPTV 央视卫视全套 (IPv4)",
                 url = "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
-                description = "大容量 IPv4 央视、卫视、影视与地方高清直播源"
+                description = "大容量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路备份"
             ),
             LiveSource(
                 id = "yang-gather",
@@ -89,7 +104,7 @@ class OpenTvRepository(context: Context) {
                 id = "featured-global",
                 name = "精选 24h 直连高清台",
                 url = "builtin://featured",
-                description = "内置全球 24 小时开放高清公共直播流（CGTN / NHK / DW / Red Bull 等）"
+                description = "内置 24 小时开放高清公共直播流（CGTN / NHK / DW / Red Bull 等）"
             )
         )
 
@@ -125,6 +140,12 @@ class OpenTvRepository(context: Context) {
         prefs.edit().putStringSet("live_favorites", ids).apply()
     }
 
+    fun loadLastLiveChannelId(): String? = prefs.getString("last_live_channel_id", null)
+
+    fun saveLastLiveChannelId(channelId: String) {
+        prefs.edit().putString("last_live_channel_id", channelId).apply()
+    }
+
     fun loadChildLockPin(): String = prefs.getString("child_lock_pin", "1234") ?: "1234"
 
     fun saveChildLockPin(pin: String) {
@@ -141,7 +162,8 @@ class OpenTvRepository(context: Context) {
             autoFailover = prefs.getBoolean("auto_failover", true),
             autoPlayNextEpisode = prefs.getBoolean("auto_next_ep", true),
             autoCheckUpdate = prefs.getBoolean("auto_check_update", true),
-            loudnessBalance = prefs.getBoolean("loudness_balance", true)
+            loudnessBalance = prefs.getBoolean("loudness_balance", true),
+            alwaysOnClock = prefs.getBoolean("always_on_clock", true)
         )
     }
 
@@ -154,6 +176,7 @@ class OpenTvRepository(context: Context) {
             .putBoolean("auto_next_ep", s.autoPlayNextEpisode)
             .putBoolean("auto_check_update", s.autoCheckUpdate)
             .putBoolean("loudness_balance", s.loudnessBalance)
+            .putBoolean("always_on_clock", s.alwaysOnClock)
             .apply()
     }
 
@@ -175,7 +198,12 @@ class OpenTvRepository(context: Context) {
                     )
                 )
             }
-            if (list.isEmpty()) BUILTIN_LIVE_SOURCES else list
+            if (list.isEmpty()) BUILTIN_LIVE_SOURCES else {
+                // Ensure MyTVB official source is present after upgrade
+                if (list.none { it.id == "mytvb-official" }) {
+                    listOf(BUILTIN_LIVE_SOURCES.first()) + list
+                } else list
+            }
         }.getOrDefault(BUILTIN_LIVE_SOURCES)
     }
 
@@ -195,7 +223,7 @@ class OpenTvRepository(context: Context) {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Live TV Source Sync (Concurrent + China Mirrors)
+    // 1. Live TV Source Sync (MyTVB tv2.json + Official Logos + High-Speed M3U)
     // -------------------------------------------------------------------------
 
     suspend fun syncLiveSources(sources: List<LiveSource>): Pair<List<LiveChannel>, List<LiveSource>> =
@@ -243,7 +271,6 @@ class OpenTvRepository(context: Context) {
                 }
             }
 
-            // Guarantee featured streams exist even if offline/blocked
             if (merged.isEmpty()) {
                 for ((name, url, cat) in FEATURED_ENTRIES) {
                     val key = normalizeChannelKey(name)
@@ -266,15 +293,17 @@ class OpenTvRepository(context: Context) {
 
             val channels = sortedKeys.mapIndexed { idx, key ->
                 val (cat, urls) = merged[key]!!
+                val display = displayNames[key] ?: key
                 LiveChannel(
                     id = key,
-                    name = displayNames[key] ?: key,
+                    name = display,
                     category = cat,
                     routes = urls.toList(),
-                    number = idx + 1
+                    number = idx + 1,
+                    logoUrl = resolveMyTvbLogo(display)
                 )
             }
-            TvDiagnostics.log("SYNC", "Merged ${channels.size} unique live channels")
+            TvDiagnostics.log("SYNC", "Merged ${channels.size} unique live channels (MyTVB + M3U)")
             channels to updatedSources
         }
 
@@ -283,11 +312,85 @@ class OpenTvRepository(context: Context) {
         for (candidate in candidates) {
             val text = runCatching { httpGetText(candidate, timeoutMs = 8000, maxBytes = 4 * 1024 * 1024) }.getOrNull()
             if (!text.isNullOrBlank()) {
-                val parsed = parsePlaylist(text)
+                val trimmed = text.trimStart()
+                val parsed = if (trimmed.startsWith("{") && trimmed.contains("\"vods\"")) {
+                    parseMyTvbTv2Json(trimmed)
+                } else {
+                    parsePlaylist(text)
+                }
                 if (parsed.isNotEmpty()) return parsed
             }
         }
         return emptyList()
+    }
+
+    /**
+     * Parses qianxuntudou-ops/MyTVB tv2.json and extracts all direct native-playable HLS/stream URLs
+     * (including `live.html?url=https://...m3u8` and direct `.m3u8`/`.flv` streams).
+     */
+    private fun parseMyTvbTv2Json(raw: String): List<Triple<String, String, String>> {
+        val result = ArrayList<Triple<String, String, String>>(128)
+        runCatching {
+            val root = JSONObject(raw)
+            val groups = root.optJSONArray("data") ?: return@runCatching
+            for (g in 0 until groups.length()) {
+                val grp = groups.optJSONObject(g) ?: continue
+                val grpName = grp.optString("name", "").trim()
+                val vods = grp.optJSONArray("vods") ?: continue
+                for (i in 0 until vods.length()) {
+                    val v = vods.optJSONObject(i) ?: continue
+                    val name = v.optString("name", "").trim()
+                    val rawUrl = v.optString("url", "").trim()
+                    val directUrl = extractDirectStreamFromMyTvb(rawUrl) ?: continue
+                    val mappedGroup = when {
+                        grpName.contains("央视") -> grpName
+                        grpName == "卫视" || name.contains("卫视") -> "卫视"
+                        grpName == "少儿" -> "少儿"
+                        grpName == "教育" -> "教育"
+                        else -> "地方台"
+                    }
+                    result.add(Triple(name, directUrl, mappedGroup))
+                }
+            }
+        }
+        return result
+    }
+
+    private fun extractDirectStreamFromMyTvb(rawUrl: String): String? {
+        if (rawUrl.isBlank()) return null
+        val extracted = when {
+            rawUrl.contains("live.html?url=", ignoreCase = true) ->
+                rawUrl.substringAfter("url=").substringBefore("&").trim()
+            else -> rawUrl
+        }
+        val lower = extracted.lowercase(Locale.US)
+        return if (
+            (lower.startsWith("http://") || lower.startsWith("https://")) &&
+            (lower.contains(".m3u8") || lower.contains(".flv") || lower.contains(".mp4") || lower.contains("/hls/") || lower.contains("/live/"))
+        ) {
+            // Avoid non-stream HTML wrapper pages
+            if (lower.endsWith(".html") || lower.endsWith(".shtml") || lower.endsWith(".htm")) null else extracted
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Maps normalized channel names to MyTVB official high-res channel logo PNG files.
+     */
+    private fun resolveMyTvbLogo(name: String): String {
+        val upper = name.uppercase(Locale.US).replace(" ", "").replace("-", "")
+        val file = when {
+            upper.startsWith("CCTV8K") -> "CCTV8K.png"
+            upper.startsWith("CCTV4K") -> "CCTV4K.png"
+            upper.startsWith("CCTV5+") -> "CCTV5+.png"
+            else -> {
+                val m = Regex("""^CCTV(\d{1,2})""").find(upper)
+                val num = m?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (num != null && num in 1..17) "CCTV$num.png" else null
+            }
+        }
+        return if (file != null) "$MYTVB_LOGO_BASE$file" else ""
     }
 
     private fun parsePlaylist(raw: String): List<Triple<String, String, String>> {
@@ -312,7 +415,6 @@ class OpenTvRepository(context: Context) {
                 }
             }
         } else {
-            // TVBox / Diyp TXT genre format: Category,#genre#
             var currentGroup = ""
             for (line in lines) {
                 val trimmed = line.trim()
@@ -365,12 +467,17 @@ class OpenTvRepository(context: Context) {
             .replace(" ", "")
             .replace("-", "")
             .replace("_", "")
+        if (upper.startsWith("CCTV4K")) return "cctv4k"
+        if (upper.startsWith("CCTV8K")) return "cctv8k"
         val cctvMatch = Regex("""^CCTV(\d{1,2}\+?).*$""").find(upper)
         if (cctvMatch != null) return "cctv${cctvMatch.groupValues[1]}"
         return upper
     }
 
     private fun cctvSortOrder(name: String): Int {
+        val upper = name.uppercase(Locale.US)
+        if (upper.contains("4K")) return 0
+        if (upper.contains("8K")) return -1
         val m = Regex("""CCTV[-\s]?(\d{1,2})""", RegexOption.IGNORE_CASE).find(name)
         return m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999
     }
@@ -379,47 +486,82 @@ class OpenTvRepository(context: Context) {
         val combo = "$name $rawGroup".lowercase(Locale.US)
         return when {
             combo.contains("精选直播") -> "精选直播"
+            combo.contains("4k") || combo.contains("8k") || combo.contains("央视频超清") -> "央视频超清"
             combo.contains("cctv") || combo.contains("央视") || combo.contains("cgtn") -> "央视"
             combo.contains("卫视") -> "卫视"
+            combo.contains("少儿") || combo.contains("动漫") || combo.contains("卡通") -> "少儿"
+            combo.contains("教育") || combo.contains("cetv") -> "教育"
+            combo.contains("地方") || combo.contains("省") || combo.contains("市") -> "地方台"
             combo.contains("香港") || combo.contains("台湾") || combo.contains("澳门") || combo.contains("凤凰") || combo.contains("翡翠") || combo.contains("tvb") || combo.contains("港澳") -> "港澳台"
             combo.contains("电影") || combo.contains("影视") || combo.contains("剧场") || combo.contains("影院") -> "影视剧场"
             combo.contains("体育") || combo.contains("足球") || combo.contains("篮球") || combo.contains("nba") -> "体育竞技"
             combo.contains("新闻") || combo.contains("资讯") -> "新闻资讯"
-            combo.contains("纪录") || combo.contains("科教") || combo.contains("探索") -> "纪录科教"
-            combo.contains("少儿") || combo.contains("动漫") || combo.contains("卡通") -> "少儿动漫"
-            combo.contains("综艺") || combo.contains("娱乐") || combo.contains("音乐") -> "综艺娱乐"
             else -> "综合频道"
         }
     }
 
     // -------------------------------------------------------------------------
-    // 2. TVBox MacCMS v10 VOD List & Multi-Site Search
+    // 2. TVBox MacCMS v10 VOD List (With Categories + Infinite Scroll Pagination)
     // -------------------------------------------------------------------------
 
-    suspend fun fetchVodList(site: VodSite, page: Int = 1): List<VodItem> = withContext(Dispatchers.IO) {
+    suspend fun fetchVodList(
+        site: VodSite,
+        page: Int = 1,
+        typeId: String = ""
+    ): VodPageResult = withContext(Dispatchers.IO) {
         val sep = if (site.api.contains("?")) "&" else "?"
-        val url = "${site.api}${sep}ac=detail&pg=$page"
-        parseVodResponse(site, url)
+        val typeParam = if (typeId.isNotBlank()) "&t=${URLEncoder.encode(typeId, "UTF-8")}" else ""
+        val detailUrl = "${site.api}${sep}ac=detail&pg=$page$typeParam"
+        val categories = if (page == 1 && typeId.isBlank()) {
+            fetchVodCategories(site)
+        } else emptyList()
+        val res = parseVodPageResponse(site, detailUrl, page)
+        res.copy(categories = categories)
     }
 
-    suspend fun searchVod(sites: List<VodSite>, keyword: String): List<VodItem> = withContext(Dispatchers.IO) {
-        val q = URLEncoder.encode(keyword.trim(), "UTF-8")
-        val enabled = sites.filter { it.enabled }.take(6)
-        coroutineScope {
-            enabled.map { site ->
-                async {
-                    val sep = if (site.api.contains("?")) "&" else "?"
-                    parseVodResponse(site, "${site.api}${sep}ac=detail&wd=$q")
+    private fun fetchVodCategories(site: VodSite): List<VodCategory> {
+        return runCatching {
+            val sep = if (site.api.contains("?")) "&" else "?"
+            val text = httpGetText("${site.api}${sep}ac=list&pg=1", timeoutMs = 5500, maxBytes = 512 * 1024)
+            val root = JSONObject(text)
+            val arr = root.optJSONArray("class") ?: return@runCatching emptyList()
+            val out = mutableListOf<VodCategory>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("type_id", "").trim()
+                val name = o.optString("type_name", "").trim()
+                if (id.isNotEmpty() && name.isNotEmpty() && !name.contains("伦理") && !name.contains("福利")) {
+                    out.add(VodCategory(id = id, name = name))
                 }
-            }.awaitAll().flatten()
-        }
+            }
+            out.take(14)
+        }.getOrDefault(emptyList())
     }
 
-    private fun parseVodResponse(site: VodSite, url: String): List<VodItem> {
+    suspend fun searchVod(sites: List<VodSite>, keyword: String, page: Int = 1): VodPageResult =
+        withContext(Dispatchers.IO) {
+            val q = URLEncoder.encode(keyword.trim(), "UTF-8")
+            val enabled = sites.filter { it.enabled }.take(6)
+            val pages = coroutineScope {
+                enabled.map { site ->
+                    async {
+                        val sep = if (site.api.contains("?")) "&" else "?"
+                        parseVodPageResponse(site, "${site.api}${sep}ac=detail&wd=$q&pg=$page", page)
+                    }
+                }.awaitAll()
+            }
+            val merged = pages.flatMap { it.items }
+            val maxPageCount = pages.maxOfOrNull { it.pageCount } ?: page
+            VodPageResult(items = merged, page = page, pageCount = maxPageCount)
+        }
+
+    private fun parseVodPageResponse(site: VodSite, url: String, requestedPage: Int): VodPageResult {
         return runCatching {
             val text = httpGetText(url, timeoutMs = 8000, maxBytes = 2 * 1024 * 1024)
             val root = JSONObject(text)
-            val arr = root.optJSONArray("list") ?: return@runCatching emptyList()
+            val page = root.optString("page", requestedPage.toString()).toIntOrNull() ?: requestedPage
+            val pageCount = root.optString("pagecount", page.toString()).toIntOrNull() ?: page
+            val arr = root.optJSONArray("list") ?: return@runCatching VodPageResult(emptyList(), emptyList(), page, pageCount)
             val items = mutableListOf<VodItem>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -444,8 +586,8 @@ class OpenTvRepository(context: Context) {
                     )
                 )
             }
-            items
-        }.getOrDefault(emptyList())
+            VodPageResult(items = items, page = page, pageCount = pageCount.coerceAtLeast(page))
+        }.getOrDefault(VodPageResult(emptyList(), emptyList(), requestedPage, requestedPage))
     }
 
     private fun parseVodPlayUrl(playFrom: String, playUrl: String): List<VodEpisode> {
@@ -580,7 +722,6 @@ class OpenTvRepository(context: Context) {
             if (parsed != null) return@withContext parsed
         }
 
-        // Fallback to GitHub Releases API
         runCatching {
             val obj = JSONObject(
                 httpGetText(
