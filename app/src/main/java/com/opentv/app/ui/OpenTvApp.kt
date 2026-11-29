@@ -3697,7 +3697,7 @@ private fun SettingsScreen(
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = cat.desc,
+                            text = cat.subtitle,
                             color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
