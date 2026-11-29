@@ -1,6 +1,7 @@
 package com.opentv.app.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.opentv.app.data.OpenTvRepository
@@ -16,12 +17,19 @@ import com.opentv.app.model.LiveSource
 import com.opentv.app.model.NavTab
 import com.opentv.app.model.PlayerUiState
 import com.opentv.app.model.SettingsCategory
+import com.opentv.app.model.SubtitleCue
+import com.opentv.app.model.SubtitleSearchItem
+import com.opentv.app.model.SubtitleStyleSettings
 import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodItem
+import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
+import com.opentv.app.player.DoubleBackExitGuard
+import com.opentv.app.player.SubtitleParser
 import com.opentv.app.player.TvPlayerController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class OpenTvUiState(
     val activeTab: NavTab = NavTab.LIVE,
@@ -52,7 +61,7 @@ data class OpenTvUiState(
     val showLiveDrawer: Boolean = false,
     val showLiveMenu: Boolean = false,
     val showOsd: Boolean = false,
-    // VOD (Focused Movie Hero Banner + Genre/Cloud Source Toolbar + 5-Col 2:3 Poster Grid)
+    // VOD (Fused Inline Multi-Source Search + Focused Movie Hero + Genre/Cloud Source Toolbar + Poster Grid)
     val vodSites: List<VodSite> = OpenTvRepository.BUILTIN_VOD_SITES,
     val activeVodSiteId: String = OpenTvRepository.BUILTIN_VOD_SITES.first().id,
     val vodCategories: List<VodCategory> = emptyList(),
@@ -63,22 +72,26 @@ data class OpenTvUiState(
     val vodPageCount: Int = 1,
     val isLoadingVod: Boolean = false,
     val isLoadingMoreVod: Boolean = false,
+    // Unified Inline VOD Search (single source of truth inside VOD Home)
     val vodSearchQuery: String = "",
     val submittedVodSearch: String = "",
+    val vodSearchSiteFilter: String = "全部",
+    val vodSearchResults: List<VodItem> = emptyList(),
+    val isSearchingVod: Boolean = false,
+    val recentSearches: List<String> = emptyList(),
+    // VOD Detail & Fullscreen Player Panels + Subtitles
     val selectedVodItem: VodItem? = null,
     val activeVodEpisodeIdx: Int = 0,
     val vodHistory: List<VodWatchRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
-    val showVodEpisodeDrawer: Boolean = false,
-    // VOD Search (Native TV IME + Cursor/History Controls + Multi-Source VOD Results)
-    val globalSearchQuery: String = "",
-    val submittedGlobalSearchQuery: String = "",
-    val globalSearchFilter: String = "全部",
-    val globalSearchSiteFilter: String = "全部",
-    val recentSearches: List<String> = emptyList(),
-    val globalVodResults: List<VodItem> = emptyList(),
-    val globalKtvResults: List<KtvSong> = emptyList(),
-    val isGlobalSearching: Boolean = false,
+    val activeVodPanel: VodPlayerPanel = VodPlayerPanel.NONE,
+    val subtitleSearchQuery: String = "",
+    val subtitleSearchResults: List<SubtitleSearchItem> = emptyList(),
+    val isSearchingSubtitles: Boolean = false,
+    val isLoadingSubtitle: Boolean = false,
+    val activeExternalSubtitle: SubtitleSearchItem? = null,
+    val externalSubtitleCues: List<SubtitleCue> = emptyList(),
+    val subtitleOffsetMs: Long = 0L,
     // KTV
     val ktvQuery: String = "",
     val ktvSongs: List<KtvSong> = emptyList(),
@@ -126,8 +139,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var childLockTickerJob: Job? = null
     private var vodProgressSaveJob: Job? = null
     private var vodLoadJob: Job? = null
-    private var globalSearchJob: Job? = null
+    private var vodSearchJob: Job? = null
+    private var subtitleSearchJob: Job? = null
+    private var subtitleDownloadJob: Job? = null
     private var ktvResolveJob: Job? = null
+    private val backExitGuard = DoubleBackExitGuard(minRepeatIntervalMs = 250L, confirmWindowMs = 3000L)
 
     init {
         val savedSettings = repo.loadSettings()
@@ -356,6 +372,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectTab(tab: NavTab) {
+        backExitGuard.reset()
         if (_uiState.value.isFullscreenLive || _uiState.value.isFullscreenVod) {
             exitFullscreenPlayer()
         }
@@ -391,11 +408,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showExitConfirmDialog = false) }
     }
 
-    fun showToast(msg: String) {
+    fun showToast(msg: String, durationMs: Long = 2400L) {
         toastJob?.cancel()
         _uiState.update { it.copy(toastMessage = msg) }
         toastJob = viewModelScope.launch {
-            delay(2400L)
+            delay(durationMs)
             _uiState.update { it.copy(toastMessage = null) }
         }
     }
@@ -405,13 +422,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showOsd = true) }
         osdHideJob = viewModelScope.launch {
             delay(durationMs)
-            if (!_uiState.value.showLiveDrawer && !_uiState.value.showLiveMenu && !_uiState.value.showVodEpisodeDrawer) {
+            val st = _uiState.value
+            if (!st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
                 _uiState.update { it.copy(showOsd = false) }
             }
         }
     }
 
     fun hideOsd() {
+        backExitGuard.reset()
         osdHideJob?.cancel()
         _uiState.update { it.copy(showOsd = false) }
     }
@@ -436,19 +455,28 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // -------------------------------------------------------------------------
-    // Global Search (Native IME + Aggregated Live / VOD / KTV Search)
+    // Unified Inline VOD Search (Single Source of Truth inside VOD Home)
     // -------------------------------------------------------------------------
 
-    fun updateGlobalSearchQuery(q: String) {
-        _uiState.update { it.copy(globalSearchQuery = q) }
+    fun updateVodSearchQuery(q: String) {
+        _uiState.update { it.copy(vodSearchQuery = q) }
     }
 
-    fun selectGlobalSearchFilter(filter: String) {
-        _uiState.update { it.copy(globalSearchFilter = filter) }
+    fun selectVodSearchSiteFilter(siteName: String) {
+        _uiState.update { it.copy(vodSearchSiteFilter = siteName) }
     }
 
-    fun selectGlobalSearchSiteFilter(siteName: String) {
-        _uiState.update { it.copy(globalSearchSiteFilter = siteName) }
+    fun clearVodSearch() {
+        vodSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                vodSearchQuery = "",
+                submittedVodSearch = "",
+                vodSearchSiteFilter = "全部",
+                vodSearchResults = emptyList(),
+                isSearchingVod = false
+            )
+        }
     }
 
     fun removeSearchHistoryItem(keyword: String) {
@@ -463,20 +491,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         showToast("已清空搜索历史")
     }
 
-    fun runGlobalSearch(keyword: String) {
-        globalSearchJob?.cancel()
+    fun searchVod(keyword: String) {
+        vodSearchJob?.cancel()
         val clean = keyword.trim()
         if (clean.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    globalSearchQuery = "",
-                    submittedGlobalSearchQuery = "",
-                    globalSearchSiteFilter = "全部",
-                    globalVodResults = emptyList(),
-                    globalKtvResults = emptyList(),
-                    isGlobalSearching = false
-                )
-            }
+            clearVodSearch()
             return
         }
         if (OpenTvRepository.isUnsafeContent(clean)) {
@@ -485,23 +504,25 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         val nextRecent = (listOf(clean) + _uiState.value.recentSearches.filterNot { it == clean }).take(12)
         repo.saveSearchHistory(nextRecent)
-        globalSearchJob = viewModelScope.launch {
+        vodSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    globalSearchQuery = clean,
-                    submittedGlobalSearchQuery = clean,
-                    globalSearchSiteFilter = "全部",
+                    vodSearchQuery = clean,
+                    submittedVodSearch = clean,
+                    vodSearchSiteFilter = "全部",
                     recentSearches = nextRecent,
-                    isGlobalSearching = true
+                    isSearchingVod = true
                 )
             }
             val vodRes = repo.searchVod(_uiState.value.vodSites, clean, page = 1)
             _uiState.update {
                 it.copy(
-                    globalVodResults = vodRes.items,
-                    globalKtvResults = emptyList(),
-                    isGlobalSearching = false
+                    vodSearchResults = vodRes.items,
+                    isSearchingVod = false
                 )
+            }
+            if (vodRes.items.isEmpty()) {
+                showToast("未找到「$clean」相关影视")
             }
         }
     }
@@ -566,6 +587,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playLiveChannel(channel: LiveChannel, routeIdx: Int = 0) {
+        backExitGuard.reset()
         zapDebounceJob?.cancel()
         val safeIdx = routeIdx.coerceIn(0, (channel.routes.size - 1).coerceAtLeast(0))
         val url = channel.routes.getOrNull(safeIdx) ?: return
@@ -579,7 +601,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isFullscreenLive = true,
                 isFullscreenVod = false,
                 showLiveDrawer = false,
-                showLiveMenu = false
+                showLiveMenu = false,
+                activeVodPanel = VodPlayerPanel.NONE
             )
         }
         playerController.play(
@@ -597,6 +620,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
      * and only starts ExoPlayer once the user settles on the target channel.
      */
     fun zapLiveChannel(delta: Int) {
+        backExitGuard.reset()
         val st = _uiState.value
         val list = filteredChannels().ifEmpty { st.channels }
         if (list.isEmpty()) return
@@ -663,18 +687,21 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleLiveDrawer() {
+        backExitGuard.reset()
         val next = !_uiState.value.showLiveDrawer
         _uiState.update { it.copy(showLiveDrawer = next, showLiveMenu = false) }
         if (next) revealOsd(15000L) else revealOsd(3200L)
     }
 
     fun toggleLiveMenu() {
+        backExitGuard.reset()
         val next = !_uiState.value.showLiveMenu
         _uiState.update { it.copy(showLiveMenu = next, showLiveDrawer = false) }
         if (next) hideOsd() else revealOsd(3200L)
     }
 
     fun closeLiveMenu() {
+        backExitGuard.reset()
         _uiState.update { it.copy(showLiveMenu = false) }
         revealOsd(3200L)
     }
@@ -718,12 +745,16 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     // -------------------------------------------------------------------------
 
     fun selectVodSite(site: VodSite) {
+        vodSearchJob?.cancel()
         _uiState.update {
             it.copy(
                 activeVodSiteId = site.id,
                 activeVodTypeId = "",
                 vodSearchQuery = "",
                 submittedVodSearch = "",
+                vodSearchSiteFilter = "全部",
+                vodSearchResults = emptyList(),
+                isSearchingVod = false,
                 vodCategories = emptyList(),
                 vodPage = 1,
                 vodPageCount = 1
@@ -733,6 +764,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectVodCategory(typeId: String) {
+        vodSearchJob?.cancel()
         val active = _uiState.value.vodSites.find { it.id == _uiState.value.activeVodSiteId }
             ?: _uiState.value.vodSites.first()
         _uiState.update {
@@ -740,6 +772,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 activeVodTypeId = typeId,
                 vodSearchQuery = "",
                 submittedVodSearch = "",
+                vodSearchSiteFilter = "全部",
+                vodSearchResults = emptyList(),
+                isSearchingVod = false,
                 vodPage = 1,
                 vodPageCount = 1
             )
@@ -802,60 +837,17 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateVodSearchQuery(q: String) {
-        _uiState.update { it.copy(vodSearchQuery = q) }
-    }
-
-    fun searchVod(keyword: String) {
-        val clean = keyword.trim()
-        if (clean.isEmpty()) {
-            val active = _uiState.value.vodSites.find { it.id == _uiState.value.activeVodSiteId }
-                ?: _uiState.value.vodSites.first()
-            _uiState.update { it.copy(submittedVodSearch = "") }
-            loadVodBySite(active, typeId = _uiState.value.activeVodTypeId)
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    vodSearchQuery = clean,
-                    submittedVodSearch = clean,
-                    isLoadingVod = true,
-                    isLoadingMoreVod = false,
-                    vodPage = 1,
-                    vodPageCount = 1
-                )
-            }
-            val res = repo.searchVod(_uiState.value.vodSites, clean, page = 1)
-            _uiState.update {
-                it.copy(
-                    vodItems = res.items,
-                    vodPage = res.page,
-                    vodPageCount = res.pageCount,
-                    isLoadingVod = false
-                )
-            }
-            if (res.items.isEmpty()) {
-                showToast("未找到「$clean」相关影视")
-            }
-        }
-    }
-
     /**
-     * Seamless infinite-scroll auto-loader (triggered automatically when TV focus/scroll approaches bottom).
+     * Seamless infinite-scroll auto-loader (browse mode only; search uses aggregated vodSearchResults).
      */
     fun loadMoreVod() {
         val st = _uiState.value
-        if (st.isLoadingVod || st.isLoadingMoreVod || !st.vodHasMore) return
+        if (st.submittedVodSearch.isNotBlank() || st.isLoadingVod || st.isLoadingMoreVod || !st.vodHasMore) return
         val nextPage = st.vodPage + 1
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMoreVod = true) }
-            val result = if (st.submittedVodSearch.isNotBlank()) {
-                repo.searchVod(st.vodSites, st.submittedVodSearch, page = nextPage)
-            } else {
-                val site = st.vodSites.find { it.id == st.activeVodSiteId } ?: st.vodSites.first()
-                repo.fetchVodList(site = site, page = nextPage, typeId = st.activeVodTypeId)
-            }
+            val site = st.vodSites.find { it.id == st.activeVodSiteId } ?: st.vodSites.first()
+            val result = repo.fetchVodList(site = site, page = nextPage, typeId = st.activeVodTypeId)
             _uiState.update { cur ->
                 val seen = cur.vodItems.mapTo(HashSet(cur.vodItems.size)) { it.id }
                 val fresh = result.items.filter { seen.add(it.id) }
@@ -880,6 +872,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playVodEpisode(item: VodItem, epIdx: Int, resumeFromHistory: Boolean = true) {
+        backExitGuard.reset()
+        subtitleSearchJob?.cancel()
+        subtitleDownloadJob?.cancel()
         saveCurrentVodProgress()
         val safeIdx = epIdx.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
         val ep = item.episodes.getOrNull(safeIdx) ?: return
@@ -902,7 +897,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 activeVodEpisodeIdx = safeIdx,
                 isFullscreenVod = true,
                 isFullscreenLive = false,
-                showVodEpisodeDrawer = false
+                activeVodPanel = VodPlayerPanel.NONE,
+                subtitleSearchQuery = item.title,
+                subtitleSearchResults = emptyList(),
+                isSearchingSubtitles = false,
+                isLoadingSubtitle = false,
+                activeExternalSubtitle = null,
+                externalSubtitleCues = emptyList(),
+                subtitleOffsetMs = 0L
             )
         }
         recordVodHistory(item, safeIdx, ep.name, resumePos, existingRecord?.durationMs ?: 0L)
@@ -989,17 +991,155 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(vodHistory = next) }
     }
 
-    fun openVodEpisodeDrawer() {
-        _uiState.update { it.copy(showVodEpisodeDrawer = true, showOsd = false) }
+    fun openVodPanel(panel: VodPlayerPanel) {
+        backExitGuard.reset()
+        osdHideJob?.cancel()
+        val st = _uiState.value
+        val defaultSubQuery = st.subtitleSearchQuery.ifBlank { st.selectedVodItem?.title.orEmpty() }
+        _uiState.update {
+            it.copy(
+                activeVodPanel = panel,
+                showOsd = false,
+                subtitleSearchQuery = if (panel == VodPlayerPanel.SUBTITLE_SEARCH) defaultSubQuery else it.subtitleSearchQuery
+            )
+        }
+        if (panel == VodPlayerPanel.SUBTITLE_SEARCH &&
+            defaultSubQuery.isNotBlank() &&
+            st.subtitleSearchResults.isEmpty() &&
+            !st.isSearchingSubtitles
+        ) {
+            searchSubtitles(defaultSubQuery)
+        }
     }
 
-    fun closeVodEpisodeDrawer() {
-        _uiState.update { it.copy(showVodEpisodeDrawer = false) }
+    fun closeVodPanel() {
+        backExitGuard.reset()
+        _uiState.update { it.copy(activeVodPanel = VodPlayerPanel.NONE) }
         revealOsd(3200L)
     }
 
+    fun openVodEpisodeDrawer() = openVodPanel(VodPlayerPanel.EPISODES)
+
+    fun closeVodEpisodeDrawer() = closeVodPanel()
+
     fun toggleVodEpisodeDrawer() {
-        if (_uiState.value.showVodEpisodeDrawer) closeVodEpisodeDrawer() else openVodEpisodeDrawer()
+        if (_uiState.value.activeVodPanel == VodPlayerPanel.EPISODES) closeVodPanel() else openVodPanel(VodPlayerPanel.EPISODES)
+    }
+
+    fun updateSubtitleSearchQuery(query: String) {
+        _uiState.update { it.copy(subtitleSearchQuery = query) }
+    }
+
+    fun searchSubtitles(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.isEmpty()) {
+            showToast("请输入影片名搜索字幕")
+            return
+        }
+        if (OpenTvRepository.isUnsafeContent(clean)) {
+            showToast("当前关键词受内容安全策略保护")
+            return
+        }
+        subtitleSearchJob?.cancel()
+        subtitleSearchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    subtitleSearchQuery = clean,
+                    isSearchingSubtitles = true
+                )
+            }
+            val list = repo.searchSubtitles(clean)
+            _uiState.update {
+                it.copy(
+                    subtitleSearchResults = list,
+                    isSearchingSubtitles = false
+                )
+            }
+            if (list.isEmpty()) {
+                showToast("未找到「$clean」相关在线字幕，可缩短片名重试")
+            }
+        }
+    }
+
+    fun loadExternalSubtitle(sub: SubtitleSearchItem) {
+        subtitleDownloadJob?.cancel()
+        subtitleDownloadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingSubtitle = true) }
+            val bytes = repo.downloadSubtitleBytes(sub.url)
+            val cues = if (bytes != null) {
+                withContext(Dispatchers.Default) {
+                    SubtitleParser.parseBytes(bytes, sub.ext)
+                }
+            } else {
+                emptyList()
+            }
+            if (cues.isEmpty()) {
+                _uiState.update { it.copy(isLoadingSubtitle = false) }
+                showToast("该字幕加载或解析失败，请尝试切换下一条")
+                return@launch
+            }
+            // Disable embedded Media3 subtitle track so external & embedded never double-render
+            playerController.selectEmbeddedSubtitleTrack(-2)
+            val curStyle = _uiState.value.settings.subtitleStyle
+            if (!curStyle.enabled) {
+                updateSettings(_uiState.value.settings.copy(subtitleStyle = curStyle.copy(enabled = true)))
+            }
+            _uiState.update {
+                it.copy(
+                    isLoadingSubtitle = false,
+                    activeExternalSubtitle = sub,
+                    externalSubtitleCues = cues,
+                    subtitleOffsetMs = 0L
+                )
+            }
+            showToast("已加载字幕：${sub.title.take(18)}（${cues.size} 条）")
+        }
+    }
+
+    fun selectEmbeddedSubtitle(trackIndex: Int) {
+        subtitleDownloadJob?.cancel()
+        playerController.selectEmbeddedSubtitleTrack(trackIndex)
+        val curStyle = _uiState.value.settings.subtitleStyle
+        if (trackIndex != -2 && !curStyle.enabled) {
+            updateSettings(_uiState.value.settings.copy(subtitleStyle = curStyle.copy(enabled = true)))
+        }
+        _uiState.update {
+            it.copy(
+                activeExternalSubtitle = null,
+                externalSubtitleCues = emptyList(),
+                subtitleOffsetMs = 0L,
+                isLoadingSubtitle = false
+            )
+        }
+        if (trackIndex == -2) {
+            showToast("已关闭字幕显示")
+        } else {
+            val label = playerState.value.embeddedSubtitleTracks.getOrNull(trackIndex)?.label ?: "内嵌字幕"
+            showToast("已切换：$label")
+        }
+    }
+
+    fun adjustSubtitleOffset(deltaMs: Long) {
+        val next = (_uiState.value.subtitleOffsetMs + deltaMs).coerceIn(-30_000L, 30_000L)
+        _uiState.update { it.copy(subtitleOffsetMs = next) }
+        val secStr = if (next >= 0L) "+${"%.1f".format(next / 1000f)}s" else "${"%.1f".format(next / 1000f)}s"
+        showToast("字幕时间同步：$secStr")
+    }
+
+    fun resetSubtitleOffset() {
+        _uiState.update { it.copy(subtitleOffsetMs = 0L) }
+        showToast("字幕时间同步已归零")
+    }
+
+    fun updateSubtitleStyle(transform: (SubtitleStyleSettings) -> SubtitleStyleSettings) {
+        val cur = _uiState.value.settings
+        val nextStyle = transform(cur.subtitleStyle)
+        updateSettings(cur.copy(subtitleStyle = nextStyle))
+    }
+
+    fun resetSubtitleStyle() {
+        updateSettings(_uiState.value.settings.copy(subtitleStyle = SubtitleStyleSettings()))
+        showToast("已恢复默认字幕样式")
     }
 
     fun cyclePlaybackRate() {
@@ -1271,9 +1411,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     // -------------------------------------------------------------------------
 
     fun exitFullscreenPlayer() {
+        backExitGuard.reset()
+        toastJob?.cancel()
         saveCurrentVodProgress()
         vodProgressSaveJob?.cancel()
         zapDebounceJob?.cancel()
+        subtitleSearchJob?.cancel()
+        subtitleDownloadJob?.cancel()
         playerController.stop()
         _uiState.update {
             it.copy(
@@ -1281,8 +1425,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isFullscreenVod = false,
                 showLiveDrawer = false,
                 showLiveMenu = false,
-                showVodEpisodeDrawer = false,
-                showOsd = false
+                activeVodPanel = VodPlayerPanel.NONE,
+                showOsd = false,
+                toastMessage = null,
+                activeExternalSubtitle = null,
+                externalSubtitleCues = emptyList(),
+                subtitleOffsetMs = 0L,
+                isSearchingSubtitles = false,
+                isLoadingSubtitle = false
             )
         }
     }
@@ -1290,8 +1440,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Layered TV Remote Back Key handling:
      * ChildLock -> ExitConfirmDialog (Back CANCELS dialog, never exits!) -> ChildLockModal ->
-     * LiveMenu -> LiveDrawer/VodDrawer -> OSD -> FullscreenPlayer ->
-     * KTV -> VodDetail -> Non-Live Tab -> Exit Confirm Dialog.
+     * LiveMenu -> LiveDrawer/VodPanels -> VOD OSD -> FullscreenPlayer (Double-Press Back Confirm!) ->
+     * KTV -> VodDetail -> Active VOD Search -> Main-Tab Left Nav Rail.
      * Returns true if consumed internally; false if Activity should finish().
      */
     fun handleBackPress(): Boolean {
@@ -1301,7 +1451,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         if (st.showExitConfirmDialog) {
-            // Fixed bug: pressing Back while Exit Confirm Dialog is showing cancels/closes the dialog!
             _uiState.update { it.copy(showExitConfirmDialog = false) }
             return true
         }
@@ -1328,11 +1477,12 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         if (st.showLiveDrawer) {
+            backExitGuard.reset()
             _uiState.update { it.copy(showLiveDrawer = false) }
             return true
         }
-        if (st.showVodEpisodeDrawer) {
-            closeVodEpisodeDrawer()
+        if (st.activeVodPanel != VodPlayerPanel.NONE) {
+            closeVodPanel()
             return true
         }
         if (st.isFullscreenVod && st.showOsd) {
@@ -1340,7 +1490,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         if (st.isFullscreenLive || st.isFullscreenVod) {
-            exitFullscreenPlayer()
+            when (backExitGuard.onBackPressed(SystemClock.elapsedRealtime())) {
+                DoubleBackExitGuard.Result.CONFIRM_EXIT -> exitFullscreenPlayer()
+                DoubleBackExitGuard.Result.ARM_AND_PROMPT -> showToast("再按一次返回键退出播放", durationMs = 3000L)
+                DoubleBackExitGuard.Result.IGNORE_BOUNCE -> Unit
+            }
             return true
         }
         if (st.activeKtvSong != null) {
@@ -1351,12 +1505,12 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             closeVodDetail()
             return true
         }
-        if (st.activeTab == NavTab.SEARCH) {
-            selectTab(NavTab.VOD)
+        if (st.activeTab == NavTab.VOD && st.submittedVodSearch.isNotBlank()) {
+            clearVodSearch()
             return true
         }
         // Main-tab Back behavior (Netflix TV standard):
-        // Open Left Navigation Rail keeping the CURRENT tab highlighted (never force-jump to LIVE!)
+        // Open Left Navigation Rail keeping the CURRENT tab highlighted
         openNavRail(openedByBack = true)
         return true
     }

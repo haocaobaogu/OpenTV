@@ -1,15 +1,22 @@
 package com.opentv.app.model
 
 enum class NavTab(val label: String, val subtitle: String) {
-    SEARCH("影视搜索", "聚合全网高速 TVBox 片源 · 精准秒搜"),
     LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
-    VOD("影视点播", "GitHub 云端每日优选片源 · 高清秒播"),
+    VOD("影视点播", "GitHub 云端每日优选片源 · 融合全网秒搜与高清秒播"),
     KTV("家庭 KTV", "客厅沉浸大屏歌词 · 海量曲库实时同步"),
     SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新");
 
     companion object {
         val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, KTV, SETTINGS)
     }
+}
+
+enum class VodPlayerPanel {
+    NONE,
+    EPISODES,
+    QUALITY,
+    SUBTITLE_SEARCH,
+    SUBTITLE_STYLE
 }
 
 enum class SettingsCategory(val label: String, val subtitle: String) {
@@ -35,6 +42,39 @@ data class VideoQualityOption(
     val maxHeight: Int, // 0 = auto highest quality
     val label: String,
     val detail: String = ""
+)
+
+data class SubtitleCue(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+data class SubtitleSearchItem(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    val url: String,
+    val ext: String,
+    val language: String,
+    val durationMs: Long = 0L,
+    val score: Int = 0
+)
+
+data class EmbeddedSubtitleTrack(
+    val index: Int,
+    val label: String,
+    val language: String = ""
+)
+
+data class SubtitleStyleSettings(
+    val enabled: Boolean = true,
+    val fontSizeSp: Int = 24,
+    val textColorArgb: Long = 0xFFFFFFFFL,
+    val bgAlpha: Float = 0.45f,
+    val bottomMarginDp: Int = 48,
+    val hasOutline: Boolean = true,
+    val isBold: Boolean = true
 )
 
 data class LiveSource(
@@ -169,7 +209,8 @@ data class AppSettings(
     val autoPlayNextEpisode: Boolean = true,
     val autoCheckUpdate: Boolean = true,
     val loudnessBalance: Boolean = true,
-    val alwaysOnClock: Boolean = true
+    val alwaysOnClock: Boolean = true,
+    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
 )
 
 data class ChildLockState(
@@ -189,7 +230,11 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
     val selectedMaxHeight: Int = 0, // 0 = auto highest
-    val availableQualities: List<VideoQualityOption> = emptyList()
+    val hasMultiQualityTracks: Boolean = false,
+    val availableQualities: List<VideoQualityOption> = emptyList(),
+    val embeddedSubtitleTracks: List<EmbeddedSubtitleTrack> = emptyList(),
+    val selectedEmbeddedSubtitleIndex: Int = -1, // -1 = auto, -2 = disabled, >=0 = explicit track
+    val embeddedSubtitleCues: List<String> = emptyList()
 ) {
     val qualityBadge: String
         get() = when {
@@ -202,13 +247,15 @@ data class PlayerUiState(
         }
 
     val selectedQualityLabel: String
-        get() = when (selectedMaxHeight) {
-            0 -> "自动最高 ($qualityBadge)"
-            2160 -> "4K 超清"
-            1080 -> "1080P 蓝光"
-            720 -> "720P 高清"
-            540 -> "540P 标清"
-            480 -> "480P 流畅"
+        get() = when {
+            selectedMaxHeight == 0 && !hasMultiQualityTracks -> "原画 ($qualityBadge)"
+            selectedMaxHeight == 0 -> "自动最高 ($qualityBadge)"
+            selectedMaxHeight >= 2160 -> "4K 超清"
+            selectedMaxHeight >= 1440 -> "2K 臻彩"
+            selectedMaxHeight >= 1080 -> "1080P 蓝光"
+            selectedMaxHeight >= 720 -> "720P 高清"
+            selectedMaxHeight >= 540 -> "540P 标清"
+            selectedMaxHeight >= 480 -> "480P 流畅"
             else -> "${selectedMaxHeight}P"
         }
 }

@@ -8,6 +8,8 @@ import com.opentv.app.model.KtvLyricLine
 import com.opentv.app.model.KtvSong
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
+import com.opentv.app.model.SubtitleSearchItem
+import com.opentv.app.model.SubtitleStyleSettings
 import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodEpisode
@@ -188,7 +190,16 @@ class OpenTvRepository(context: Context) {
             autoPlayNextEpisode = prefs.getBoolean("auto_next_ep", true),
             autoCheckUpdate = prefs.getBoolean("auto_check_update", true),
             loudnessBalance = prefs.getBoolean("loudness_balance", true),
-            alwaysOnClock = prefs.getBoolean("always_on_clock", true)
+            alwaysOnClock = prefs.getBoolean("always_on_clock", true),
+            subtitleStyle = SubtitleStyleSettings(
+                enabled = prefs.getBoolean("sub_enabled", true),
+                fontSizeSp = prefs.getInt("sub_font_size_sp", 24).coerceIn(16, 40),
+                textColorArgb = prefs.getLong("sub_text_color", 0xFFFFFFFFL),
+                bgAlpha = prefs.getFloat("sub_bg_alpha", 0.45f).coerceIn(0f, 0.85f),
+                bottomMarginDp = prefs.getInt("sub_bottom_margin_dp", 48).coerceIn(16, 160),
+                hasOutline = prefs.getBoolean("sub_has_outline", true),
+                isBold = prefs.getBoolean("sub_is_bold", true)
+            )
         )
     }
 
@@ -202,6 +213,13 @@ class OpenTvRepository(context: Context) {
             .putBoolean("auto_check_update", s.autoCheckUpdate)
             .putBoolean("loudness_balance", s.loudnessBalance)
             .putBoolean("always_on_clock", s.alwaysOnClock)
+            .putBoolean("sub_enabled", s.subtitleStyle.enabled)
+            .putInt("sub_font_size_sp", s.subtitleStyle.fontSizeSp)
+            .putLong("sub_text_color", s.subtitleStyle.textColorArgb)
+            .putFloat("sub_bg_alpha", s.subtitleStyle.bgAlpha)
+            .putInt("sub_bottom_margin_dp", s.subtitleStyle.bottomMarginDp)
+            .putBoolean("sub_has_outline", s.subtitleStyle.hasOutline)
+            .putBoolean("sub_is_bold", s.subtitleStyle.isBold)
             .apply()
     }
 
@@ -1168,6 +1186,178 @@ class OpenTvRepository(context: Context) {
             if (pa[i] != pb[i]) return pa[i] - pb[i]
         }
         return 0
+    }
+
+    // -------------------------------------------------------------------------
+    // Online Subtitle Search & Safe Binary Download (Xunlei Oracle Subtitle API)
+    // -------------------------------------------------------------------------
+
+    suspend fun searchSubtitles(keyword: String): List<SubtitleSearchItem> = withContext(Dispatchers.IO) {
+        val clean = keyword.trim()
+        if (clean.isEmpty() || isUnsafeContent(clean)) return@withContext emptyList()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        val apiUrl = "https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=$encoded"
+        val raw = runCatching {
+            httpGetText(apiUrl, timeoutMs = 8000, maxBytes = 1024 * 1024)
+        }.onFailure { err ->
+            TvDiagnostics.log("SUB", "Subtitle search failed for '$clean': ${err.message}")
+        }.getOrNull() ?: return@withContext emptyList()
+
+        runCatching {
+            val root = JSONObject(raw.trim())
+            val data = root.optJSONArray("data") ?: return@runCatching emptyList()
+            val supportedExts = setOf("srt", "ass", "ssa", "vtt", "zip")
+            val seenUrls = HashSet<String>()
+            val results = mutableListOf<SubtitleSearchItem>()
+            for (i in 0 until data.length()) {
+                val o = data.optJSONObject(i) ?: continue
+                val url = o.optString("url", "").trim()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) continue
+                if (!seenUrls.add(url)) continue
+                val ext = o.optString("ext", "").trim().lowercase().ifEmpty {
+                    url.substringAfterLast('.', "").substringBefore('?').lowercase()
+                }
+                if (ext.isNotEmpty() && ext !in supportedExts) continue
+                val fileName = o.optString("name", "").trim()
+                val simpleName = o.optString("simple_name", "").trim()
+                val title = simpleName.ifBlank { fileName }.ifBlank { "在线字幕 #${i + 1}" }
+                if (isUnsafeContent("$title $fileName")) continue
+                val langArr = o.optJSONArray("languages")
+                val langs = buildList {
+                    if (langArr != null) {
+                        for (j in 0 until langArr.length()) {
+                            val l = langArr.optString(j, "").trim()
+                            if (l.isNotEmpty()) add(l)
+                        }
+                    }
+                }
+                val langLabel = langs.joinToString("/").ifBlank { "中文字幕" }
+                results.add(
+                    SubtitleSearchItem(
+                        id = o.optString("cid", "").ifBlank { "sub_${i}_${url.hashCode()}" },
+                        title = title,
+                        fileName = fileName.ifBlank { title },
+                        url = url,
+                        ext = ext.ifBlank { "srt" },
+                        language = langLabel,
+                        durationMs = o.optLong("duration", 0L).coerceAtLeast(0L),
+                        score = o.optInt("score", 0)
+                    )
+                )
+            }
+            // Prioritize Chinese subtitles (简体/双语/中文) and SRT/VTT formats
+            results.sortedWith(
+                compareByDescending<SubtitleSearchItem> {
+                    it.language.contains("简") || it.language.contains("中") || it.title.contains("简")
+                }.thenByDescending {
+                    it.ext == "srt" || it.ext == "vtt"
+                }.thenByDescending { it.score }
+            ).take(24)
+        }.onFailure { err ->
+            TvDiagnostics.log("SUB", "Subtitle parse failed: ${err.message}")
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun downloadSubtitleBytes(urlStr: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) return@withContext null
+        runCatching {
+            httpGetBytes(urlStr, timeoutMs = 10_000, maxBytes = 4 * 1024 * 1024)
+        }.onFailure { err ->
+            TvDiagnostics.log("SUB", "Subtitle download failed: ${err.message}")
+        }.getOrNull()
+    }
+
+    private fun isBlockedPrivateHost(host: String): Boolean {
+        val addrs = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return true
+        if (addrs.isEmpty()) return true
+        return addrs.any { addr ->
+            val raw = addr.address
+            val isIpv6Ula = raw.size == 16 && (raw[0].toInt() and 0xFE) == 0xFC
+            val v4 = when {
+                raw.size == 4 -> raw
+                raw.size == 16 &&
+                    (0..9).all { raw[it].toInt() == 0 } &&
+                    (raw[10].toInt() and 0xFF) == 0xFF &&
+                    (raw[11].toInt() and 0xFF) == 0xFF -> raw.copyOfRange(12, 16)
+                else -> null
+            }
+            val isExtraPrivateV4 = if (v4 != null) {
+                val b0 = v4[0].toInt() and 0xFF
+                val b1 = v4[1].toInt() and 0xFF
+                b0 == 0 ||
+                    b0 == 10 ||
+                    b0 == 127 ||
+                    (b0 == 100 && b1 in 64..127) || // CGNAT 100.64.0.0/10
+                    (b0 == 169 && b1 == 254) ||
+                    (b0 == 172 && b1 in 16..31) ||
+                    (b0 == 192 && b1 == 168) ||
+                    (b0 == 198 && b1 in 18..19) // Benchmark 198.18.0.0/15
+            } else false
+            addr.isLoopbackAddress ||
+                addr.isSiteLocalAddress ||
+                addr.isLinkLocalAddress ||
+                addr.isAnyLocalAddress ||
+                addr.isMulticastAddress ||
+                isIpv6Ula ||
+                isExtraPrivateV4
+        }
+    }
+
+    private fun httpGetBytes(
+        urlStr: String,
+        timeoutMs: Int = 8000,
+        maxBytes: Int = 4 * 1024 * 1024
+    ): ByteArray {
+        var current = urlStr
+        for (hop in 0..4) {
+            val parsed = URL(current)
+            val proto = parsed.protocol.lowercase()
+            if (proto != "http" && proto != "https") throw IllegalStateException("Unsupported scheme")
+            val host = parsed.host
+            if (host.isNullOrBlank() || isBlockedPrivateHost(host)) {
+                throw IllegalStateException("Blocked host")
+            }
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+                setRequestProperty("Accept-Encoding", "gzip")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        current = URL(parsed, loc).toString()
+                        continue
+                    }
+                }
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                val rawStream = if ("gzip".equals(conn.contentEncoding, ignoreCase = true)) {
+                    GZIPInputStream(conn.inputStream)
+                } else {
+                    conn.inputStream
+                }
+                rawStream.use { stream ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) throw IllegalStateException("Subtitle payload exceeds maxBytes")
+                        out.write(buf, 0, n)
+                    }
+                    return out.toByteArray()
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("Too many redirects")
     }
 
     // -------------------------------------------------------------------------

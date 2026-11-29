@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -212,11 +213,6 @@ private data class CinemaBackdropPalette(
 )
 
 private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
-    NavTab.SEARCH -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF0EA5E9),
-        secondaryOrb = Color(0xFF6366F1),
-        horizonWash = Color(0xFF0B1424)
-    )
     NavTab.LIVE -> CinemaBackdropPalette(
         primaryOrb = Color(0xFF2563EB),
         secondaryOrb = Color(0xFF0EA5E9),
@@ -894,6 +890,293 @@ fun TvActionButton(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * Crisp optical vector magnifying-glass icon for fused VOD & Subtitle search bars.
+ */
+@Composable
+fun TvSearchIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.095f
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(
+            color = tint.copy(alpha = 0.14f),
+            radius = w * 0.29f,
+            center = Offset(w * 0.43f, h * 0.43f)
+        )
+        drawCircle(
+            color = tint,
+            radius = w * 0.29f,
+            center = Offset(w * 0.43f, h * 0.43f),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.65f, h * 0.65f),
+            end = Offset(w * 0.87f, h * 0.87f),
+            strokeWidth = sw * 1.15f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Refined SF-Symbols style vector left chevron for back navigation pills.
+ */
+@Composable
+fun TvChevronBackIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(
+            width = (w * 0.135f).coerceAtLeast(1.8.dp.toPx()),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        val path = Path().apply {
+            moveTo(w * 0.62f, h * 0.18f)
+            lineTo(w * 0.30f, h * 0.50f)
+            lineTo(w * 0.62f, h * 0.82f)
+        }
+        drawPath(path = path, color = tint, style = stroke)
+    }
+}
+
+/**
+ * Symmetrical rounded-cap close icon for side drawers & floating sheets.
+ */
+@Composable
+fun TvCloseIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = (w * 0.135f).coerceAtLeast(1.6.dp.toPx())
+        drawLine(tint, Offset(w * 0.24f, h * 0.24f), Offset(w * 0.76f, h * 0.76f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.76f, h * 0.24f), Offset(w * 0.24f, h * 0.76f), sw, StrokeCap.Round)
+    }
+}
+
+/**
+ * Apple TV / tvOS Full-Capsule Frosted Back Button:
+ * Replaces boxy plain-text "← 返回" pills with a crisp vector chevron + luminous capsule focus.
+ */
+@Composable
+fun TvBackButton(
+    label: String = "返回",
+    onClick: () -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 420f
+                )
+            )
+        }
+    }
+
+    val p = focusProgress.value.coerceIn(0f, 1.1f)
+    val pc = p.coerceIn(0f, 1f)
+    val bg = lerp(Color(0x1CFFFFFF), Color.White, pc)
+    val rim = lerp(Color(0x30FFFFFF), Color.White, pc)
+    val fg = lerp(Color(0xF5FFFFFF), TvBgDeep, pc)
+    val iconColor = lerp(TvAccentBlue.copy(alpha = 0.95f), TvBgDeep, pc)
+    val scale = 1f + 0.052f * p
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp),
+        modifier = modifier
+            .zIndex(if (isFocused) 12f else 0f)
+            .scale(scale)
+            .shadow(
+                elevation = (14f * pc).dp,
+                shape = CircleShape,
+                ambientColor = Color.White,
+                spotColor = Color(0x8838BDF8)
+            )
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .border(width = if (pc > 0.2f) 1.5.dp else 1.dp, color = rim, shape = CircleShape)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(
+                start = if (compact) 11.dp else 13.dp,
+                end = if (compact) 14.dp else 17.dp,
+                top = if (compact) 7.dp else 8.dp,
+                bottom = if (compact) 7.dp else 8.dp
+            )
+    ) {
+        TvChevronBackIcon(
+            tint = iconColor,
+            modifier = Modifier.size(if (compact) 14.dp else 15.dp)
+        )
+        Text(
+            text = label,
+            color = fg,
+            fontSize = if (compact) 12.5.sp else 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Sleek capsule close/collapse button for right/left player drawers (replaces boxy "收起"/"关闭" buttons).
+ */
+@Composable
+fun TvDismissButton(
+    label: String = "收起",
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 420f
+                )
+            )
+        }
+    }
+
+    val p = focusProgress.value.coerceIn(0f, 1.1f)
+    val pc = p.coerceIn(0f, 1f)
+    val bg = lerp(Color(0x18FFFFFF), Color.White, pc)
+    val rim = lerp(Color(0x28FFFFFF), Color.White, pc)
+    val fg = lerp(Color(0xE8FFFFFF), TvBgDeep, pc)
+    val scale = 1f + 0.05f * p
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = modifier
+            .zIndex(if (isFocused) 12f else 0f)
+            .scale(scale)
+            .shadow(elevation = (12f * pc).dp, shape = CircleShape, spotColor = Color(0x7738BDF8))
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .border(width = if (pc > 0.2f) 1.5.dp else 1.dp, color = rim, shape = CircleShape)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp)
+    ) {
+        TvCloseIcon(tint = fg, modifier = Modifier.size(12.dp))
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Compact glass pill action button tailored for fullscreen VOD player bottom toolbars.
+ */
+@Composable
+fun TvToolbarPillButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    accent: Color? = null,
+    activeBadge: String? = null
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusProgress.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 420f
+                )
+            )
+        }
+    }
+
+    val p = focusProgress.value
+    val pc = p.coerceIn(0f, 1f)
+    val scale = 1f + 0.048f * p
+    val baseBg = when {
+        accent != null -> accent.copy(alpha = 0.22f)
+        primary -> Color(0x3038BDF8)
+        else -> Color(0x18FFFFFF)
+    }
+    val bg = lerp(baseBg, Color.White, pc)
+    val baseFg = when {
+        primary -> Color.White
+        accent != null -> accent
+        else -> Color(0xF2FFFFFF)
+    }
+    val fg = lerp(baseFg, Color(0xFF070A12), pc)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = modifier
+            .zIndex(if (isFocused) 10f else 0f)
+            .scale(scale)
+            .shadow(elevation = (14f * pc).dp, shape = CircleShape, spotColor = Color(0xAA38BDF8))
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .then(
+                if (pc > 0.2f) Modifier.border(2.dp, TvAccentBlue, CircleShape)
+                else Modifier.border(1.dp, Color(0x22FFFFFF), CircleShape)
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        if (!activeBadge.isNullOrBlank()) {
+            Text(
+                text = activeBadge,
+                color = if (isFocused) Color.White else TvAccentBlue,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (isFocused) TvBgDeep.copy(alpha = 0.85f) else Color(0x2A38BDF8))
+                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
+            )
+        }
     }
 }
 

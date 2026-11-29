@@ -11,14 +11,17 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.opentv.app.data.TvDiagnostics
+import com.opentv.app.model.EmbeddedSubtitleTrack
 import com.opentv.app.model.PlayerUiState
 import com.opentv.app.model.VideoQualityOption
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +51,7 @@ class TvPlayerController(
     private var loudnessEnabled: Boolean = true
     private var currentIsLive: Boolean = true
     private var preferredMaxHeight: Int = 0 // 0 = auto highest
+    private var embeddedTextTrackRefs: List<Pair<Tracks.Group, Int>> = emptyList()
 
     val exoPlayer: ExoPlayer
 
@@ -70,7 +74,7 @@ class TvPlayerController(
                     bufferedPositionMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
                 )
             }
-            mainHandler.postDelayed(this, 350L)
+            mainHandler.postDelayed(this, 200L)
         }
     }
 
@@ -148,23 +152,45 @@ class TvPlayerController(
 
             override fun onTracksChanged(tracks: Tracks) {
                 val detectedHeights = linkedMapOf<Int, Int>() // height -> max bitrate
+                val textRefs = mutableListOf<Pair<Tracks.Group, Int>>()
+                val textTracks = mutableListOf<EmbeddedSubtitleTrack>()
+                var selectedTextIdx = -1
+
                 for (group in tracks.groups) {
-                    if (group.type != C.TRACK_TYPE_VIDEO) continue
-                    for (i in 0 until group.length) {
-                        val fmt = group.getTrackFormat(i)
-                        val h = fmt.height
-                        if (h > 0) {
-                            val br = fmt.bitrate.coerceAtLeast(0)
-                            val prev = detectedHeights[h] ?: 0
-                            if (br >= prev) detectedHeights[h] = br
+                    if (group.type == C.TRACK_TYPE_VIDEO) {
+                        for (i in 0 until group.length) {
+                            val fmt = group.getTrackFormat(i)
+                            val h = fmt.height
+                            if (h > 0) {
+                                val br = fmt.bitrate.coerceAtLeast(0)
+                                val prev = detectedHeights[h] ?: 0
+                                if (br >= prev) detectedHeights[h] = br
+                            }
+                        }
+                    } else if (group.type == C.TRACK_TYPE_TEXT) {
+                        for (i in 0 until group.length) {
+                            val fmt = group.getTrackFormat(i)
+                            val idx = textRefs.size
+                            textRefs.add(group to i)
+                            val lang = fmt.language?.trim().orEmpty()
+                            val label = fmt.label?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: if (lang.isNotEmpty()) "内嵌字幕 ($lang)" else "内嵌字幕 #${idx + 1}"
+                            textTracks.add(EmbeddedSubtitleTrack(index = idx, label = label, language = lang))
+                            if (group.isTrackSelected(i)) {
+                                selectedTextIdx = idx
+                            }
                         }
                     }
                 }
-                val options = mutableListOf(
-                    VideoQualityOption(maxHeight = 0, label = "自动最高画质", detail = "自适应最优码率")
-                )
+                embeddedTextTrackRefs = textRefs
+
                 val sortedHeights = detectedHeights.keys.sortedDescending()
-                if (sortedHeights.size > 1) {
+                val hasMulti = sortedHeights.size > 1
+                val options = mutableListOf<VideoQualityOption>()
+                if (hasMulti) {
+                    options.add(
+                        VideoQualityOption(maxHeight = 0, label = "自动最高画质", detail = "自适应最优码率")
+                    )
                     for (h in sortedHeights) {
                         val br = detectedHeights[h] ?: 0
                         val mbps = if (br > 0) "%.1f Mbps".format(br / 1_000_000f) else ""
@@ -177,12 +203,34 @@ class TvPlayerController(
                         )
                     }
                 } else {
-                    // Single-variant stream: still offer standard bandwidth/resolution caps
-                    options.add(VideoQualityOption(maxHeight = 1080, label = "1080P 超清", detail = "上限 1080P"))
-                    options.add(VideoQualityOption(maxHeight = 720, label = "720P 高清", detail = "省流稳定"))
-                    options.add(VideoQualityOption(maxHeight = 480, label = "480P 流畅", detail = "弱网优先"))
+                    val onlyHeight = sortedHeights.firstOrNull() ?: _state.value.videoHeight
+                    val badge = if (onlyHeight > 0) labelForHeight(onlyHeight) else "原画高清"
+                    options.add(
+                        VideoQualityOption(
+                            maxHeight = 0,
+                            label = "原画直出 · $badge",
+                            detail = "当前片源为单码率直链，已锁定最高画质"
+                        )
+                    )
                 }
-                _state.update { it.copy(availableQualities = options) }
+
+                val isTextDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+                _state.update { cur ->
+                    cur.copy(
+                        hasMultiQualityTracks = hasMulti,
+                        availableQualities = options,
+                        selectedMaxHeight = if (hasMulti) preferredMaxHeight else 0,
+                        embeddedSubtitleTracks = textTracks,
+                        selectedEmbeddedSubtitleIndex = if (isTextDisabled) -2 else selectedTextIdx
+                    )
+                }
+            }
+
+            override fun onCues(cueGroup: CueGroup) {
+                val lines = cueGroup.cues.mapNotNull { cue ->
+                    cue.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                _state.update { it.copy(embeddedSubtitleCues = lines) }
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -231,6 +279,30 @@ class TvPlayerController(
         _state.update { it.copy(selectedMaxHeight = preferredMaxHeight) }
     }
 
+    fun selectEmbeddedSubtitleTrack(trackIndex: Int) {
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+        when {
+            trackIndex == -2 -> {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                _state.update { it.copy(selectedEmbeddedSubtitleIndex = -2, embeddedSubtitleCues = emptyList()) }
+            }
+            trackIndex < 0 -> {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                _state.update { it.copy(selectedEmbeddedSubtitleIndex = -1) }
+            }
+            else -> {
+                val ref = embeddedTextTrackRefs.getOrNull(trackIndex) ?: return
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .addOverride(TrackSelectionOverride(ref.first.mediaTrackGroup, ref.second))
+                _state.update { it.copy(selectedEmbeddedSubtitleIndex = trackIndex) }
+            }
+        }
+        exoPlayer.trackSelectionParameters = builder.build()
+    }
+
     fun play(
         url: String,
         isLive: Boolean,
@@ -239,6 +311,7 @@ class TvPlayerController(
         startPositionMs: Long = 0L
     ) {
         currentIsLive = isLive
+        embeddedTextTrackRefs = emptyList()
         TvDiagnostics.log("PLAY", "[${if (isLive) "LIVE" else "VOD"}] ${url.take(120)}")
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
@@ -248,13 +321,18 @@ class TvPlayerController(
             isPlaying = false,
             errorMessage = null,
             selectedMaxHeight = preferredMaxHeight,
+            hasMultiQualityTracks = false,
             availableQualities = listOf(
-                VideoQualityOption(0, "自动最高画质", "自适应最优码率"),
-                VideoQualityOption(1080, "1080P 超清", "上限 1080P"),
-                VideoQualityOption(720, "720P 高清", "省流稳定"),
-                VideoQualityOption(480, "480P 流畅", "弱网优先")
+                VideoQualityOption(0, "自动最高画质", "正在探测视频轨道...")
             )
         )
+
+        // Reset any previous subtitle override when loading a new video
+        val cleanTrackParams = exoPlayer.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .build()
+        exoPlayer.trackSelectionParameters = cleanTrackParams
 
         applyVideoQualityCap(preferredMaxHeight, preferHighest = highestQuality)
         exoPlayer.playbackParameters = PlaybackParameters(playbackRate.coerceIn(0.5f, 2.5f))
@@ -270,7 +348,7 @@ class TvPlayerController(
         if (isLive) {
             mainHandler.postDelayed(stallWatchdog, 9000L)
         } else {
-            mainHandler.postDelayed(progressTicker, 350L)
+            mainHandler.postDelayed(progressTicker, 200L)
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.opentv.app.data.TvDiagnostics
+import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
 import java.io.File
@@ -127,6 +128,10 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            // Prevent TV remote long-press BACK repeat bursts from accidentally triggering double-back exit
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount > 0) {
+                return true
+            }
             val st = viewModel.uiState.value
             val pState = viewModel.playerState.value
             val hasOverlayBlockingShortcuts =
@@ -194,7 +199,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else if (st.isFullscreenVod && !st.showVodEpisodeDrawer) {
+                } else if (st.isFullscreenVod && st.activeVodPanel == VodPlayerPanel.NONE) {
                     // Always allow hardware media keys & MENU to open episode drawer
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
@@ -245,10 +250,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        // OSD is visible: pressing Up jumps smoothly into Episode Drawer
-                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                            viewModel.openVodEpisodeDrawer()
-                            return true
+                        // OSD is visible: pressing Up jumps smoothly into Episode Drawer;
+                        // Left/Right/Down refresh the 8s OSD timer so navigating toolbar buttons never vanishes mid-way!
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                viewModel.openVodEpisodeDrawer()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_LEFT,
+                            KeyEvent.KEYCODE_DPAD_RIGHT,
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                viewModel.revealOsd(8000L)
+                            }
                         }
                     }
                 }
