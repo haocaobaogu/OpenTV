@@ -38,6 +38,8 @@ data class OpenTvUiState(
     val favoriteChannelIds: Set<String> = emptySet(),
     val lastWatchedChannelId: String? = null,
     val isSyncingLive: Boolean = false,
+    val cloudSourceUpdatedAt: String = "",
+    val isSyncingCloudManifest: Boolean = false,
     val activeLiveChannel: LiveChannel? = null,
     val activeLiveRouteIdx: Int = 0,
     val isFullscreenLive: Boolean = false,
@@ -111,13 +113,30 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val savedPin = repo.loadChildLockPin()
         val savedLastCh = repo.loadLastLiveChannelId()
         val savedVodHistory = repo.loadVodHistory()
+        val disabledVodIds = repo.loadDisabledVodSiteIds()
+        val cachedManifest = repo.loadCachedCloudManifest()
+
+        val initialVodSites = (cachedManifest?.vodSites?.takeIf { it.isNotEmpty() }
+            ?: OpenTvRepository.BUILTIN_VOD_SITES).map { site ->
+            site.copy(enabled = site.id !in disabledVodIds)
+        }
+        val initialActiveVodSite = initialVodSites.firstOrNull { it.enabled } ?: initialVodSites.first()
+
+        val initialLiveSources = if (cachedManifest != null && cachedManifest.liveSources.isNotEmpty()) {
+            mergeCloudLiveSources(cachedManifest.liveSources, savedSources)
+        } else {
+            savedSources
+        }
 
         playerController.setLoudnessBalanceEnabled(savedSettings.loudnessBalance)
 
         _uiState.update {
             it.copy(
                 settings = savedSettings,
-                liveSources = savedSources,
+                liveSources = initialLiveSources,
+                vodSites = initialVodSites,
+                activeVodSiteId = initialActiveVodSite.id,
+                cloudSourceUpdatedAt = cachedManifest?.updatedAt ?: "",
                 favoriteChannelIds = savedFavs,
                 lastWatchedChannelId = savedLastCh,
                 vodHistory = savedVodHistory,
@@ -127,13 +146,114 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         syncLiveChannels()
-        loadVodBySite(OpenTvRepository.BUILTIN_VOD_SITES.first(), typeId = "")
+        loadVodBySite(initialActiveVodSite, typeId = "")
+        // Silently sync daily GitHub-curated TVBox VOD & Live manifest in the background
+        syncCloudSources(silent = true)
         if (savedSettings.autoCheckUpdate) {
             viewModelScope.launch {
                 delay(2500L)
                 checkForUpdate(silent = true)
             }
         }
+    }
+
+    private fun mergeCloudLiveSources(
+        cloudSources: List<LiveSource>,
+        existingSources: List<LiveSource>
+    ): List<LiveSource> {
+        val existingById = existingSources.associateBy { it.id }
+        val mergedCloud = cloudSources.map { cloud ->
+            val prev = existingById[cloud.id]
+            if (prev != null) {
+                cloud.copy(
+                    enabled = prev.enabled,
+                    lastCount = if (prev.lastCount > 0) prev.lastCount else cloud.lastCount,
+                    lastOk = prev.lastOk
+                )
+            } else {
+                cloud
+            }
+        }
+        val customOnly = existingSources.filter { !it.builtin && cloudSources.none { c -> c.id == it.id } }
+        return mergedCloud + customOnly
+    }
+
+    /**
+     * Fetches the latest GitHub Actions daily curated manifest (sources/manifest.json)
+     * via China-accelerated mirrors and refreshes both TVBox VOD sites and Live sources.
+     */
+    fun syncCloudSources(silent: Boolean = false) {
+        if (_uiState.value.isSyncingCloudManifest) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncingCloudManifest = true) }
+            val manifest = repo.fetchCloudSourceManifest()
+            if (manifest != null) {
+                val disabledVodIds = repo.loadDisabledVodSiteIds()
+                val nextVodSites = if (manifest.vodSites.isNotEmpty()) {
+                    manifest.vodSites.map { site ->
+                        site.copy(enabled = site.id !in disabledVodIds)
+                    }
+                } else {
+                    _uiState.value.vodSites
+                }
+
+                val nextLiveSources = if (manifest.liveSources.isNotEmpty()) {
+                    mergeCloudLiveSources(manifest.liveSources, _uiState.value.liveSources).also {
+                        repo.saveLiveSources(it)
+                    }
+                } else {
+                    _uiState.value.liveSources
+                }
+
+                val prevActiveId = _uiState.value.activeVodSiteId
+                val nextActiveVod = nextVodSites.find { it.id == prevActiveId && it.enabled }
+                    ?: nextVodSites.firstOrNull { it.enabled }
+                    ?: nextVodSites.first()
+
+                val shouldReloadVod = !silent || _uiState.value.vodItems.isEmpty() || nextActiveVod.id != prevActiveId
+
+                _uiState.update { st ->
+                    st.copy(
+                        vodSites = nextVodSites,
+                        activeVodSiteId = nextActiveVod.id,
+                        liveSources = nextLiveSources,
+                        cloudSourceUpdatedAt = manifest.updatedAt,
+                        isSyncingCloudManifest = false
+                    )
+                }
+
+                if (shouldReloadVod && _uiState.value.submittedVodSearch.isBlank()) {
+                    loadVodBySite(nextActiveVod, typeId = "")
+                }
+                if (!silent) {
+                    showToast("已同步 GitHub 云端最新源（${nextVodSites.size} 点播 · ${nextLiveSources.size} 直播）")
+                    syncLiveChannels()
+                }
+            } else {
+                _uiState.update { it.copy(isSyncingCloudManifest = false) }
+                if (!silent) {
+                    showToast("云端源同步失败，当前继续使用本地优选缓存")
+                }
+            }
+        }
+    }
+
+    fun toggleVodSite(siteId: String) {
+        val current = _uiState.value.vodSites
+        val target = current.find { it.id == siteId } ?: return
+        val enabledCount = current.count { it.enabled }
+        if (target.enabled && enabledCount <= 1) {
+            showToast("请至少保留一个启用的点播源")
+            return
+        }
+        val next = current.map { if (it.id == siteId) it.copy(enabled = !it.enabled) else it }
+        repo.saveDisabledVodSiteIds(next.filterNot { it.enabled }.map { it.id }.toSet())
+        val nextActiveId = if (_uiState.value.activeVodSiteId == siteId && target.enabled) {
+            next.firstOrNull { it.enabled }?.id ?: _uiState.value.activeVodSiteId
+        } else {
+            _uiState.value.activeVodSiteId
+        }
+        _uiState.update { it.copy(vodSites = next, activeVodSiteId = nextActiveId) }
     }
 
     // -------------------------------------------------------------------------

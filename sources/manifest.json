@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "maintainedBy": "OpenTV GitHub Actions Daily Curator",
+  "updatedAt": "2026-11-29T04:19:21.139Z",
+  "updatedAtBeijing": "2026-11-29 12:19",
+  "vodCount": 12,
+  "liveCount": 7,
+  "vodSites": [
+    {
+      "id": "vod-suoni",
+      "name": "索尼资源",
+      "api": "https://suoniapi.com/api.php/provide/vod/",
+      "description": "稳定高速 m3u8 资源线路，支持全网聚合搜索",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 43,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-wujin",
+      "name": "无尽资源",
+      "api": "https://api.wujinapi.me/api.php/provide/vod/",
+      "description": "海量剧集与动漫片库，原生 m3u8 播放源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 60,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-zuida",
+      "name": "最大资源",
+      "api": "https://api.zuidapi.com/api.php/provide/vod/",
+      "description": "大容量 m3u8 影视库，备用搜片与换源通道",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 66,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-jisu",
+      "name": "极速资源",
+      "api": "https://jszyapi.com/api.php/provide/vod/",
+      "description": "低延迟 m3u8 采集源，适合电视大屏快速起播",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 68,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-haohua",
+      "name": "豪华资源",
+      "api": "https://hhzyapi.com/api.php/provide/vod/",
+      "description": "热播影视与综艺更新稳定，原生 HLS 播放流畅",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 122,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-jinying",
+      "name": "金鹰资源",
+      "api": "https://jyzyapi.com/provide/vod/",
+      "description": "老牌稳定 TVBox 点播线路，支持全网聚合搜片",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 146,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-baofeng",
+      "name": "暴风资源",
+      "api": "https://bfzyapi.com/api.php/provide/vod/",
+      "description": "高速直连点播源，覆盖热播国剧、美剧与动漫",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 246,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-hongniu",
+      "name": "红牛资源",
+      "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
+      "description": "老牌 TVBox 采集线路，高清片源更新及时",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 302,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-360",
+      "name": "360 资源",
+      "api": "https://360zy.com/api.php/provide/vod/",
+      "description": "高可用 TVBox 主力高清采集源，院线与热剧更新快",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 388,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-subo",
+      "name": "速播资源",
+      "api": "https://subocaiji.com/api.php/provide/vod/",
+      "description": "秒播级 m3u8 直连影视线路，多端兼容性好",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 398,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-ikun",
+      "name": "爱坤资源",
+      "api": "https://ikunzyapi.com/api.php/provide/vod/",
+      "description": "稳定高清 m3u8 点播源，剧集与综艺覆盖全面",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 407,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-liangzi",
+      "name": "量子资源",
+      "api": "https://cj.lziapi.com/api.php/provide/vod/",
+      "description": "稳定高并发 m3u8 资源站，剧集分类工整",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 441,
+      "sampleCount": 20
+    }
+  ],
+  "liveSources": [
+    {
+      "id": "mytvb-official",
+      "name": "MyTVB 官方频道表 (tv2.json)",
+      "url": "https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json",
+      "description": "同步 qianxuntudou-ops/MyTVB 官方 tv2.json 直连高清台、频道分组与高清台标",
+      "format": "tvbox-json",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 152,
+      "channelCount": 155
+    },
+    {
+      "id": "guovin-ipv4",
+      "name": "Guovin 每日测速源 (IPv4)",
+      "url": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
+      "description": "每日自动测速过滤的央视 CCTV、各省卫视与地方台 IPv4 高清直连源",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 142,
+      "channelCount": 473
+    },
+    {
+      "id": "suxuang-myiptv",
+      "name": "myIPTV 央视卫视全套 (IPv4)",
+      "url": "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
+      "description": "大容量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路备份",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 154,
+      "channelCount": 1212
+    },
+    {
+      "id": "yang-gather",
+      "name": "YanG-1989 央视卫视聚合源",
+      "url": "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
+      "description": "长期维护的经典央视、卫视与综合频道聚合源",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 137,
+      "channelCount": 123
+    },
+    {
+      "id": "aptv-hd",
+      "name": "APTV 港澳台与高清精选",
+      "url": "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
+      "description": "画质清晰、分类工整的央视、卫视与港澳台高清源",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 45,
+      "channelCount": 119
+    },
+    {
+      "id": "fanmingming-cn",
+      "name": "范明明国内直连源 (.cn)",
+      "url": "https://live.fanmingming.cn/tv/m3u/ipv6.m3u",
+      "description": "国内直连 .cn 域名托管，CCTV 与卫视高清源",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 73,
+      "channelCount": 82
+    },
+    {
+      "id": "featured-global",
+      "name": "精选 24h 直连高清台",
+      "url": "builtin://featured",
+      "description": "内置 24 小时开放高清公共直播流（CGTN / NHK / DW / Red Bull 等）",
+      "format": "auto",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1,
+      "channelCount": 8
+    }
+  ]
+}

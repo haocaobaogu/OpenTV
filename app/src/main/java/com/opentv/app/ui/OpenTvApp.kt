@@ -1034,7 +1034,7 @@ private fun VodScreen(
                 contentPadding = PaddingValues(end = 10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(uiState.vodSites, key = { it.id }) { site ->
+                items(uiState.vodSites.filter { it.enabled }, key = { it.id }) { site ->
                     val active = site.id == uiState.activeVodSiteId && uiState.submittedVodSearch.isBlank()
                     TvFocusCard(
                         onClick = { viewModel.selectVodSite(site) },
@@ -2346,7 +2346,7 @@ private fun KtvScreen(
 }
 
 // =============================================================================
-// Tab 4: Live Source Warehouse (MyTVB + High-Speed M3U + Custom Source)
+// Tab 4: GitHub Cloud Auto-Curated Source Center (Zero User Maintenance)
 // =============================================================================
 
 @Composable
@@ -2354,169 +2354,283 @@ private fun SourcesScreen(
     uiState: OpenTvUiState,
     viewModel: OpenTvViewModel
 ) {
-    var customName by remember { mutableStateOf("") }
-    var customUrl by remember { mutableStateOf("") }
+    var selectedSection by remember { mutableIntStateOf(0) } // 0 = TVBox VOD, 1 = Live TV
+    val enabledVodCount = uiState.vodSites.count { it.enabled }
+    val enabledLiveCount = uiState.liveSources.count { it.enabled }
+    val isSyncingAny = uiState.isSyncingCloudManifest || uiState.isSyncingLive
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 36.dp, vertical = 18.dp)
+            .padding(horizontal = 36.dp, vertical = 16.dp)
     ) {
+        // Frosted-Glass Cloud Auto-Maintenance Banner Card
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                Text(
-                    text = "直播线路与电视源仓库",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "内置 MyTVB 官方 tv2.json 与国内多套测速镜像直播源，支持导入自定义 M3U / TXT",
-                    color = TvTextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-            TvActionButton(
-                label = if (uiState.isSyncingLive) "正在同步..." else "立即同步全部直播源",
-                primary = true,
-                onClick = { viewModel.syncLiveChannels() }
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Shape16)
-                .background(TvSurface)
-                .border(1.dp, TvBorderSubtle, Shape16)
-                .padding(14.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .width(180.dp)
-                    .clip(Shape10)
-                    .background(Color(0x16FFFFFF))
-                    .padding(horizontal = 12.dp, vertical = 9.dp)
-            ) {
-                if (customName.isEmpty()) Text("自定义源名称", color = TvTextSecondary, fontSize = 12.sp)
-                BasicTextField(
-                    value = customName,
-                    onValueChange = { customName = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                    cursorBrush = SolidColor(TvAccentBlue),
-                    modifier = Modifier.fillMaxWidth()
+                .clip(Shape18)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xDD111B2E), Color(0xCC0D1626))
+                    )
                 )
+                .border(1.dp, Color(0x3838BDF8), Shape18)
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "GitHub 云端自动维护源中心",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "每日自动测速优选 · 免手动维护",
+                        color = Color(0xFF6EE7B7),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(Shape10)
+                            .background(Color(0x2210B981))
+                            .border(1.dp, Color(0x4410B981), Shape10)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "由 OpenTV GitHub Actions 每日定时实测并筛选高速 TVBox 点播源与高清直播源，开机自动下发，无需手动寻找或配置源。",
+                    color = Color(0xCCCBD5E1),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "云端更新时间：${uiState.cloudSourceUpdatedAt.ifBlank { "内置离线优选（开机自动更新）" }}",
+                        color = Color(0xFF7DD3FC),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "点播源 $enabledVodCount/${uiState.vodSites.size} 路  ·  直播源 $enabledLiveCount/${uiState.liveSources.size} 路",
+                        color = TvTextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(Shape10)
-                    .background(Color(0x16FFFFFF))
-                    .padding(horizontal = 12.dp, vertical = 9.dp)
-            ) {
-                if (customUrl.isEmpty()) Text("输入 http:// 或 https:// 结尾的 .m3u / .txt / tv2.json 地址", color = TvTextSecondary, fontSize = 12.sp)
-                BasicTextField(
-                    value = customUrl,
-                    onValueChange = { customUrl = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                    cursorBrush = SolidColor(TvAccentBlue),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            Spacer(Modifier.width(20.dp))
 
             TvActionButton(
-                label = "添加并同步",
-                onClick = {
-                    viewModel.addCustomLiveSource(customName, customUrl)
-                    customName = ""
-                    customUrl = ""
-                }
+                label = if (isSyncingAny) "正在同步云端..." else "立即同步云端最新源",
+                primary = true,
+                onClick = { viewModel.syncCloudSources(silent = false) }
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth()
+        // Clean Sub-Tab Switcher: TVBox VOD Sources vs High-Speed Live Sources
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(uiState.liveSources, key = { it.id }) { src ->
+            listOf(
+                0 to "云端优选 TVBox 点播源 (${uiState.vodSites.size})",
+                1 to "云端托管高清直播源 (${uiState.liveSources.size})"
+            ).forEach { (idx, title) ->
+                val active = selectedSection == idx
                 TvFocusCard(
-                    onClick = { viewModel.toggleLiveSource(src.id) },
-                    shape = Shape16,
-                    containerColor = TvSurface,
-                    focusedColor = TvSurfaceRaised,
-                    selected = src.enabled,
-                    focusScale = 1.02f,
-                    modifier = Modifier.fillMaxWidth()
-                ) { _ ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = src.name,
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                if (src.lastCount > 0) {
-                                    Spacer(Modifier.width(10.dp))
+                    onClick = { selectedSection = idx },
+                    shape = Shape12,
+                    containerColor = if (active) Color(0x3038BDF8) else Color(0x16FFFFFF),
+                    focusedColor = Color.White,
+                    selected = active,
+                    focusScale = 1.04f
+                ) { focused ->
+                    Text(
+                        text = title,
+                        color = if (focused) Color(0xFF070A10) else if (active) Color.White else TvTextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (selectedSection == 0) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                itemsIndexed(uiState.vodSites, key = { _, s -> s.id }) { idx, site ->
+                    TvFocusCard(
+                        onClick = { viewModel.toggleVodSite(site.id) },
+                        shape = Shape16,
+                        containerColor = TvSurface,
+                        focusedColor = TvSurfaceRaised,
+                        selected = site.enabled,
+                        focusScale = 1.015f,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { _ ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     Text(
-                                        text = "${src.lastCount} 条线路",
-                                        color = TvAccentEmerald,
-                                        fontSize = 11.sp
+                                        text = "#${idx + 1}",
+                                        color = Color(0xFF7DD3FC),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                    Text(
+                                        text = site.name,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (site.latencyMs > 0) {
+                                        Text(
+                                            text = "${site.latencyMs}ms · 实测可播",
+                                            color = TvAccentEmerald,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(Shape10)
+                                                .background(Color(0x1E10B981))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "云端托管",
+                                            color = Color(0xFF93C5FD),
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = site.description,
+                                    color = TvTextSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Spacer(Modifier.height(3.dp))
+
+                            Spacer(Modifier.width(16.dp))
+
                             Text(
-                                text = src.description,
-                                color = TvTextSecondary,
+                                text = if (site.enabled) "已启用" else "已停用",
+                                color = if (site.enabled) TvBgDeep else TvTextSecondary,
                                 fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = src.url,
-                                color = Color(0x8894A3B8),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(Shape10)
+                                    .background(if (site.enabled) Color.White else Color(0x18FFFFFF))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
-
-                        Spacer(Modifier.width(16.dp))
-
-                        Text(
-                            text = if (src.enabled) "已启用" else "已停用",
-                            color = if (src.enabled) TvBgDeep else TvTextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                items(uiState.liveSources, key = { it.id }) { src ->
+                    TvFocusCard(
+                        onClick = { viewModel.toggleLiveSource(src.id) },
+                        shape = Shape16,
+                        containerColor = TvSurface,
+                        focusedColor = TvSurfaceRaised,
+                        selected = src.enabled,
+                        focusScale = 1.015f,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { _ ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
-                                .clip(Shape10)
-                                .background(if (src.enabled) Color.White else Color(0x18FFFFFF))
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = src.name,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (src.lastCount > 0) {
+                                        Text(
+                                            text = "${src.lastCount} 条线路",
+                                            color = TvAccentEmerald,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(Shape10)
+                                                .background(Color(0x1E10B981))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    if (src.latencyMs > 0) {
+                                        Text(
+                                            text = "${src.latencyMs}ms",
+                                            color = Color(0xFF93C5FD),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = src.description,
+                                    color = TvTextSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(Modifier.width(16.dp))
+
+                            Text(
+                                text = if (src.enabled) "已启用" else "已停用",
+                                color = if (src.enabled) TvBgDeep else TvTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(Shape10)
+                                    .background(if (src.enabled) Color.White else Color(0x18FFFFFF))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }

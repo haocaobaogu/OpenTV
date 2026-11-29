@@ -28,7 +28,8 @@ data class LiveSource(
     val enabled: Boolean = true,
     val builtin: Boolean = true,
     val lastCount: Int = 0,
-    val lastOk: Boolean? = null
+    val lastOk: Boolean? = null,
+    val latencyMs: Int = 0
 )
 
 data class LiveChannel(
@@ -46,7 +47,15 @@ data class VodSite(
     val api: String,
     val description: String,
     val enabled: Boolean = true,
-    val builtin: Boolean = true
+    val builtin: Boolean = true,
+    val latencyMs: Int = 0,
+    val sampleCount: Int = 0
+)
+
+data class CloudSourceManifest(
+    val updatedAt: String,
+    val vodSites: List<VodSite>,
+    val liveSources: List<LiveSource>
 )
 
 data class VodCategory(

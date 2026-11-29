@@ -3,6 +3,7 @@ package com.opentv.app.data
 import android.content.Context
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.CloudSourceManifest
 import com.opentv.app.model.KtvLyricLine
 import com.opentv.app.model.KtvSong
 import com.opentv.app.model.LiveChannel
@@ -46,6 +47,8 @@ class OpenTvRepository(context: Context) {
 
     companion object {
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
+        private const val CLOUD_MANIFEST_URL =
+            "https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
         private const val MYTVB_TV2_URL =
             "https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json"
         private const val MYTVB_LOGO_BASE =
@@ -276,6 +279,106 @@ class OpenTvRepository(context: Context) {
 
     fun clearVodHistory() {
         prefs.edit().remove("vod_history_json").apply()
+    }
+
+    fun loadDisabledVodSiteIds(): Set<String> =
+        prefs.getStringSet("disabled_vod_sites", emptySet())?.toSet() ?: emptySet()
+
+    fun saveDisabledVodSiteIds(ids: Set<String>) {
+        prefs.edit().putStringSet("disabled_vod_sites", ids).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // 0. GitHub Automated Cloud Source Manifest (Daily GitHub Actions Curator)
+    // -------------------------------------------------------------------------
+
+    fun loadCachedCloudManifest(): CloudSourceManifest? {
+        val raw = prefs.getString("cloud_manifest_json", null) ?: return null
+        return parseCloudSourceManifest(raw)
+    }
+
+    suspend fun fetchCloudSourceManifest(): CloudSourceManifest? = withContext(Dispatchers.IO) {
+        val candidates = buildGithubMirrors(CLOUD_MANIFEST_URL)
+        for (url in candidates) {
+            val raw = runCatching {
+                httpGetText(url, timeoutMs = 7000, maxBytes = 1024 * 1024)
+            }.getOrNull()
+            if (!raw.isNullOrBlank()) {
+                val parsed = parseCloudSourceManifest(raw)
+                if (parsed != null && (parsed.vodSites.isNotEmpty() || parsed.liveSources.isNotEmpty())) {
+                    prefs.edit().putString("cloud_manifest_json", raw).apply()
+                    TvDiagnostics.log(
+                        "CLOUD",
+                        "Synced cloud manifest (${parsed.updatedAt}): ${parsed.vodSites.size} VOD, ${parsed.liveSources.size} Live"
+                    )
+                    return@withContext parsed
+                }
+            }
+        }
+        null
+    }
+
+    private fun parseCloudSourceManifest(raw: String): CloudSourceManifest? {
+        return runCatching {
+            val root = JSONObject(raw.trim())
+            val updatedAt = root.optString("updatedAtBeijing", "").ifBlank {
+                root.optString("updatedAt", "")
+            }
+            val vodArr = root.optJSONArray("vodSites")
+            val vodList = mutableListOf<VodSite>()
+            if (vodArr != null) {
+                for (i in 0 until vodArr.length()) {
+                    val o = vodArr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val name = o.optString("name", "").trim()
+                    val api = o.optString("api", "").trim()
+                    if (id.isEmpty() || name.isEmpty() || !api.startsWith("http")) continue
+                    vodList.add(
+                        VodSite(
+                            id = id,
+                            name = name,
+                            api = api,
+                            description = o.optString("description", "GitHub 云端每日优选 TVBox 高清源"),
+                            enabled = o.optBoolean("enabled", true),
+                            builtin = true,
+                            latencyMs = o.optInt("latencyMs", 0),
+                            sampleCount = o.optInt("sampleCount", 0)
+                        )
+                    )
+                }
+            }
+
+            val liveArr = root.optJSONArray("liveSources")
+            val liveList = mutableListOf<LiveSource>()
+            if (liveArr != null) {
+                for (i in 0 until liveArr.length()) {
+                    val o = liveArr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val name = o.optString("name", "").trim()
+                    val url = o.optString("url", "").trim()
+                    if (id.isEmpty() || name.isEmpty() || url.isEmpty()) continue
+                    liveList.add(
+                        LiveSource(
+                            id = id,
+                            name = name,
+                            url = url,
+                            description = o.optString("description", "GitHub 云端每日测速高清直播源"),
+                            enabled = o.optBoolean("enabled", true),
+                            builtin = true,
+                            lastCount = o.optInt("channelCount", 0),
+                            latencyMs = o.optInt("latencyMs", 0)
+                        )
+                    )
+                }
+            }
+
+            if (vodList.isEmpty() && liveList.isEmpty()) null
+            else CloudSourceManifest(
+                updatedAt = updatedAt,
+                vodSites = vodList,
+                liveSources = liveList
+            )
+        }.getOrNull()
     }
 
     // -------------------------------------------------------------------------
