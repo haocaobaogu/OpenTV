@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.MediaCodecList
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,25 +30,31 @@ import androidx.annotation.OptIn
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.opentv.app.server.LocalApiServer
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * OpenTV v0.0.1 Hybrid Native Android TV Host:
- * - Bottom Layer: Hardware-accelerated Media3 ExoPlayer (HLS / MPEG-TS / MP4 / HEVC 4K decoding)
- * - Top Layer: Hardware-accelerated transparent Chromium WebView rendering the EXACT same
- *   React + Tailwind + Framer Motion + Lucide TV UI as the Web Preview via LocalApiServer.
- * - Full TV Remote D-Pad / OK / Back / Menu / Media key forwarding into the React Spatial Focus Engine.
+ * OpenTV v0.1.0 Hybrid Native Android TV Host:
+ * - Bottom Layer: Reused warm hardware-accelerated Media3 ExoPlayer with cross-protocol HTTP redirects,
+ *   safe TV buffer durations, and gentle cross-channel loudness balance.
+ * - Top Layer: Hardware-accelerated transparent Chromium WebView rendering the exact same
+ *   React + Tailwind + Framer Motion TV UI as the Web Preview via LocalApiServer.
+ * - Built-in hardware decoder self-check and LAN diagnostic log viewer (no casting).
  */
 @OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
@@ -56,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var webView: WebView
     private var exoPlayer: ExoPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
 
     @Volatile
     private var nativeVideoActive = false
@@ -69,7 +78,7 @@ class MainActivity : ComponentActivity() {
             if (nativeVideoActive && player != null) {
                 val posSec = (player.currentPosition.coerceAtLeast(0L)) / 1000.0
                 val rawDur = player.duration
-                val durSec = if (rawDur > 0L && rawDur != androidx.media3.common.C.TIME_UNSET) {
+                val durSec = if (rawDur > 0L && rawDur != C.TIME_UNSET) {
                     rawDur / 1000.0
                 } else 0.0
                 val bufSec = (player.bufferedPosition.coerceAtLeast(0L)) / 1000.0
@@ -89,32 +98,58 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Fullscreen immersive 10-foot TV display
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // Fullscreen immersive 10-foot TV display (defensive on Android 9 TV ROMs)
+        runCatching {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                hide(WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
 
-        // 1. Boot embedded zero-dependency local web & API engine (127.0.0.1:28765)
-        localServer = LocalApiServer(assets)
+        // 1. Boot embedded local web, API & LAN diagnostic log engine
+        localServer = LocalApiServer(assets).apply {
+            setDiagnosticsProvider { buildDeviceDiagnostics() }
+        }
         serverPort = localServer.start()
+        localServer.appendLog(
+            "BOOT",
+            "OpenTV v${LocalApiServer.APP_VERSION} started on ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}), port=$serverPort"
+        )
 
-        // 2. Initialize Media3 ExoPlayer with tuned TV buffer parameters
+        // 2. Initialize reusable Media3 ExoPlayer with strictly valid TV buffer invariants:
+        //    maxBufferMs (25000) >= minBufferMs (6000) >= bufferForPlaybackAfterRebufferMs (2500) >= bufferForPlaybackMs (1000)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(1500, 18000, 1000, 2000)
+            .setBufferDurationsMs(6000, 25000, 1000, 2500)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(8000)
+            .setReadTimeoutMs(12000)
+            .setUserAgent("Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
         exoPlayer = ExoPlayer.Builder(this)
             .setLoadControl(loadControl)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(httpDataSourceFactory))
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         when (playbackState) {
-                            Player.STATE_BUFFERING -> emitNativeEvent(JSONObject().put("type", "buffering"))
+                            Player.STATE_BUFFERING -> {
+                                emitNativeEvent(JSONObject().put("type", "buffering"))
+                            }
                             Player.STATE_READY -> {
                                 if (playWhenReady) {
                                     emitNativeEvent(JSONObject().put("type", "playing"))
@@ -122,7 +157,9 @@ class MainActivity : ComponentActivity() {
                                     emitNativeEvent(JSONObject().put("type", "paused"))
                                 }
                             }
-                            Player.STATE_ENDED -> emitNativeEvent(JSONObject().put("type", "ended"))
+                            Player.STATE_ENDED -> {
+                                emitNativeEvent(JSONObject().put("type", "ended"))
+                            }
                             Player.STATE_IDLE -> Unit
                         }
                     }
@@ -138,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
                     override fun onVideoSizeChanged(videoSize: VideoSize) {
                         if (videoSize.width > 0 && videoSize.height > 0) {
+                            localServer.appendLog("VIDEO", "Decoded ${videoSize.width}x${videoSize.height}")
                             emitNativeEvent(JSONObject().apply {
                                 put("type", "videoSize")
                                 put("width", videoSize.width)
@@ -146,10 +184,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        attachCrossChannelLoudnessBalance(audioSessionId)
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
+                        val codeName = error.errorCodeName ?: "PLAYBACK_ERROR"
+                        localServer.appendLog("EXO_ERR", "$codeName: ${error.cause?.message ?: error.message ?: "unknown"}")
                         emitNativeEvent(JSONObject().apply {
                             put("type", "error")
-                            put("message", error.errorCodeName ?: "视频流加载失败")
+                            put("message", codeName)
                         })
                     }
                 })
@@ -206,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 setSupportZoom(false)
                 cacheMode = WebSettings.LOAD_DEFAULT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    safeBrowsingEnabled = false
+                    runCatching { safeBrowsingEnabled = false }
                 }
             }
 
@@ -242,6 +286,75 @@ class MainActivity : ComponentActivity() {
                 dispatchJsKey("Escape", "Escape")
             }
         })
+    }
+
+    /**
+     * Gentle cross-channel loudness equalizer so switching between quiet and loud TV channels
+     * stays comfortable on living-room speakers; safely ignored if the TV HAL omits AudioEffect.
+     */
+    private fun attachCrossChannelLoudnessBalance(audioSessionId: Int) {
+        if (audioSessionId <= 0 || audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+        runCatching {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                setTargetGain(200) // +2.0 dB gentle floor normalization
+                enabled = true
+            }
+        }
+    }
+
+    /**
+     * Real hardware decoder self-check (inspired by MyTVB CodecInfoFragment).
+     */
+    private fun buildDeviceDiagnostics(): JSONObject {
+        val codecChecks = listOf(
+            Triple("H.264 / AVC", "video/avc", "1080P"),
+            Triple("H.265 / HEVC", "video/hevc", "4K"),
+            Triple("VP9", "video/x-vnd.on2.vp9", "4K"),
+            Triple("AV1", "video/av01", "4K")
+        )
+        val codecsJson = JSONArray()
+        val codecInfos = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos }
+            .getOrDefault(emptyArray())
+
+        for ((label, mime, defaultMax) in codecChecks) {
+            var hasHardware = false
+            var maxRes = ""
+            for (info in codecInfos) {
+                if (info.isEncoder) continue
+                if (!info.supportedTypes.any { it.equals(mime, ignoreCase = true) }) continue
+                val nameLower = info.name.lowercase()
+                val isSoftware = nameLower.startsWith("omx.google.") ||
+                    nameLower.startsWith("c2.android.") ||
+                    nameLower.contains(".sw.") ||
+                    nameLower.contains("ffmpeg")
+                if (!isSoftware) {
+                    hasHardware = true
+                    val caps = runCatching { info.getCapabilitiesForType(mime)?.videoCapabilities }.getOrNull()
+                    val maxW = caps?.supportedWidths?.upper ?: 0
+                    val maxH = caps?.supportedHeights?.upper ?: 0
+                    maxRes = when {
+                        maxW >= 3840 || maxH >= 2160 -> "4K"
+                        maxW >= 1920 || maxH >= 1080 -> "1080P"
+                        maxW > 0 -> "${maxW}×${maxH}"
+                        else -> defaultMax
+                    }
+                    break
+                }
+            }
+            codecsJson.put(JSONObject().apply {
+                put("name", label)
+                put("hardware", hasHardware)
+                if (maxRes.isNotEmpty()) put("maxResolution", maxRes)
+            })
+        }
+
+        return JSONObject().apply {
+            put("appVersion", LocalApiServer.APP_VERSION)
+            put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+            put("osVersion", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            put("codecs", codecsJson)
+        }
     }
 
     private fun handleExternalNavigation(uri: Uri): Boolean {
@@ -310,6 +423,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         nativeVideoActive = false
         mainHandler.removeCallbacks(progressTicker)
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
         runCatching { exoPlayer?.release() }
         exoPlayer = null
         if (::webView.isInitialized) {
@@ -337,6 +452,7 @@ class MainActivity : ComponentActivity() {
             playbackRate: Float,
             highestQuality: Boolean
         ) {
+            localServer.appendLog("PLAY", "[$mode] ${url.take(120)}")
             mainHandler.post {
                 val player = exoPlayer ?: return@post
                 nativeVideoActive = true
@@ -344,6 +460,7 @@ class MainActivity : ComponentActivity() {
                 applyAspectMode(aspectMode)
                 applyQualityPreference(player, highestQuality)
 
+                // Reuse single warm ExoPlayer instance without tearing down decoders
                 player.stop()
                 player.clearMediaItems()
                 player.setMediaItem(MediaItem.fromUri(url))
@@ -463,11 +580,7 @@ class MainActivity : ComponentActivity() {
 
         private fun applyQualityPreference(player: ExoPlayer, highestQuality: Boolean) {
             val builder = player.trackSelectionParameters.buildUpon()
-            if (highestQuality) {
-                builder.setForceHighestSupportedBitrate(true)
-            } else {
-                builder.setForceHighestSupportedBitrate(false)
-            }
+            builder.setForceHighestSupportedBitrate(highestQuality)
             player.trackSelectionParameters = builder.build()
         }
     }

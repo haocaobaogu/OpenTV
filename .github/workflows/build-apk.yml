@@ -80,18 +80,31 @@ jobs:
           path: dist-apk/*.apk
           retention-days: 30
 
-      - name: Publish GitHub Release with direct APK download
+      - name: Publish GitHub Release with direct APK download and version.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           TAG="${{ steps.version.outputs.tag }}"
-          NOTES="OpenTV ${TAG}（SemVer 语义化版本）：全新混合原生大屏架构，电视安装后与预览 100% 像素与动效一致。内嵌完整 React + Tailwind + Framer Motion 玻璃态动效引擎与零依赖本地 API 引擎（内置国内高速直播源镜像、TVBox 点播聚合、KTV 高清 MV/原唱伴奏消音、在线字幕与定时童锁），底层由硬件加速 Media3 ExoPlayer 负责 4K/HLS/MPEG-TS 硬解，纯遥控器方向键 1:1 焦点导航。"
+          REPO="${{ github.repository }}"
+          PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          NOTES="OpenTV ${TAG}：修复部分 Android 9 电视启动闪退（ExoPlayer 缓冲阈值校验）、升级无边框丝滑流体光环缓冲动画、支持跨频道音量均衡与直播死链 9 秒自动熔断切换、内置本机硬件解码自检与局域网实时诊断日志、新增独立 version.json 国内镜像加速检测更新与 Baseline Profiles 冷启动加速。"
+          cat > dist-apk/version.json <<EOF
+          {
+            "version": "${VERSION}",
+            "tag": "${TAG}",
+            "releaseName": "OpenTV ${TAG}",
+            "releaseNotes": "${NOTES}",
+            "publishedAt": "${PUBLISHED_AT}",
+            "downloadUrl": "https://github.com/${REPO}/releases/download/${TAG}/OpenTV-release.apk",
+            "releaseUrl": "https://github.com/${REPO}/releases/tag/${TAG}"
+          }
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" --clobber
+            gh release upload "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" dist-apk/version.json --clobber
             gh release edit "$TAG" --title "OpenTV ${TAG}" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" \
+            gh release create "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" dist-apk/version.json \
               --title "OpenTV ${TAG}" \
               --notes "$NOTES" \
               --latest

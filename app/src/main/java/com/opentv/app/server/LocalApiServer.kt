@@ -9,16 +9,21 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.Charset
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
@@ -33,7 +38,7 @@ import java.util.zip.GZIPInputStream
 class LocalApiServer(private val assets: AssetManager) {
 
     companion object {
-        const val APP_VERSION = "0.0.1"
+        const val APP_VERSION = "0.1.0"
         private const val PREFERRED_PORT = 28765
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
 
@@ -71,27 +76,63 @@ class LocalApiServer(private val assets: AssetManager) {
         private set
 
     private val ktvChartCache = ConcurrentHashMap<String, Pair<Long, JSONArray>>()
+    private val logRing = ConcurrentLinkedDeque<String>()
+
+    @Volatile
+    private var diagnosticsProvider: (() -> JSONObject)? = null
 
     @Volatile
     private var updateCache: Pair<Long, JSONObject>? = null
 
+    fun setDiagnosticsProvider(provider: () -> JSONObject) {
+        diagnosticsProvider = provider
+    }
+
+    fun appendLog(tag: String, message: String) {
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val line = "[$ts][$tag] $message"
+        logRing.addLast(line)
+        while (logRing.size > 200) {
+            logRing.pollFirst()
+        }
+    }
+
+    private fun getLanIpAddress(): String? {
+        return runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                        return@runCatching addr.hostAddress
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
     fun start(): Int {
         if (running && serverSocket != null) return port
-        val loopback = InetAddress.getByName("127.0.0.1")
+        val bindAddr = runCatching { InetAddress.getByName("0.0.0.0") }
+            .getOrElse { InetAddress.getByName("127.0.0.1") }
         var bound: ServerSocket? = null
         for (candidate in PREFERRED_PORT..(PREFERRED_PORT + 10)) {
             try {
-                bound = ServerSocket(candidate, 50, loopback).apply {
+                bound = ServerSocket(candidate, 64, bindAddr).apply {
                     reuseAddress = true
                 }
                 port = candidate
                 break
             } catch (_: Throwable) {
-                // Try next deterministic localhost port
+                // Try next deterministic port
             }
         }
         if (bound == null) {
-            bound = ServerSocket(0, 50, loopback)
+            bound = ServerSocket(0, 64, bindAddr)
             port = bound.localPort
         }
         serverSocket = bound
@@ -296,6 +337,14 @@ class LocalApiServer(private val assets: AssetManager) {
 
                     path == "/api/probe" && method == "POST" -> {
                         handleProbe(bodyText, output)
+                    }
+
+                    path == "/api/system/diagnostics" && method == "GET" -> {
+                        handleSystemDiagnostics(output)
+                    }
+
+                    (path == "/lan" || path == "/lan/") && method == "GET" -> {
+                        handleLanLogPage(output)
                     }
 
                     path.startsWith("/api/") -> {
@@ -1581,7 +1630,7 @@ class LocalApiServer(private val assets: AssetManager) {
     }
 
     // -------------------------------------------------------------------------
-    // API 10: /api/updates/check
+    // API 10: /api/updates/check (China-accelerated version.json + GitHub API fallback)
     // -------------------------------------------------------------------------
 
     private fun handleUpdateCheck(force: Boolean, output: OutputStream) {
@@ -1591,6 +1640,57 @@ class LocalApiServer(private val assets: AssetManager) {
             return
         }
 
+        // 1. Prefer lightweight version.json via fast China mirrors + direct GitHub download
+        val manifestBase = "https://github.com/$GITHUB_REPO/releases/latest/download/version.json"
+        val manifestCandidates = listOf(
+            "https://ghfast.top/$manifestBase",
+            "https://gh-proxy.com/$manifestBase",
+            manifestBase
+        )
+
+        var manifestPayload: JSONObject? = null
+        for (url in manifestCandidates) {
+            val parsed = runCatching {
+                val txt = httpGetText(url, timeoutMs = 4500)
+                val obj = JSONObject(txt)
+                val latestVersion = normalizeSemver(obj.optString("version", obj.optString("tag", "")))
+                if (latestVersion == "0.0.0" && obj.optString("version", "").isBlank()) {
+                    return@runCatching null
+                }
+                val downloadUrl = obj.optString(
+                    "downloadUrl",
+                    "https://github.com/$GITHUB_REPO/releases/latest/download/OpenTV-release.apk"
+                )
+                val releaseUrl = obj.optString(
+                    "releaseUrl",
+                    "https://github.com/$GITHUB_REPO/releases/tag/v$latestVersion"
+                )
+                JSONObject().apply {
+                    put("currentVersion", APP_VERSION)
+                    put("latestVersion", latestVersion)
+                    put("hasUpdate", compareSemver(latestVersion, APP_VERSION) > 0)
+                    put("releaseName", obj.optString("releaseName", "OpenTV v$latestVersion"))
+                    put("releaseNotes", obj.optString("releaseNotes", "OpenTV 新版本已发布。"))
+                    put("publishedAt", obj.optString("publishedAt", "").takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                    put("downloadUrl", downloadUrl)
+                    put("releaseUrl", releaseUrl)
+                    put("checkedAt", System.currentTimeMillis())
+                    put("source", "release")
+                }
+            }.getOrNull()
+            if (parsed != null) {
+                manifestPayload = parsed
+                break
+            }
+        }
+
+        if (manifestPayload != null) {
+            updateCache = System.currentTimeMillis() to manifestPayload
+            sendJson(output, 200, manifestPayload)
+            return
+        }
+
+        // 2. Fallback to GitHub Releases REST API
         val ghHeaders = mapOf(
             "Accept" to "application/vnd.github+json",
             "User-Agent" to "OpenTV-Updater/$APP_VERSION",
@@ -1647,6 +1747,77 @@ class LocalApiServer(private val assets: AssetManager) {
             put("source", "local")
         }
         sendJson(output, 200, fallback)
+    }
+
+    // -------------------------------------------------------------------------
+    // API 10.5: /api/system/diagnostics & /lan (Hardware Codec & Live LAN Log Viewer)
+    // -------------------------------------------------------------------------
+
+    private fun handleSystemDiagnostics(output: OutputStream) {
+        val base = runCatching { diagnosticsProvider?.invoke() }.getOrNull() ?: JSONObject().apply {
+            put("appVersion", APP_VERSION)
+            put("deviceModel", "Android TV")
+            put("osVersion", "")
+            put("codecs", JSONArray())
+        }
+        val lanIp = getLanIpAddress()
+        base.put("lanUrl", if (lanIp != null) "http://$lanIp:$port/lan" else JSONObject.NULL)
+        val logsArr = JSONArray()
+        for (line in logRing) {
+            logsArr.put(line)
+        }
+        base.put("recentLogs", logsArr)
+        sendJson(output, 200, base)
+    }
+
+    private fun handleLanLogPage(output: OutputStream) {
+        val html = """
+            <!doctype html>
+            <html lang="zh-CN">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <title>OpenTV 局域网实时诊断日志</title>
+              <style>
+                body{margin:0;background:#07090d;color:#e5edf7;font-family:system-ui,-apple-system,sans-serif;padding:20px}
+                h1{font-size:18px;margin:0 0 6px}
+                .sub{color:#8fa1b8;font-size:13px;margin-bottom:16px}
+                .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+                .card{background:#101520;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px}
+                .k{font-size:12px;font-weight:600;color:#fff}
+                .v{font-size:11px;color:#93a4ba;margin-top:3px}
+                pre{background:#0c1018;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;font-size:12px;line-height:1.6;overflow:auto;max-height:70vh;white-space:pre-wrap;word-break:break-all}
+              </style>
+            </head>
+            <body>
+              <h1>OpenTV v$APP_VERSION 局域网诊断控制台</h1>
+              <div class="sub" id="meta">正在连接电视...</div>
+              <div class="grid" id="codecs"></div>
+              <pre id="logs">加载实时日志中...</pre>
+              <script>
+                function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+                async function poll(){
+                  try{
+                    const r = await fetch('/api/system/diagnostics');
+                    const d = await r.json();
+                    document.getElementById('meta').textContent = (d.deviceModel||'') + ' · ' + (d.osVersion||'') + ' · 每 3 秒自动刷新';
+                    const cEl = document.getElementById('codecs');
+                    cEl.innerHTML = (d.codecs||[]).map(c =>
+                      '<div class="card"><div class="k">' + esc(c.name) + '</div><div class="v">' +
+                      (c.hardware ? '硬件解码' : '软解/未支持') + (c.maxResolution ? ' · ' + esc(c.maxResolution) : '') +
+                      '</div></div>'
+                    ).join('');
+                    const logs = d.recentLogs || [];
+                    document.getElementById('logs').textContent = logs.length ? logs.join('\n') : '暂无运行日志';
+                  }catch(e){}
+                }
+                poll();
+                setInterval(poll, 3000);
+              </script>
+            </body>
+            </html>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        sendSimpleResponse(output, 200, "OK", "text/html; charset=utf-8", html)
     }
 
     // -------------------------------------------------------------------------

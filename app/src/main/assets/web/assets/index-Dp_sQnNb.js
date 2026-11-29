@@ -21239,6 +21239,78 @@ var Clock = createLucideIcon("clock", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Cpu = createLucideIcon("cpu", [
+	["path", {
+		d: "M12 20v2",
+		key: "1lh1kg"
+	}],
+	["path", {
+		d: "M12 2v2",
+		key: "tus03m"
+	}],
+	["path", {
+		d: "M17 20v2",
+		key: "1rnc9c"
+	}],
+	["path", {
+		d: "M17 2v2",
+		key: "11trls"
+	}],
+	["path", {
+		d: "M2 12h2",
+		key: "1t8f8n"
+	}],
+	["path", {
+		d: "M2 17h2",
+		key: "7oei6x"
+	}],
+	["path", {
+		d: "M2 7h2",
+		key: "asdhe0"
+	}],
+	["path", {
+		d: "M20 12h2",
+		key: "1q8mjw"
+	}],
+	["path", {
+		d: "M20 17h2",
+		key: "1fpfkl"
+	}],
+	["path", {
+		d: "M20 7h2",
+		key: "1o8tra"
+	}],
+	["path", {
+		d: "M7 20v2",
+		key: "4gnj0m"
+	}],
+	["path", {
+		d: "M7 2v2",
+		key: "1i4yhu"
+	}],
+	["rect", {
+		x: "4",
+		y: "4",
+		width: "16",
+		height: "16",
+		rx: "2",
+		key: "1vbyd7"
+	}],
+	["rect", {
+		x: "8",
+		y: "8",
+		width: "8",
+		height: "8",
+		rx: "1",
+		key: "z9xiuo"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Database = createLucideIcon("database", [
 	["ellipse", {
 		cx: "12",
@@ -22151,6 +22223,30 @@ var VolumeX = createLucideIcon("volume-x", [
 		y1: "9",
 		y2: "15",
 		key: "5ykzw1"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Wifi = createLucideIcon("wifi", [
+	["path", {
+		d: "M12 20h.01",
+		key: "zekei9"
+	}],
+	["path", {
+		d: "M2 8.82a15 15 0 0 1 20 0",
+		key: "dnpr2z"
+	}],
+	["path", {
+		d: "M5 12.859a10 10 0 0 1 14 0",
+		key: "1x1e6c"
+	}],
+	["path", {
+		d: "M8.5 16.429a5 5 0 0 1 7 0",
+		key: "1bycff"
 	}]
 ]);
 /**
@@ -54361,9 +54457,9 @@ var CINEMA_EASE = [
 * Silky 60fps precision orbital fluid spinner (Apple TV / VisionOS inspired).
 * Uses GPU-composited SVG rotation + elastic dash breathing with a tapered luminous comet arc.
 */
-function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
+function CinemaSpinner({ size = 34, accent = "white", className = "" }) {
 	const gradId = accent === "blue" ? "cinema-arc-blue" : "cinema-arc-white";
-	const glowColor = accent === "blue" ? "rgba(96, 165, 250, 0.42)" : "rgba(226, 238, 255, 0.38)";
+	const glowColor = accent === "blue" ? "rgba(96, 165, 250, 0.38)" : "rgba(226, 238, 255, 0.34)";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: `relative inline-flex items-center justify-center shrink-0 ${className}`,
 		style: {
@@ -54373,7 +54469,7 @@ function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
 		"aria-hidden": "true",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "absolute inset-[-3px] rounded-full blur-[6px] pointer-events-none cinema-aura-breathe",
+				className: "absolute inset-[-4px] rounded-full blur-[8px] pointer-events-none cinema-aura-breathe",
 				style: { background: glowColor }
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
@@ -54412,7 +54508,7 @@ function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
 						cy: "22",
 						r: "18",
 						stroke: "currentColor",
-						className: accent === "blue" ? "text-blue-400/15" : "text-white/12",
+						className: accent === "blue" ? "text-blue-400/15" : "text-white/14",
 						strokeWidth: "2.4"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
@@ -54436,7 +54532,7 @@ function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
 					cx: "22",
 					cy: "22",
 					r: "11.5",
-					stroke: accent === "blue" ? "rgba(147,197,253,0.45)" : "rgba(255,255,255,0.34)",
+					stroke: accent === "blue" ? "rgba(147,197,253,0.45)" : "rgba(255,255,255,0.36)",
 					strokeWidth: "1.5",
 					strokeLinecap: "round",
 					strokeDasharray: "16 58"
@@ -54446,9 +54542,9 @@ function CinemaSpinner({ size = 32, accent = "white", className = "" }) {
 	});
 }
 /**
-* Cinema-grade floating glass buffering overlay for TvStreamPlayer.
-* Combines a dual-ring fluid comet spinner, optical specular glass rim,
-* crisp channel/title hierarchy, and a silky indeterminate light-beam track.
+* Borderless, frameless cinema buffering overlay for TvStreamPlayer.
+* Floats cleanly over the video canvas with a soft ambient radial scrim,
+* fluid dual-ring comet spinner, crisp drop-shadow typography, and an indeterminate light beam.
 */
 function CinemaBufferingLoader({ title, mode = "live", routeLabel }) {
 	const statusCopy = mode === "live" ? "正在缓冲高清直播流" : "正在加载高清视频流";
@@ -54465,56 +54561,47 @@ function CinemaBufferingLoader({ title, mode = "live", routeLabel }) {
 		},
 		exit: {
 			opacity: 0,
-			scale: .95,
+			scale: .96,
 			y: -4
 		},
 		transition: {
-			duration: .26,
+			duration: .24,
 			ease: CINEMA_EASE
 		},
 		className: "absolute inset-0 z-20 flex items-center justify-center pointer-events-none px-6",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "relative overflow-hidden rounded-[22px] bg-[#090D16]/80 border border-white/[0.13] backdrop-blur-2xl shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,255,255,0.04)_inset] px-6 py-4 min-w-[268px] max-w-[440px]",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "cinema-glass-sheen absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "relative flex items-center gap-4",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaSpinner, {
-						size: 36,
+			className: "relative flex flex-col items-center text-center max-w-[420px]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "pointer-events-none absolute -inset-x-16 -inset-y-12 rounded-full blur-3xl opacity-75",
+				style: { background: "radial-gradient(circle, rgba(6,10,18,0.82) 0%, rgba(6,10,18,0.42) 55%, rgba(6,10,18,0) 100%)" }
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "relative flex flex-col items-center",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaSpinner, {
+						size: 44,
 						accent: "white"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "min-w-0 flex-1",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "flex items-center gap-2 min-w-0",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "text-[15px] font-semibold tracking-wide text-white truncate",
-									children: title || "正在连接频道"
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-0.5 flex items-center gap-1.5 text-xs text-slate-300/80 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: statusCopy }), routeLabel ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									"aria-hidden": "true",
-									className: "text-white/30",
-									children: "·"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "truncate max-w-[140px] text-slate-300/70",
-									children: routeLabel
-								})] }) : null]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "relative mt-2.5 h-[2.5px] w-full overflow-hidden rounded-full bg-white/[0.1]",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "cinema-beam-glide absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/95 to-sky-200/80 shadow-[0_0_10px_rgba(255,255,255,0.65)]" })
-							})
-						]
-					})]
-				})
-			]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "mt-4 text-base font-semibold tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] truncate max-w-[360px]",
+						children: title || "正在连接频道"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-1 flex items-center justify-center gap-1.5 text-xs text-white/75 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] whitespace-nowrap",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: statusCopy }), routeLabel ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"aria-hidden": "true",
+							className: "text-white/35",
+							children: "·"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "truncate max-w-[160px] text-white/65",
+							children: routeLabel
+						})] }) : null]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "relative mt-3.5 h-[2px] w-44 overflow-hidden rounded-full bg-white/[0.14]",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "cinema-beam-glide absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/95 to-sky-200/80 shadow-[0_0_12px_rgba(255,255,255,0.7)]" })
+					})
+				]
+			})]
 		})
 	});
 }
@@ -54744,6 +54831,21 @@ function TvStreamPlayer({ mode = "live", streamUrl, title, subtitle, remoteHint,
 	}, [
 		isNativeTv,
 		onEnded,
+		onFatalError
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!streamUrl || !isBuffering || errorMsg || mode !== "live") return;
+		const stallTimer = window.setTimeout(() => {
+			setIsBuffering(false);
+			setErrorMsg("当前线路连接超时，正在切换备用节点");
+			onFatalError("当前线路连接超时");
+		}, 9e3);
+		return () => window.clearTimeout(stallTimer);
+	}, [
+		streamUrl,
+		isBuffering,
+		errorMsg,
+		mode,
 		onFatalError
 	]);
 	(0, import_react.useEffect)(() => {
@@ -57949,12 +58051,12 @@ function TvVodScreen({ vodSites, vodFavorites, settings, proxyMode, onPlayingCha
 					transition: { duration: .2 },
 					className: "space-y-5",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "relative overflow-hidden flex items-center justify-center gap-3.5 py-3 px-6 rounded-2xl bg-slate-200/70 dark:bg-white/[0.045] border border-slate-200/80 dark:border-white/[0.08] max-w-md mx-auto backdrop-blur-xl",
+						className: "flex items-center justify-center gap-3 py-2.5 max-w-md mx-auto",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CinemaSpinner, {
 							size: 22,
 							accent: "blue"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "text-xs font-medium text-slate-700 dark:text-slate-200",
+							className: "text-xs font-medium text-slate-600 dark:text-slate-200/90",
 							children: isSearching ? `正在并发聚合搜索 ${enabledSites.length || vodSites.length} 个 TVBox 站点` : `正在加载「${activeSite?.name || "片库"}」最新影视`
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -59940,6 +60042,23 @@ function TvSettingsScreen({ settings, childLock, remainingSeconds, updateInfo, c
 	const [section, setSection] = (0, import_react.useState)("playback");
 	const [confirmClearFav, setConfirmClearFav] = (0, import_react.useState)(false);
 	const [confirmReset, setConfirmReset] = (0, import_react.useState)(false);
+	const [diagInfo, setDiagInfo] = (0, import_react.useState)(null);
+	const [loadingDiag, setLoadingDiag] = (0, import_react.useState)(false);
+	const loadDiagnostics = () => {
+		setLoadingDiag(true);
+		fetch("/api/system/diagnostics").then((r) => r.ok ? r.json() : null).then((data) => {
+			if (data && typeof data === "object") setDiagInfo({
+				deviceModel: String(data.deviceModel || "未知设备"),
+				osVersion: String(data.osVersion || ""),
+				lanUrl: typeof data.lanUrl === "string" && data.lanUrl ? data.lanUrl : null,
+				codecs: Array.isArray(data.codecs) ? data.codecs : [],
+				recentLogs: Array.isArray(data.recentLogs) ? data.recentLogs : []
+			});
+		}).catch(() => void 0).finally(() => setLoadingDiag(false));
+	};
+	(0, import_react.useEffect)(() => {
+		if (section === "system" && !diagInfo) loadDiagnostics();
+	}, [section, diagInfo]);
 	const previewSizeClass = settings.subtitleFontSize === "xlarge" ? "text-xl sm:text-2xl" : settings.subtitleFontSize === "large" ? "text-base sm:text-lg" : "text-sm";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6",
@@ -60404,7 +60523,7 @@ function TvSettingsScreen({ settings, childLock, remainingSeconds, updateInfo, c
 								className: "flex items-center gap-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "text-sm font-semibold text-white",
-									children: ["当前版本 OpenTV v", updateInfo?.currentVersion || "0.0.1"]
+									children: ["当前版本 OpenTV v", updateInfo?.currentVersion || "0.1.0"]
 								}), updateInfo?.hasUpdate ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "px-2 py-0.5 rounded-md bg-blue-500/25 text-blue-300 text-[11px] font-semibold",
 									children: ["可升级至 v", updateInfo.latestVersion]
@@ -60414,7 +60533,7 @@ function TvSettingsScreen({ settings, childLock, remainingSeconds, updateInfo, c
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "text-xs text-slate-400 mt-1",
-								children: "支持频道栏与播放控台一键收藏，退出应用需两次返回键确认防止误触"
+								children: "独立 version.json 国内镜像加速检测，支持频道秒切与跨台音量均衡"
 							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "flex items-center gap-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -60430,6 +60549,56 @@ function TvSettingsScreen({ settings, childLock, remainingSeconds, updateInfo, c
 									children: "版本详情"
 								})]
 							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "p-5 rounded-2xl bg-white/[0.04] border border-white/[0.07] space-y-4",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex flex-wrap items-center justify-between gap-3",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center gap-2 text-sm font-semibold text-white",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cpu, { className: "w-4 h-4 text-sky-400" }), "本机硬解自检与局域网日志"]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-xs text-slate-400 mt-0.5",
+										children: diagInfo ? `${diagInfo.deviceModel}${diagInfo.osVersion ? ` · ${diagInfo.osVersion}` : ""}` : "检测当前设备 H.264 / H.265 / AV1 / 4K 硬件解码能力与实时排障地址"
+									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										disabled: loadingDiag,
+										onClick: loadDiagnostics,
+										className: "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white hover:text-[#080A0E] text-xs font-semibold text-white transition-colors",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: `w-3.5 h-3.5 ${loadingDiag ? "animate-spin" : ""}` }), "重新检测"]
+									})]
+								}),
+								diagInfo && diagInfo.codecs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "grid grid-cols-2 sm:grid-cols-4 gap-2.5",
+									children: diagInfo.codecs.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "px-3.5 py-2.5 rounded-xl bg-white/[0.04] flex flex-col gap-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-xs font-semibold text-white",
+											children: c.name
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-[11px] text-slate-400",
+											children: [c.hardware ? "硬件解码" : "软解/未支持", c.maxResolution ? ` · ${c.maxResolution}` : ""]
+										})]
+									}, c.name))
+								}),
+								diagInfo?.lanUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "px-4 py-3 rounded-xl bg-white/[0.04] flex flex-wrap items-center justify-between gap-2",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center gap-2.5 min-w-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Wifi, { className: "w-4 h-4 text-emerald-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "min-w-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "text-xs font-medium text-white",
+												children: "同一 Wi-Fi 下手机浏览器打开以下地址即可查看电视实时日志"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "text-xs font-mono text-sky-300 mt-0.5 truncate",
+												children: diagInfo.lanUrl
+											})]
+										})]
+									})
+								})
+							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "p-5 rounded-2xl bg-white/[0.04] border border-white/[0.07] space-y-4",
@@ -61648,7 +61817,7 @@ function UpdateModal({ open, checking, updateInfo, autoCheckEnabled, onToggleAut
 							className: "text-xs text-slate-400 font-mono tabular-nums mt-0.5",
 							children: [
 								"当前版本 v",
-								updateInfo?.currentVersion || "0.0.1",
+								updateInfo?.currentVersion || "0.1.0",
 								updateInfo?.latestVersion ? ` · 最新 v${updateInfo.latestVersion}` : ""
 							]
 						})]
@@ -61669,7 +61838,7 @@ function UpdateModal({ open, checking, updateInfo, autoCheckEnabled, onToggleAut
 							className: "flex items-center justify-between gap-2 text-xs",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "font-semibold text-white",
-								children: updateInfo?.releaseName || "OpenTV v0.0.1"
+								children: updateInfo?.releaseName || "OpenTV v0.1.0"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "text-slate-400 font-mono tabular-nums",
 								children: checking ? "正在检查..." : formatCheckedTime(updateInfo?.checkedAt)
