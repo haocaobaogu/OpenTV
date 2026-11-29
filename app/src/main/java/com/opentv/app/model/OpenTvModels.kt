@@ -81,6 +81,19 @@ data class VodPageResult(
     val pageCount: Int = 1
 )
 
+data class VodWatchRecord(
+    val itemId: String,
+    val title: String,
+    val siteId: String,
+    val siteName: String,
+    val posterUrl: String,
+    val episodeIdx: Int,
+    val episodeName: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long
+)
+
 data class KtvLyricLine(
     val timeMs: Long,
     val text: String

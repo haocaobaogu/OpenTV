@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -73,18 +76,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import com.opentv.app.model.NavTab
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Apple TV Cinema Dark Palette
-val TvBgDeep = Color(0xFF07090D)
-val TvSurface = Color(0xFF101622)
-val TvSurfaceRaised = Color(0xFF1A2336)
-val TvBorderSubtle = Color(0x1CFFFFFF)
-val TvTextPrimary = Color(0xFFF3F6FA)
+// Apple TV OLED Cinema Obsidian Palette
+val TvBgDeep = Color(0xFF05070C)
+val TvSurface = Color(0xBA0F1626)
+val TvSurfaceRaised = Color(0xE81C2842)
+val TvBorderSubtle = Color(0x20FFFFFF)
+val TvTextPrimary = Color(0xFFF4F7FB)
 val TvTextSecondary = Color(0xFF94A3B8)
 val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
@@ -129,6 +133,333 @@ fun rememberVSyncSeconds(): Float {
         }
     }
     return elapsedSec
+}
+
+private data class CinemaBackdropPalette(
+    val primaryOrb: Color,
+    val secondaryOrb: Color,
+    val horizonWash: Color
+)
+
+private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
+    NavTab.LIVE -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF1D4ED8),
+        secondaryOrb = Color(0xFF0284C7),
+        horizonWash = Color(0xFF0C1830)
+    )
+    NavTab.VOD -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF4338CA),
+        secondaryOrb = Color(0xFFD97706),
+        horizonWash = Color(0xFF141129)
+    )
+    NavTab.KTV -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF7C3AED),
+        secondaryOrb = Color(0xFFDB2777),
+        horizonWash = Color(0xFF190E2B)
+    )
+    NavTab.SOURCES -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF0F766E),
+        secondaryOrb = Color(0xFF0284C7),
+        horizonWash = Color(0xFF0B1C24)
+    )
+    NavTab.SETTINGS -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF334155),
+        secondaryOrb = Color(0xFF0369A1),
+        horizonWash = Color(0xFF0D131F)
+    )
+}
+
+/**
+ * Apple TV / IMAX Cinema Adaptive Atmospheric Backdrop:
+ * - Deep velvet OLED obsidian canvas with smoothly cross-fading dual-orb ambient cinema lighting
+ * - Subtle 60fps Choreographer VSync light drift (immune to TV ROM animator_duration_scale = 0)
+ * - Soft optical vignette framing the screen so glass cards and posters feel rich and elevated
+ */
+@Composable
+fun CinemaAmbientBackdrop(
+    activeTab: NavTab,
+    modifier: Modifier = Modifier
+) {
+    var fromPalette by remember { mutableStateOf(paletteForTab(activeTab)) }
+    var toPalette by remember { mutableStateOf(paletteForTab(activeTab)) }
+    val blendAnim = remember { Animatable(1f) }
+
+    LaunchedEffect(activeTab) {
+        val cur = CinemaBackdropPalette(
+            primaryOrb = lerp(fromPalette.primaryOrb, toPalette.primaryOrb, blendAnim.value),
+            secondaryOrb = lerp(fromPalette.secondaryOrb, toPalette.secondaryOrb, blendAnim.value),
+            horizonWash = lerp(fromPalette.horizonWash, toPalette.horizonWash, blendAnim.value)
+        )
+        fromPalette = cur
+        toPalette = paletteForTab(activeTab)
+        withContext(TvMotionScale) {
+            blendAnim.snapTo(0f)
+            blendAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    val p = blendAnim.value.coerceIn(0f, 1f)
+    val orb1 = lerp(fromPalette.primaryOrb, toPalette.primaryOrb, p)
+    val orb2 = lerp(fromPalette.secondaryOrb, toPalette.secondaryOrb, p)
+    val wash = lerp(fromPalette.horizonWash, toPalette.horizonWash, p)
+
+    val t = rememberVSyncSeconds()
+    val driftX = sin(t * 0.22f) * 0.045f
+    val driftY = cos(t * 0.18f) * 0.035f
+    val breathe = 0.88f + 0.12f * ((sin(t * 0.35f) + 1f) * 0.5f)
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+
+        // Deep obsidian velvet base with soft upper cinema horizon wash
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to wash,
+                0.42f to Color(0xFF060911),
+                1.0f to Color(0xFF030509)
+            )
+        )
+
+        // Primary upper-left cinema aurora orb
+        val c1 = Offset(w * (0.18f + driftX), h * (0.06f + driftY))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    orb1.copy(alpha = 0.26f * breathe),
+                    orb1.copy(alpha = 0.09f * breathe),
+                    Color.Transparent
+                ),
+                center = c1,
+                radius = w * 0.54f
+            ),
+            radius = w * 0.54f,
+            center = c1
+        )
+
+        // Secondary lower-right atmospheric projector glow
+        val c2 = Offset(w * (0.86f - driftX * 0.8f), h * (0.84f - driftY * 0.8f))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    orb2.copy(alpha = 0.20f * breathe),
+                    orb2.copy(alpha = 0.07f * breathe),
+                    Color.Transparent
+                ),
+                center = c2,
+                radius = w * 0.48f
+            ),
+            radius = w * 0.48f,
+            center = c2
+        )
+
+        // Delicate top-center studio rim light behind floating nav capsule
+        val topLight = Offset(w * 0.5f, -h * 0.08f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0x18E2E8F0),
+                    Color(0x0694A3B8),
+                    Color.Transparent
+                ),
+                center = topLight,
+                radius = w * 0.36f
+            ),
+            radius = w * 0.36f,
+            center = topLight
+        )
+
+        // Cinema lens vignette framing outer edges for deep contrast
+        drawRect(
+            brush = Brush.radialGradient(
+                0.0f to Color.Transparent,
+                0.68f to Color.Transparent,
+                1.0f to Color(0x78020408),
+                center = Offset(w * 0.5f, h * 0.46f),
+                radius = w * 0.78f
+            )
+        )
+    }
+}
+
+/**
+ * Immersive Cinema Directional Tab Stage:
+ * - Tracks tab index direction (left/right) and glides incoming content with Apple TV depth zoom + fade
+ * - Powered by Animatable + TvMotionScale so it runs at butter-smooth 60fps even when TV ROM disables system animators
+ */
+@Composable
+fun CinemaTabStage(
+    activeTab: NavTab,
+    modifier: Modifier = Modifier,
+    content: @Composable (NavTab) -> Unit
+) {
+    var previousOrdinal by remember { mutableIntStateOf(activeTab.ordinal) }
+    var slideDirection by remember { mutableIntStateOf(1) }
+    val transitionAnim = remember { Animatable(1f) }
+
+    LaunchedEffect(activeTab) {
+        val nextOrd = activeTab.ordinal
+        if (nextOrd != previousOrdinal) {
+            slideDirection = if (nextOrd > previousOrdinal) 1 else -1
+            previousOrdinal = nextOrd
+            withContext(TvMotionScale) {
+                transitionAnim.snapTo(0f)
+                transitionAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
+
+    val p = transitionAnim.value.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = (0.18f + 0.82f * p).coerceIn(0f, 1f)
+            val s = 0.972f + 0.028f * p
+            scaleX = s
+            scaleY = s
+            translationX = (1f - p) * slideDirection * 42f
+        }
+    ) {
+        content(activeTab)
+    }
+}
+
+/**
+ * VSync-safe fade overlay immune to system animator_duration_scale = 0 (replaces AnimatedVisibility for player OSDs).
+ */
+@Composable
+fun TvFadeOverlay(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val alphaAnim = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible) {
+        withContext(TvMotionScale) {
+            alphaAnim.animateTo(
+                targetValue = if (visible) 1f else 0f,
+                animationSpec = tween(durationMillis = if (visible) 190 else 220)
+            )
+        }
+    }
+    val p = alphaAnim.value
+    if (p <= 0.01f) return
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = p.coerceIn(0f, 1f)
+            translationY = (1f - p) * 18f
+        }
+    ) {
+        content()
+    }
+}
+
+/**
+ * Apple TV tvOS Floating Capsule Top Tab Item:
+ * - Strictly wrap-content width (NEVER expands inside Row!)
+ * - Crisp distinction between Selected (frosted tint + luminous accent bar) and Focused (pure white glass pill)
+ * - Supports MyTVB / Apple TV instant debounced focus-to-switch via onFocused
+ */
+@Composable
+fun TvCinemaTopTab(
+    label: String,
+    selected: Boolean,
+    showBadgeDot: Boolean = false,
+    onFocusChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused) {
+        withContext(TvMotionScale) {
+            focusAnim.animateTo(
+                targetValue = if (isFocused) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 420f
+                )
+            )
+        }
+    }
+
+    val p = focusAnim.value.coerceIn(0f, 1.1f)
+    val pClamped = p.coerceIn(0f, 1f)
+    val baseBg = if (selected) Color(0x22FFFFFF) else Color.Transparent
+    val bg = lerp(baseBg, Color.White, pClamped)
+    val baseText = if (selected) Color.White else Color(0xB8CBD5E1)
+    val textColor = lerp(baseText, TvBgDeep, pClamped)
+    val scale = 1f + 0.055f * p
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .zIndex(if (isFocused) 10f else 0f)
+            .scale(scale)
+            .shadow(
+                elevation = (14f * pClamped).dp,
+                shape = Shape16,
+                ambientColor = Color.White,
+                spotColor = Color(0xAA38BDF8)
+            )
+            .clip(Shape16)
+            .background(bg, Shape16)
+            .border(
+                width = if (pClamped > 0.2f) 1.5.dp else if (selected) 1.dp else 0.dp,
+                color = when {
+                    pClamped > 0.2f -> Color.White
+                    selected -> Color(0x36FFFFFF)
+                    else -> Color.Transparent
+                },
+                shape = Shape16
+            )
+            .onFocusChanged { state ->
+                val now = state.isFocused
+                if (now != isFocused) {
+                    isFocused = now
+                    onFocusChange(now)
+                }
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1
+                )
+                if (showBadgeDot) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isFocused) Color(0xFF0284C7) else TvAccentBlue)
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .width(if (selected && !isFocused) 20.dp else 0.dp)
+                    .height(2.5.dp)
+                    .clip(CircleShape)
+                    .background(TvAccentBlue)
+            )
+        }
+    }
 }
 
 /**
@@ -380,9 +711,8 @@ fun TvFocusCard(
     }
 
     val p = focusProgress.value.coerceIn(0f, 1.15f)
-    val baseBg = if (selected) Color(0xFF1D2940) else containerColor
-    val bg = lerp(baseBg, focusedColor, p.coerceIn(0f, 1f))
-    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.72f) else TvBorderSubtle
+    val bg = lerp(containerColor, focusedColor, p.coerceIn(0f, 1f))
+    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.78f) else TvBorderSubtle
     val borderColor = lerp(baseBorder, Color.White, p.coerceIn(0f, 1f))
     val scale = 1f + (focusScale - 1f) * p
     val elevation = (18f * p.coerceIn(0f, 1f)).dp
@@ -401,6 +731,18 @@ fun TvFocusCard(
             .clip(shape)
             .background(bg, shape)
             .border(borderWidth, borderColor, shape)
+            .drawWithContent {
+                drawContent()
+                if (p > 0.05f) {
+                    val sheenH = 26.dp.toPx().coerceAtMost(size.height)
+                    drawRect(
+                        brush = FocusSheenBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, sheenH),
+                        alpha = p.coerceIn(0f, 1f)
+                    )
+                }
+            }
             .onFocusChanged { state ->
                 val now = state.isFocused
                 if (now && !isFocused) {
@@ -412,15 +754,6 @@ fun TvFocusCard(
             .clickable(onClick = onClick)
     ) {
         content(isFocused)
-        if (p > 0.05f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(26.dp)
-                    .alpha(p.coerceIn(0f, 1f))
-                    .background(FocusSheenBrush)
-            )
-        }
     }
 }
 

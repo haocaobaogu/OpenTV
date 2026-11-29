@@ -13,6 +13,7 @@ import com.opentv.app.model.VodEpisode
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPageResult
 import com.opentv.app.model.VodSite
+import com.opentv.app.model.VodWatchRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,6 +22,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -38,7 +41,8 @@ import java.util.zip.GZIPInputStream
  */
 class OpenTvRepository(context: Context) {
 
-    private val prefs = context.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
 
     companion object {
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
@@ -220,6 +224,58 @@ class OpenTvRepository(context: Context) {
             })
         }
         prefs.edit().putString("live_sources_json", arr.toString()).apply()
+    }
+
+    fun loadVodHistory(): List<VodWatchRecord> {
+        val raw = prefs.getString("vod_history_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<VodWatchRecord>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("itemId", "")
+                val title = o.optString("title", "")
+                if (id.isBlank() || title.isBlank()) continue
+                list.add(
+                    VodWatchRecord(
+                        itemId = id,
+                        title = title,
+                        siteId = o.optString("siteId", ""),
+                        siteName = o.optString("siteName", ""),
+                        posterUrl = o.optString("posterUrl", ""),
+                        episodeIdx = o.optInt("episodeIdx", 0),
+                        episodeName = o.optString("episodeName", "第1集"),
+                        positionMs = o.optLong("positionMs", 0L),
+                        durationMs = o.optLong("durationMs", 0L),
+                        updatedAt = o.optLong("updatedAt", 0L)
+                    )
+                )
+            }
+            list.sortedByDescending { it.updatedAt }.take(20)
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveVodHistory(records: List<VodWatchRecord>) {
+        val arr = JSONArray()
+        records.take(20).forEach { r ->
+            arr.put(JSONObject().apply {
+                put("itemId", r.itemId)
+                put("title", r.title)
+                put("siteId", r.siteId)
+                put("siteName", r.siteName)
+                put("posterUrl", r.posterUrl)
+                put("episodeIdx", r.episodeIdx)
+                put("episodeName", r.episodeName)
+                put("positionMs", r.positionMs)
+                put("durationMs", r.durationMs)
+                put("updatedAt", r.updatedAt)
+            })
+        }
+        prefs.edit().putString("vod_history_json", arr.toString()).apply()
+    }
+
+    fun clearVodHistory() {
+        prefs.edit().remove("vod_history_json").apply()
     }
 
     // -------------------------------------------------------------------------
@@ -763,6 +819,113 @@ class OpenTvRepository(context: Context) {
                 releaseUrl = "https://github.com/$GITHUB_REPO/releases"
             )
         }
+    }
+
+    /**
+     * Native in-app OTA APK downloader for Android TVs (no system browser needed):
+     * - Automatically fails over across China GitHub acceleration mirrors
+     * - Streams to app cacheDir/updates/ with real-time progress callbacks
+     * - Validates APK ZIP magic header (PK) and minimum size before returning
+     */
+    suspend fun downloadUpdateApk(
+        downloadUrl: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): File? = withContext(Dispatchers.IO) {
+        val candidates = if (downloadUrl.startsWith("https://github.com/")) {
+            listOf(
+                "https://ghfast.top/$downloadUrl",
+                "https://gh-proxy.com/$downloadUrl",
+                downloadUrl
+            )
+        } else {
+            listOf(downloadUrl)
+        }
+
+        val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
+        val partFile = File(updatesDir, "OpenTV-update.apk.part")
+        val finalFile = File(updatesDir, "OpenTV-update.apk")
+
+        for (candidate in candidates) {
+            TvDiagnostics.log("OTA", "Downloading APK from $candidate")
+            val ok = runCatching {
+                if (partFile.exists()) partFile.delete()
+                downloadBinaryWithRedirects(candidate, partFile, onProgress)
+                verifyValidApk(partFile)
+            }.getOrDefault(false)
+
+            if (ok) {
+                if (finalFile.exists()) finalFile.delete()
+                if (partFile.renameTo(finalFile)) {
+                    TvDiagnostics.log("OTA", "APK ready: ${finalFile.length()} bytes")
+                    return@withContext finalFile
+                }
+            }
+        }
+        null
+    }
+
+    private fun downloadBinaryWithRedirects(
+        urlStr: String,
+        destFile: File,
+        onProgress: (Long, Long) -> Unit
+    ) {
+        var current = urlStr
+        for (hop in 0..5) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 25_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        current = URL(URL(current), loc).toString()
+                        continue
+                    }
+                }
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                val total = conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        var lastReportAt = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportAt >= 180L) {
+                                lastReportAt = now
+                                onProgress(downloaded, total)
+                            }
+                        }
+                        output.flush()
+                        onProgress(downloaded, if (total > 0L) total else downloaded)
+                    }
+                }
+                return
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("Too many redirects while downloading APK")
+    }
+
+    private fun verifyValidApk(file: File): Boolean {
+        if (!file.exists() || file.length() < 500_000L) return false
+        return runCatching {
+            file.inputStream().use { s ->
+                val b0 = s.read()
+                val b1 = s.read()
+                b0 == 0x50 && b1 == 0x4B
+            }
+        }.getOrDefault(false)
     }
 
     private fun normalizeSemver(raw: String): String {

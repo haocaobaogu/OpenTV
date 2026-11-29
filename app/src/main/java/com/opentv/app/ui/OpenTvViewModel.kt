@@ -19,6 +19,7 @@ import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodSite
+import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.TvPlayerController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ data class OpenTvUiState(
     val submittedVodSearch: String = "",
     val selectedVodItem: VodItem? = null,
     val activeVodEpisodeIdx: Int = 0,
+    val vodHistory: List<VodWatchRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
     val showVodEpisodeDrawer: Boolean = false,
     // KTV
@@ -71,6 +73,10 @@ data class OpenTvUiState(
     val showExitConfirmDialog: Boolean = false,
     val updateInfo: UpdateInfo? = null,
     val checkingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadPercent: Int = 0,
+    val updateDownloadText: String = "",
+    val downloadedApkPath: String? = null,
     val diagnostics: DeviceDiagnostics? = null,
     val toastMessage: String? = null
 ) {
@@ -96,6 +102,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var osdHideJob: Job? = null
     private var zapDebounceJob: Job? = null
     private var childLockTickerJob: Job? = null
+    private var vodProgressSaveJob: Job? = null
 
     init {
         val savedSettings = repo.loadSettings()
@@ -103,6 +110,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val savedFavs = repo.loadFavorites()
         val savedPin = repo.loadChildLockPin()
         val savedLastCh = repo.loadLastLiveChannelId()
+        val savedVodHistory = repo.loadVodHistory()
 
         playerController.setLoudnessBalanceEnabled(savedSettings.loudnessBalance)
 
@@ -112,6 +120,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 liveSources = savedSources,
                 favoriteChannelIds = savedFavs,
                 lastWatchedChannelId = savedLastCh,
+                vodHistory = savedVodHistory,
                 childLock = ChildLockState(pin = savedPin),
                 diagnostics = TvDiagnostics.collectDiagnostics()
             )
@@ -454,16 +463,32 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openVodItem(item: VodItem) {
-        _uiState.update { it.copy(selectedVodItem = item, activeVodEpisodeIdx = 0) }
+        val savedEp = _uiState.value.vodHistory.find { it.itemId == item.id }?.episodeIdx ?: 0
+        val safeEp = savedEp.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
+        _uiState.update { it.copy(selectedVodItem = item, activeVodEpisodeIdx = safeEp) }
     }
 
     fun closeVodDetail() {
         _uiState.update { it.copy(selectedVodItem = null) }
     }
 
-    fun playVodEpisode(item: VodItem, epIdx: Int) {
+    fun playVodEpisode(item: VodItem, epIdx: Int, resumeFromHistory: Boolean = true) {
+        saveCurrentVodProgress()
         val safeIdx = epIdx.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
         val ep = item.episodes.getOrNull(safeIdx) ?: return
+        val existingRecord = _uiState.value.vodHistory.find { it.itemId == item.id }
+        val resumePos = if (
+            resumeFromHistory &&
+            existingRecord != null &&
+            existingRecord.episodeIdx == safeIdx &&
+            existingRecord.positionMs > 10_000L &&
+            (existingRecord.durationMs <= 0L || existingRecord.positionMs < existingRecord.durationMs - 15_000L)
+        ) {
+            existingRecord.positionMs
+        } else {
+            0L
+        }
+
         _uiState.update {
             it.copy(
                 selectedVodItem = item,
@@ -473,13 +498,88 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 showVodEpisodeDrawer = false
             )
         }
+        recordVodHistory(item, safeIdx, ep.name, resumePos, existingRecord?.durationMs ?: 0L)
         playerController.play(
             url = ep.url,
             isLive = false,
             highestQuality = _uiState.value.settings.highestQuality,
-            playbackRate = _uiState.value.settings.playbackRate
+            playbackRate = _uiState.value.settings.playbackRate,
+            startPositionMs = resumePos
         )
+        if (resumePos > 10_000L) {
+            val mins = (resumePos / 60_000L).toInt()
+            val secs = ((resumePos / 1000L) % 60L).toInt()
+            showToast("已为您从上次观看位置 %02d:%02d 继续播放".format(mins, secs))
+        }
+        startVodProgressSaver()
         revealOsd(4200L)
+    }
+
+    fun resumeVodFromHistory(record: VodWatchRecord) {
+        val loaded = _uiState.value.vodItems.find { it.id == record.itemId }
+        if (loaded != null) {
+            playVodEpisode(loaded, record.episodeIdx, resumeFromHistory = true)
+            return
+        }
+        viewModelScope.launch {
+            showToast("正在续播《${record.title}》...")
+            val sites = _uiState.value.vodSites.sortedByDescending { it.id == record.siteId }
+            val res = repo.searchVod(sites, record.title, page = 1)
+            val matched = res.items.find { it.id == record.itemId }
+                ?: res.items.find { it.title == record.title }
+                ?: res.items.firstOrNull()
+            if (matched != null) {
+                playVodEpisode(matched, record.episodeIdx, resumeFromHistory = true)
+            } else {
+                showToast("暂未找到《${record.title}》片源，可尝试手动搜索")
+            }
+        }
+    }
+
+    private fun startVodProgressSaver() {
+        vodProgressSaveJob?.cancel()
+        vodProgressSaveJob = viewModelScope.launch {
+            while (true) {
+                delay(5000L)
+                if (!_uiState.value.isFullscreenVod) break
+                saveCurrentVodProgress()
+            }
+        }
+    }
+
+    private fun saveCurrentVodProgress() {
+        val st = _uiState.value
+        val item = st.selectedVodItem ?: return
+        if (!st.isFullscreenVod) return
+        val ep = item.episodes.getOrNull(st.activeVodEpisodeIdx) ?: return
+        val ps = playerState.value
+        if (ps.currentPositionMs > 3_000L) {
+            recordVodHistory(item, st.activeVodEpisodeIdx, ep.name, ps.currentPositionMs, ps.durationMs)
+        }
+    }
+
+    private fun recordVodHistory(
+        item: VodItem,
+        epIdx: Int,
+        epName: String,
+        posMs: Long,
+        durMs: Long
+    ) {
+        val record = VodWatchRecord(
+            itemId = item.id,
+            title = item.title,
+            siteId = item.siteId,
+            siteName = item.siteName,
+            posterUrl = item.posterUrl,
+            episodeIdx = epIdx,
+            episodeName = epName,
+            positionMs = posMs,
+            durationMs = durMs,
+            updatedAt = System.currentTimeMillis()
+        )
+        val next = (listOf(record) + _uiState.value.vodHistory.filterNot { it.itemId == item.id }).take(20)
+        repo.saveVodHistory(next)
+        _uiState.update { it.copy(vodHistory = next) }
     }
 
     fun openVodEpisodeDrawer() {
@@ -663,7 +763,65 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     if (info.hasUpdate) "发现新版本 OpenTV v${info.latestVersion}" else "当前已是最新版本 v${info.currentVersion}"
                 )
             } else if (info.hasUpdate) {
-                showToast("发现新版本 OpenTV v${info.latestVersion}，可在系统设置下载升级")
+                showToast("发现新版本 OpenTV v${info.latestVersion}，可在系统设置一键下载安装")
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(onInstallApk: (String) -> Unit) {
+        val st = _uiState.value
+        val existingPath = st.downloadedApkPath
+        if (!existingPath.isNullOrBlank() && java.io.File(existingPath).exists()) {
+            onInstallApk(existingPath)
+            return
+        }
+        val upd = st.updateInfo ?: return
+        if (st.isDownloadingUpdate || upd.downloadUrl.isBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadPercent = 0,
+                    updateDownloadText = "正在连接国内加速镜像下载 OpenTV v${upd.latestVersion}..."
+                )
+            }
+            showToast("开始下载 OpenTV v${upd.latestVersion} 安装包...")
+
+            val file = repo.downloadUpdateApk(upd.downloadUrl) { downloaded, total ->
+                val dlMb = downloaded / (1024f * 1024f)
+                val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                val text = if (total > 0L) {
+                    val totMb = total / (1024f * 1024f)
+                    "正在下载 v${upd.latestVersion} · $pct% (${"%.1f".format(dlMb)} / ${"%.1f".format(totMb)} MB)"
+                } else {
+                    "正在下载 v${upd.latestVersion} · 已下载 ${"%.1f".format(dlMb)} MB"
+                }
+                _uiState.update {
+                    it.copy(updateDownloadPercent = pct, updateDownloadText = text)
+                }
+            }
+
+            if (file != null && file.exists()) {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadPercent = 100,
+                        updateDownloadText = "v${upd.latestVersion} 已下载完成，正在拉起系统安装器...",
+                        downloadedApkPath = file.absolutePath
+                    )
+                }
+                showToast("安装包下载完成，正在调起安装界面")
+                onInstallApk(file.absolutePath)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadPercent = 0,
+                        updateDownloadText = "安装包下载失败，请检查电视网络后重试"
+                    )
+                }
+                showToast("安装包下载失败，请检查网络连接后重试")
             }
         }
     }
@@ -677,6 +835,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     // -------------------------------------------------------------------------
 
     fun exitFullscreenPlayer() {
+        saveCurrentVodProgress()
+        vodProgressSaveJob?.cancel()
         zapDebounceJob?.cancel()
         playerController.stop()
         _uiState.update {

@@ -88,7 +88,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：深度融合 Apple TV 丝滑弹簧动效与遥控器全交互体验；全面接入 MyTVB 官方直播频道表（tv2.json）、高清台标、550ms 极速防抖切台、上次观看记忆与右上角常驻时钟；修复影视点播播放弹窗/详情页遥控器无法选集问题并新增分类栏与 60fps 丝滑下滑自动加载分页；顶部导航栏新增儿童锁快捷按钮并升级星空小熊可爱动画锁屏，同时新增符合电视习惯的返回键退出确认弹窗。"
+          NOTES="OpenTV ${TAG}：1）彻底修复顶部导航栏聚焦展开遮挡与反色问题，全新升级 Apple TV 悬浮磨砂玻璃胶囊导航栏（左右焦点丝滑切换 + 实时时钟）；2）全新影院级自适应极光流光背景与沉浸式 Tab 方向景深切换动效；3）重构影视点播/搜片为精致 7 列影院海报网格并修复遥控器聚焦裁边与样式错位，新增一键清空搜索与 TVBox 断点续播；4）内置原生电视端 OTA 应用内直连下载与 FileProvider 一键拉起安装（国内多镜像自动故障切换，无需电视浏览器）。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

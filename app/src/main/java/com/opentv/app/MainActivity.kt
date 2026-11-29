@@ -2,28 +2,29 @@ package com.opentv.app
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
+import java.io.File
 
 /**
- * OpenTV v0.3.0 Pure Native Jetpack Compose Android TV Host:
+ * OpenTV v0.4.0 Pure Native Jetpack Compose Android TV Host:
  * - Zero WebView dependency (60fps native Compose on Android 5-15 TVs including Chromium 66 devices)
- * - 100% TV-Remote ergonomic key routing:
- *   * Whenever a drawer, modal, VOD control dock, or error dialog is open, D-Pad keys pass directly
- *     to Compose focus navigation without interference!
- *   * When in clean fullscreen playback, remote keys trigger MyTVB-style debounced channel zapping,
- *     route switching, ±15s seeking, or instant channel/episode drawers.
+ * - Native in-app OTA APK installer via FileProvider (works on TVs with no system browser)
+ * - 100% TV-Remote ergonomic key routing for live channels, VOD episodes, drawers & modals
  */
 class MainActivity : ComponentActivity() {
 
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
             OpenTvApp(
                 viewModel = viewModel,
                 onOpenExternalUrl = { url -> openExternalUrl(url) },
+                onInstallApk = { apkPath -> installApkFile(apkPath) },
                 onExitApp = { finish() }
             )
         }
@@ -62,13 +64,64 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openExternalUrl(url: String) {
-        runCatching {
+        val ok = runCatching {
             val uri = Uri.parse(url)
             if (uri.scheme == "http" || uri.scheme == "https") {
                 startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
+                true
+            } else false
+        }.getOrDefault(false)
+        if (!ok) {
+            viewModel.showToast("当前电视未安装浏览器，已改用应用内直接下载更新")
+        }
+    }
+
+    private fun installApkFile(apkPath: String) {
+        val file = File(apkPath)
+        if (!file.exists()) {
+            viewModel.showToast("未找到已下载的安装包，请重新点击下载")
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val openedSettings = runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (openedSettings) {
+                viewModel.showToast("请允许 OpenTV 安装未知应用，授权返回后再次点击「立即安装」")
+                return
             }
+        }
+
+        val launched = runCatching {
+            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            } else {
+                Uri.fromFile(file)
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            true
+        }.onFailure { err ->
+            TvDiagnostics.log("OTA_ERR", "Install intent failed: ${err.message}")
+        }.getOrDefault(false)
+
+        if (!launched) {
+            viewModel.showToast("无法拉起系统安装器，请检查电视「允许安装未知来源应用」权限")
         }
     }
 

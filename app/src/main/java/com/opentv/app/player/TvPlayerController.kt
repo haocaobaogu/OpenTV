@@ -162,7 +162,8 @@ class TvPlayerController(
         url: String,
         isLive: Boolean,
         highestQuality: Boolean = true,
-        playbackRate: Float = 1.0f
+        playbackRate: Float = 1.0f,
+        startPositionMs: Long = 0L
     ) {
         currentIsLive = isLive
         TvDiagnostics.log("PLAY", "[${if (isLive) "LIVE" else "VOD"}] ${url.take(120)}")
@@ -179,6 +180,9 @@ class TvPlayerController(
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         exoPlayer.setMediaItem(MediaItem.fromUri(url))
+        if (!isLive && startPositionMs > 5_000L) {
+            exoPlayer.seekTo(startPositionMs)
+        }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
 
@@ -195,6 +199,10 @@ class TvPlayerController(
 
     fun pause() {
         exoPlayer.pause()
+    }
+
+    fun seekTo(positionMs: Long) {
+        exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
     }
 
     fun seekBy(deltaMs: Long) {
