@@ -42,7 +42,6 @@ import kotlinx.coroutines.withContext
 data class OpenTvUiState(
     val activeTab: NavTab = NavTab.LIVE,
     val isNavRailOpen: Boolean = false,
-    val railOpenedByBack: Boolean = false,
     val focusedRailTab: NavTab = NavTab.LIVE,
     val contentFocusRequestToken: Int = 0,
     // Live TV (Obsidian Hero Stage + Adaptive Grid + Channel Drawer + Right-Side Source/Resolution Menu)
@@ -337,12 +336,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     // Navigation, Rail Auto-Hide State Machine, Modals & OSD Helpers
     // -------------------------------------------------------------------------
 
-    fun openNavRail(openedByBack: Boolean = false) {
+    fun openNavRail() {
         _uiState.update {
             val targetRailTab = if (it.activeTab in NavTab.SIDEBAR_TABS) it.activeTab else NavTab.VOD
             it.copy(
                 isNavRailOpen = true,
-                railOpenedByBack = openedByBack,
                 focusedRailTab = targetRailTab
             )
         }
@@ -365,7 +363,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 isNavRailOpen = false,
-                railOpenedByBack = false,
                 contentFocusRequestToken = if (focusContent) it.contentFocusRequestToken + 1 else it.contentFocusRequestToken
             )
         }
@@ -381,7 +378,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 activeTab = tab,
                 isNavRailOpen = false,
-                railOpenedByBack = false,
                 focusedRailTab = nextRailTab,
                 contentFocusRequestToken = it.contentFocusRequestToken + 1,
                 selectedVodItem = null,
@@ -1455,17 +1451,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         if (st.isNavRailOpen) {
-            if (st.railOpenedByBack) {
-                _uiState.update {
-                    it.copy(
-                        isNavRailOpen = false,
-                        railOpenedByBack = false,
-                        showExitConfirmDialog = true
-                    )
-                }
-            } else {
-                closeNavRail(focusContent = true)
-            }
+            closeNavRail(focusContent = true)
             return true
         }
         if (st.showChildLockModal) {
@@ -1509,9 +1495,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             clearVodSearch()
             return true
         }
-        // Main-tab Back behavior (Netflix TV standard):
-        // Open Left Navigation Rail keeping the CURRENT tab highlighted
-        openNavRail(openedByBack = true)
+        // Main-tab Back behavior: open Exit Confirm Dialog directly (Left Nav Rail opens ONLY via MENU key or explicit click!)
+        _uiState.update { it.copy(showExitConfirmDialog = true) }
         return true
     }
 
