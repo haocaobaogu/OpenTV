@@ -26,7 +26,7 @@ import java.util.zip.GZIPInputStream
  * Embedded zero-dependency localhost HTTP & API engine (127.0.0.1:28765).
  *
  * Serves the exact Vite production React + Tailwind + Framer Motion bundle from assets/web/
- * AND implements 100% of OpenTV's /api/* endpoints natively inside the APK so the installed
+ * AND implements 100% of OpenTV's /api endpoints natively inside the APK so the installed
  * Android TV app is visually, functionally, and animation-wise identical to the web preview
  * with zero external backend required.
  */
