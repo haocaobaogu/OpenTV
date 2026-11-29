@@ -136,27 +136,33 @@ class MainActivity : ComponentActivity() {
                     pState.errorMessage != null
 
             if (!hasOverlayBlockingShortcuts) {
-                if (st.isFullscreenLive && !st.showLiveDrawer) {
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
-                            viewModel.zapLiveChannel(-1)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                            viewModel.zapLiveChannel(1)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            viewModel.switchLiveRoute(-1)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            viewModel.switchLiveRoute(1)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MENU -> {
-                            viewModel.toggleLiveDrawer()
-                            return true
+                if (st.isFullscreenLive) {
+                    if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                        viewModel.toggleLiveMenu()
+                        return true
+                    }
+                    if (!st.showLiveDrawer && !st.showLiveMenu) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
+                                viewModel.zapLiveChannel(-1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                                viewModel.zapLiveChannel(1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                viewModel.switchLiveRoute(-1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                viewModel.switchLiveRoute(1)
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                                viewModel.toggleLiveDrawer()
+                                return true
+                            }
                         }
                     }
                 } else if (st.isFullscreenVod && !st.showVodEpisodeDrawer) {

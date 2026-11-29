@@ -15,6 +15,7 @@ import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
 import com.opentv.app.model.NavTab
 import com.opentv.app.model.PlayerUiState
+import com.opentv.app.model.SettingsCategory
 import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodItem
@@ -31,10 +32,11 @@ import kotlinx.coroutines.launch
 
 data class OpenTvUiState(
     val activeTab: NavTab = NavTab.LIVE,
-    // Live TV (MyTVB-inspired 2-layer + last channel resume + debounced zapping)
+    // Live TV (Obsidian Hero Stage + 4-Col Grid + Channel Drawer + Right-Side Source/Resolution Menu)
     val liveSources: List<LiveSource> = emptyList(),
     val channels: List<LiveChannel> = emptyList(),
-    val selectedCategory: String = "央视",
+    val selectedCategory: String = "全部",
+    val previewLiveChannelId: String? = null,
     val favoriteChannelIds: Set<String> = emptySet(),
     val lastWatchedChannelId: String? = null,
     val isSyncingLive: Boolean = false,
@@ -44,13 +46,15 @@ data class OpenTvUiState(
     val activeLiveRouteIdx: Int = 0,
     val isFullscreenLive: Boolean = false,
     val showLiveDrawer: Boolean = false,
+    val showLiveMenu: Boolean = false,
     val showOsd: Boolean = false,
-    // VOD (TVBox Multi-Site + Categories + Seamless Infinite Scroll Pagination)
+    // VOD (Focused Movie Hero Banner + Genre/Cloud Source Toolbar + 5-Col 2:3 Poster Grid)
     val vodSites: List<VodSite> = OpenTvRepository.BUILTIN_VOD_SITES,
     val activeVodSiteId: String = OpenTvRepository.BUILTIN_VOD_SITES.first().id,
     val vodCategories: List<VodCategory> = emptyList(),
     val activeVodTypeId: String = "",
     val vodItems: List<VodItem> = emptyList(),
+    val spotlightVodId: String? = null,
     val vodPage: Int = 1,
     val vodPageCount: Int = 1,
     val isLoadingVod: Boolean = false,
@@ -62,13 +66,21 @@ data class OpenTvUiState(
     val vodHistory: List<VodWatchRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
     val showVodEpisodeDrawer: Boolean = false,
+    // Global Search (Native TV IME + Aggregated Live/VOD/KTV Results)
+    val globalSearchQuery: String = "",
+    val globalSearchFilter: String = "全部",
+    val recentSearches: List<String> = listOf("CCTV", "流浪地球", "周杰伦"),
+    val globalVodResults: List<VodItem> = emptyList(),
+    val globalKtvResults: List<KtvSong> = emptyList(),
+    val isGlobalSearching: Boolean = false,
     // KTV
     val ktvQuery: String = "",
     val ktvSongs: List<KtvSong> = emptyList(),
     val isSearchingKtv: Boolean = false,
     val activeKtvSong: KtvSong? = null,
     val ktvLyrics: List<KtvLyricLine> = emptyList(),
-    // Settings, Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
+    // Settings (Frameless 2-Column), Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
+    val settingsCategory: SettingsCategory = SettingsCategory.PLAYBACK,
     val settings: AppSettings = AppSettings(),
     val childLock: ChildLockState = ChildLockState(),
     val showChildLockModal: Boolean = false,
@@ -305,7 +317,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showOsd = true) }
         osdHideJob = viewModelScope.launch {
             delay(durationMs)
-            if (!_uiState.value.showLiveDrawer && !_uiState.value.showVodEpisodeDrawer) {
+            if (!_uiState.value.showLiveDrawer && !_uiState.value.showLiveMenu && !_uiState.value.showVodEpisodeDrawer) {
                 _uiState.update { it.copy(showOsd = false) }
             }
         }
@@ -316,8 +328,73 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showOsd = false) }
     }
 
+    fun selectSettingsCategory(cat: SettingsCategory) {
+        _uiState.update { it.copy(settingsCategory = cat) }
+        if (cat == SettingsCategory.SYSTEM) {
+            refreshDiagnostics()
+        }
+    }
+
+    fun focusPreviewChannel(channelId: String) {
+        if (_uiState.value.previewLiveChannelId != channelId) {
+            _uiState.update { it.copy(previewLiveChannelId = channelId) }
+        }
+    }
+
+    fun focusSpotlightVod(vodId: String) {
+        if (_uiState.value.spotlightVodId != vodId) {
+            _uiState.update { it.copy(spotlightVodId = vodId) }
+        }
+    }
+
     // -------------------------------------------------------------------------
-    // Live TV (MyTVB-Inspired: tv2.json + Last Channel Resume + 550ms Zap Debounce)
+    // Global Search (Native IME + Aggregated Live / VOD / KTV Search)
+    // -------------------------------------------------------------------------
+
+    fun updateGlobalSearchQuery(q: String) {
+        _uiState.update { it.copy(globalSearchQuery = q) }
+    }
+
+    fun selectGlobalSearchFilter(filter: String) {
+        _uiState.update { it.copy(globalSearchFilter = filter) }
+    }
+
+    fun runGlobalSearch(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    globalSearchQuery = "",
+                    globalVodResults = emptyList(),
+                    globalKtvResults = emptyList(),
+                    isGlobalSearching = false
+                )
+            }
+            return
+        }
+        val nextRecent = (listOf(clean) + _uiState.value.recentSearches.filterNot { it == clean }).take(5)
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    globalSearchQuery = clean,
+                    recentSearches = nextRecent,
+                    isGlobalSearching = true
+                )
+            }
+            val vodRes = repo.searchVod(_uiState.value.vodSites, clean, page = 1)
+            val ktvRes = repo.searchKtvSongs(clean)
+            _uiState.update {
+                it.copy(
+                    globalVodResults = vodRes.items,
+                    globalKtvResults = ktvRes,
+                    isGlobalSearching = false
+                )
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Live TV (Obsidian Hero Stage + Last Channel Resume + Live Settings Menu)
     // -------------------------------------------------------------------------
 
     fun syncLiveChannels() {
@@ -329,7 +406,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val nextCat = if (_uiState.value.selectedCategory in availableCats) {
                 _uiState.value.selectedCategory
             } else {
-                availableCats.firstOrNull { it != "我的收藏" } ?: availableCats.firstOrNull() ?: "央视"
+                "全部"
             }
             val resumedChannel = _uiState.value.activeLiveChannel
                 ?: channels.find { it.id == _uiState.value.lastWatchedChannelId }
@@ -340,10 +417,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     liveSources = updatedSources,
                     selectedCategory = nextCat,
                     activeLiveChannel = resumedChannel,
+                    previewLiveChannelId = it.previewLiveChannelId ?: resumedChannel?.id,
                     isSyncingLive = false
                 )
             }
-            showToast("已同步 ${channels.size} 个高清直播频道（含 MyTVB 官方源）")
+            showToast("已同步 ${channels.size} 个高清直播频道")
         }
     }
 
@@ -356,20 +434,21 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         favorites: Set<String> = _uiState.value.favoriteChannelIds
     ): List<String> {
         val cats = LinkedHashSet<String>()
-        if (favorites.isNotEmpty()) cats.add("我的收藏")
+        cats.add("全部")
+        cats.add("我的收藏")
         OpenTvRepository.CATEGORY_ORDER.forEach { cat ->
             if (channels.any { it.category == cat }) cats.add(cat)
         }
         channels.forEach { cats.add(it.category) }
-        return cats.toList().ifEmpty { listOf("央视") }
+        return cats.toList()
     }
 
     fun filteredChannels(): List<LiveChannel> {
         val st = _uiState.value
-        return if (st.selectedCategory == "我的收藏") {
-            st.channels.filter { it.id in st.favoriteChannelIds }
-        } else {
-            st.channels.filter { it.category == st.selectedCategory }
+        return when (st.selectedCategory) {
+            "全部" -> st.channels
+            "我的收藏" -> st.channels.filter { it.id in st.favoriteChannelIds }
+            else -> st.channels.filter { it.category == st.selectedCategory }
         }
     }
 
@@ -381,11 +460,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 activeLiveChannel = channel,
+                previewLiveChannelId = channel.id,
                 lastWatchedChannelId = channel.id,
                 activeLiveRouteIdx = safeIdx,
                 isFullscreenLive = true,
                 isFullscreenVod = false,
-                showLiveDrawer = false
+                showLiveDrawer = false,
+                showLiveMenu = false
             )
         }
         playerController.play(
@@ -414,6 +495,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 activeLiveChannel = target,
+                previewLiveChannelId = target.id,
                 lastWatchedChannelId = target.id,
                 activeLiveRouteIdx = 0
             )
@@ -445,10 +527,63 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         showToast("已切换至线路 ${nextIdx + 1}/${ch.routes.size}")
     }
 
+    fun selectLiveRoute(routeIdx: Int) {
+        val ch = _uiState.value.activeLiveChannel ?: return
+        if (routeIdx !in ch.routes.indices) return
+        playLiveChannel(ch, routeIdx)
+        showToast("已切换至线路 ${routeIdx + 1}/${ch.routes.size}")
+    }
+
+    fun selectVideoQuality(maxHeight: Int) {
+        playerController.applyVideoQualityCap(
+            maxHeight = maxHeight,
+            preferHighest = _uiState.value.settings.highestQuality
+        )
+        val label = when {
+            maxHeight <= 0 -> "自动最高画质"
+            maxHeight >= 2160 -> "4K 超清"
+            maxHeight >= 1080 -> "1080P 超清"
+            maxHeight >= 720 -> "720P 高清"
+            else -> "${maxHeight}P 流畅"
+        }
+        showToast("清晰度已切换：$label")
+    }
+
     fun toggleLiveDrawer() {
         val next = !_uiState.value.showLiveDrawer
-        _uiState.update { it.copy(showLiveDrawer = next) }
+        _uiState.update { it.copy(showLiveDrawer = next, showLiveMenu = false) }
         if (next) revealOsd(15000L) else revealOsd(3200L)
+    }
+
+    fun toggleLiveMenu() {
+        val next = !_uiState.value.showLiveMenu
+        _uiState.update { it.copy(showLiveMenu = next, showLiveDrawer = false) }
+        if (next) hideOsd() else revealOsd(3200L)
+    }
+
+    fun closeLiveMenu() {
+        _uiState.update { it.copy(showLiveMenu = false) }
+        revealOsd(3200L)
+    }
+
+    fun cycleNextVodSite() {
+        val enabled = _uiState.value.vodSites.filter { it.enabled }
+        if (enabled.size <= 1) {
+            showToast("当前仅启用了 1 个点播源")
+            return
+        }
+        val curIdx = enabled.indexOfFirst { it.id == _uiState.value.activeVodSiteId }
+        val next = enabled[(curIdx + 1) % enabled.size]
+        showToast("已切换片源：${next.name}")
+        selectVodSite(next)
+    }
+
+    fun playKtvNextSong() {
+        val list = _uiState.value.ktvSongs
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeKtvSong?.id }
+        val next = list[(curIdx + 1) % list.size]
+        playKtvSong(next)
     }
 
     fun toggleFavorite(channel: LiveChannel) {
@@ -964,6 +1099,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isFullscreenLive = false,
                 isFullscreenVod = false,
                 showLiveDrawer = false,
+                showLiveMenu = false,
                 showVodEpisodeDrawer = false,
                 showOsd = false
             )
@@ -972,8 +1108,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Layered TV Remote Back Key handling:
-     * ChildLock -> ChildLockModal -> LiveDrawer/VodDrawer -> OSD -> FullscreenPlayer ->
-     * KTV -> VodDetail -> Non-Live Tab -> Apple TV Exit Confirm Dialog -> Exit.
+     * ChildLock -> ExitConfirmDialog (Back CANCELS dialog, never exits!) -> ChildLockModal ->
+     * LiveMenu -> LiveDrawer/VodDrawer -> OSD -> FullscreenPlayer ->
+     * KTV -> VodDetail -> Non-Live Tab -> Exit Confirm Dialog.
      * Returns true if consumed internally; false if Activity should finish().
      */
     fun handleBackPress(): Boolean {
@@ -983,11 +1120,16 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         if (st.showExitConfirmDialog) {
-            // Second Back press while Exit dialog is showing exits immediately (classic TV habit)
-            return false
+            // Fixed bug: pressing Back while Exit Confirm Dialog is showing cancels/closes the dialog!
+            _uiState.update { it.copy(showExitConfirmDialog = false) }
+            return true
         }
         if (st.showChildLockModal) {
             _uiState.update { it.copy(showChildLockModal = false) }
+            return true
+        }
+        if (st.showLiveMenu) {
+            closeLiveMenu()
             return true
         }
         if (st.showLiveDrawer) {

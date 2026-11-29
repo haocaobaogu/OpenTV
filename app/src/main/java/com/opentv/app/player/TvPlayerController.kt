@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -19,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.model.PlayerUiState
+import com.opentv.app.model.VideoQualityOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.update
  * Reusable Warm Media3 ExoPlayer Controller:
  * - Strictly valid TV buffer invariants (minBufferMs=6000 >= rebuffer=2500 >= playback=1000)
  * - HTTP/HTTPS cross-protocol redirects + 8s/12s fast TV timeouts
+ * - Real adaptive track discovery & user-selectable resolution cap (Auto / 4K / 1080P / 720P / 480P)
  * - Gentle cross-channel loudness balance (safe fallback on older Android 9 TV HALs)
  * - 9-second live CDN stall watchdog to auto-failover dead IPTV nodes
  */
@@ -44,6 +47,7 @@ class TvPlayerController(
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnabled: Boolean = true
     private var currentIsLive: Boolean = true
+    private var preferredMaxHeight: Int = 0 // 0 = auto highest
 
     val exoPlayer: ExoPlayer
 
@@ -142,6 +146,45 @@ class TvPlayerController(
                 }
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                val detectedHeights = linkedMapOf<Int, Int>() // height -> max bitrate
+                for (group in tracks.groups) {
+                    if (group.type != C.TRACK_TYPE_VIDEO) continue
+                    for (i in 0 until group.length) {
+                        val fmt = group.getTrackFormat(i)
+                        val h = fmt.height
+                        if (h > 0) {
+                            val br = fmt.bitrate.coerceAtLeast(0)
+                            val prev = detectedHeights[h] ?: 0
+                            if (br >= prev) detectedHeights[h] = br
+                        }
+                    }
+                }
+                val options = mutableListOf(
+                    VideoQualityOption(maxHeight = 0, label = "自动最高画质", detail = "自适应最优码率")
+                )
+                val sortedHeights = detectedHeights.keys.sortedDescending()
+                if (sortedHeights.size > 1) {
+                    for (h in sortedHeights) {
+                        val br = detectedHeights[h] ?: 0
+                        val mbps = if (br > 0) "%.1f Mbps".format(br / 1_000_000f) else ""
+                        options.add(
+                            VideoQualityOption(
+                                maxHeight = h,
+                                label = labelForHeight(h),
+                                detail = mbps
+                            )
+                        )
+                    }
+                } else {
+                    // Single-variant stream: still offer standard bandwidth/resolution caps
+                    options.add(VideoQualityOption(maxHeight = 1080, label = "1080P 超清", detail = "上限 1080P"))
+                    options.add(VideoQualityOption(maxHeight = 720, label = "720P 高清", detail = "省流稳定"))
+                    options.add(VideoQualityOption(maxHeight = 480, label = "480P 流畅", detail = "弱网优先"))
+                }
+                _state.update { it.copy(availableQualities = options) }
+            }
+
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 attachLoudness(audioSessionId)
             }
@@ -158,6 +201,36 @@ class TvPlayerController(
         })
     }
 
+    private fun labelForHeight(height: Int): String = when {
+        height >= 2160 -> "4K 超清 (${height}P)"
+        height >= 1440 -> "2K 臻彩 (${height}P)"
+        height >= 1080 -> "1080P 蓝光"
+        height >= 720 -> "720P 高清"
+        height >= 540 -> "540P 标清"
+        else -> "${height}P 流畅"
+    }
+
+    fun applyVideoQualityCap(maxHeight: Int, preferHighest: Boolean = true) {
+        preferredMaxHeight = maxHeight.coerceAtLeast(0)
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+        if (preferredMaxHeight <= 0) {
+            builder.clearVideoSizeConstraints()
+                .setForceHighestSupportedBitrate(preferHighest)
+        } else {
+            val maxW = when {
+                preferredMaxHeight >= 2160 -> 3840
+                preferredMaxHeight >= 1440 -> 2560
+                preferredMaxHeight >= 1080 -> 1920
+                preferredMaxHeight >= 720 -> 1280
+                else -> 854
+            }
+            builder.setMaxVideoSize(maxW, preferredMaxHeight)
+                .setForceHighestSupportedBitrate(false)
+        }
+        exoPlayer.trackSelectionParameters = builder.build()
+        _state.update { it.copy(selectedMaxHeight = preferredMaxHeight) }
+    }
+
     fun play(
         url: String,
         isLive: Boolean,
@@ -170,12 +243,20 @@ class TvPlayerController(
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
 
-        _state.value = PlayerUiState(isBuffering = true, isPlaying = false, errorMessage = null)
+        _state.value = PlayerUiState(
+            isBuffering = true,
+            isPlaying = false,
+            errorMessage = null,
+            selectedMaxHeight = preferredMaxHeight,
+            availableQualities = listOf(
+                VideoQualityOption(0, "自动最高画质", "自适应最优码率"),
+                VideoQualityOption(1080, "1080P 超清", "上限 1080P"),
+                VideoQualityOption(720, "720P 高清", "省流稳定"),
+                VideoQualityOption(480, "480P 流畅", "弱网优先")
+            )
+        )
 
-        val params = exoPlayer.trackSelectionParameters.buildUpon()
-            .setForceHighestSupportedBitrate(highestQuality)
-            .build()
-        exoPlayer.trackSelectionParameters = params
+        applyVideoQualityCap(preferredMaxHeight, preferHighest = highestQuality)
         exoPlayer.playbackParameters = PlaybackParameters(playbackRate.coerceIn(0.5f, 2.5f))
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -226,7 +307,7 @@ class TvPlayerController(
         mainHandler.removeCallbacks(progressTicker)
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        _state.value = PlayerUiState()
+        _state.value = PlayerUiState(selectedMaxHeight = preferredMaxHeight)
     }
 
     fun release() {

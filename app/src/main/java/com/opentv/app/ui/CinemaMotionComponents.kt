@@ -83,12 +83,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Apple TV OLED Cinema Obsidian Palette
-val TvBgDeep = Color(0xFF05070C)
-val TvSurface = Color(0xBA0F1626)
-val TvSurfaceRaised = Color(0xE81C2842)
-val TvBorderSubtle = Color(0x20FFFFFF)
-val TvTextPrimary = Color(0xFFF4F7FB)
+// OpenTV v1.0 Obsidian Glass Palette (matched to opentv_v1_0_tv_ui)
+val TvBgDeep = Color(0xFF090C14)
+val TvSurface = Color(0x14FFFFFF)
+val TvSurfaceRaised = Color(0x24FFFFFF)
+val TvBorderSubtle = Color(0x18FFFFFF)
+val TvTextPrimary = Color(0xFFF3F6FC)
 val TvTextSecondary = Color(0xFF94A3B8)
 val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
@@ -142,30 +142,30 @@ private data class CinemaBackdropPalette(
 )
 
 private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
+    NavTab.SEARCH -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFF0EA5E9),
+        secondaryOrb = Color(0xFF6366F1),
+        horizonWash = Color(0xFF0B1424)
+    )
     NavTab.LIVE -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF1D4ED8),
-        secondaryOrb = Color(0xFF0284C7),
-        horizonWash = Color(0xFF0C1830)
+        primaryOrb = Color(0xFF2563EB),
+        secondaryOrb = Color(0xFF0EA5E9),
+        horizonWash = Color(0xFF0C1526)
     )
     NavTab.VOD -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF4338CA),
-        secondaryOrb = Color(0xFFD97706),
-        horizonWash = Color(0xFF141129)
+        primaryOrb = Color(0xFF9D174D),
+        secondaryOrb = Color(0xFF0284C7),
+        horizonWash = Color(0xFF130F21)
     )
     NavTab.KTV -> CinemaBackdropPalette(
         primaryOrb = Color(0xFF7C3AED),
-        secondaryOrb = Color(0xFFDB2777),
-        horizonWash = Color(0xFF190E2B)
-    )
-    NavTab.SOURCES -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF0F766E),
-        secondaryOrb = Color(0xFF0284C7),
-        horizonWash = Color(0xFF0B1C24)
+        secondaryOrb = Color(0xFFEC4899),
+        horizonWash = Color(0xFF160E24)
     )
     NavTab.SETTINGS -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF334155),
-        secondaryOrb = Color(0xFF0369A1),
-        horizonWash = Color(0xFF0D131F)
+        primaryOrb = Color(0xFF6366F1),
+        secondaryOrb = Color(0xFF10B981),
+        horizonWash = Color(0xFF0C1322)
     )
 }
 

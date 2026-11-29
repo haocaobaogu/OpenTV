@@ -91,7 +91,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：1）全新上线 GitHub 云端自动维护与下发源系统：通过 GitHub Actions 每日定时实测并优选高质量 TVBox 点播源与高清直播源（sources/manifest.json），开机自动通过国内多加速镜像静默同步，用户彻底告别手动找源与维护；2）「线路仓库」全面升级为「云端源中心」，实时展示云端更新时间、各源实测延迟与健康状态，支持一键同步云端最新源；3）延续 v0.4.0 Apple TV 悬浮磨砂导航栏、极光影院背景、7 列精致海报网格、断点续播与电视端应用内一键 OTA 下载安装。"
+          NOTES="OpenTV ${TAG}：1）全面重构 Obsidian Glass 沉浸式大屏 UI：全新左侧零抖动折叠磨砂导航栏（全局搜索/电视直播/影视点播/家庭 KTV/系统设置）+ 独立顶部状态栏（含儿童锁入口与实时时钟）+ 动态焦点联动英雄舞台 + 2 栏无框系统设置（内置 GitHub 云端自动维护源中心）；2）修复退出弹窗 Bug：弹出「退出 OpenTV？」确认框时再次按遥控器返回键将安全取消弹窗继续观看，仅点击「确认退出」时关闭应用；3）全新直播「菜单键」播放控制抽屉：全屏看电视按遥控器菜单键即可随时切换直播线路/换源、清晰度/分辨率（实时读取 Media3 音视频轨道）、画面比例与快捷开关。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

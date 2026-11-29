@@ -1,17 +1,24 @@
 package com.opentv.app.model
 
-enum class NavTab(val label: String) {
-    LIVE("电视直播"),
-    VOD("影视点播"),
-    KTV("家庭 KTV"),
-    SOURCES("线路仓库"),
-    SETTINGS("系统设置")
+enum class NavTab(val label: String, val subtitle: String) {
+    SEARCH("全局搜索", "调用电视原生输入法 · 聚合检索直播、影视与 KTV"),
+    LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
+    VOD("影视点播", "GitHub 云端每日优选片源 · 高清秒播"),
+    KTV("家庭 KTV", "客厅沉浸大屏歌词 · 海量曲库实时同步"),
+    SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新")
+}
+
+enum class SettingsCategory(val label: String, val subtitle: String) {
+    PLAYBACK("播放与画质", "清晰度、画面比例与倍速控制"),
+    SOURCES("线路仓库", "GitHub 云端自动维护点播与直播源"),
+    PARENTAL("家长与童锁", "可爱小熊儿童锁与护眼定时休息"),
+    SYSTEM("系统与更新", "应用内一键更新、硬件解码自检与维护")
 }
 
 enum class AspectMode(val label: String) {
-    CONTAIN("适应"),
-    COVER("铺满"),
-    STRETCH_16_9("16:9");
+    CONTAIN("适应屏幕"),
+    COVER("全屏裁切"),
+    STRETCH_16_9("强制 16:9");
 
     fun next(): AspectMode = when (this) {
         CONTAIN -> COVER
@@ -19,6 +26,12 @@ enum class AspectMode(val label: String) {
         STRETCH_16_9 -> CONTAIN
     }
 }
+
+data class VideoQualityOption(
+    val maxHeight: Int, // 0 = auto highest quality
+    val label: String,
+    val detail: String = ""
+)
 
 data class LiveSource(
     val id: String,
@@ -170,7 +183,9 @@ data class PlayerUiState(
     val videoHeight: Int = 0,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val bufferedPositionMs: Long = 0L
+    val bufferedPositionMs: Long = 0L,
+    val selectedMaxHeight: Int = 0, // 0 = auto highest
+    val availableQualities: List<VideoQualityOption> = emptyList()
 ) {
     val qualityBadge: String
         get() = when {
@@ -180,5 +195,16 @@ data class PlayerUiState(
             videoHeight >= 720 || videoWidth >= 1280 -> "720P"
             videoHeight > 0 -> "${videoHeight}P"
             else -> "高清"
+        }
+
+    val selectedQualityLabel: String
+        get() = when (selectedMaxHeight) {
+            0 -> "自动最高 ($qualityBadge)"
+            2160 -> "4K 超清"
+            1080 -> "1080P 蓝光"
+            720 -> "720P 高清"
+            540 -> "540P 标清"
+            480 -> "480P 流畅"
+            else -> "${selectedMaxHeight}P"
         }
 }
