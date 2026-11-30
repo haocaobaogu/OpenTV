@@ -1,0 +1,1317 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenTV — 大屏影音与电视直播</title>
+    <meta
+      name="description"
+      content="OpenTV 原生 Android TV 客户端与网页预览：高清电视直播、多源影视点播、在线音乐歌词与家庭护眼童锁。"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js" defer></script>
+    <style>
+      :root {
+        --bg-deep: #060910;
+        --bg-elev: #0d131f;
+        --surface: rgba(255, 255, 255, 0.05);
+        --surface-raised: rgba(255, 255, 255, 0.11);
+        --border: rgba(255, 255, 255, 0.09);
+        --text-primary: #f5f8fd;
+        --text-secondary: #9aa8bc;
+        --accent-blue: #38bdf8;
+        --accent-emerald: #34d399;
+        --accent-amber: #fbbf24;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg-deep);
+        color: var(--text-primary);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(60% 45% at 15% 0%, rgba(56, 189, 248, 0.12), transparent 70%),
+          radial-gradient(50% 40% at 85% 10%, rgba(52, 211, 153, 0.08), transparent 70%);
+        z-index: 0;
+      }
+
+      .app-shell {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+
+      .top-header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 24px;
+        background: rgba(6, 9, 16, 0.86);
+        backdrop-filter: blur(18px);
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #38bdf8, #2563eb);
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 16px;
+        color: #060910;
+        letter-spacing: -0.04em;
+      }
+
+      .brand-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+
+      .brand-sub {
+        font-size: 11px;
+        color: var(--text-secondary);
+      }
+
+      .nav-tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--surface);
+        padding: 4px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+      }
+
+      .nav-tab {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 14px;
+        font-weight: 600;
+        padding: 8px 16px;
+        border-radius: 9px;
+        cursor: pointer;
+        transition: background 0.16s, color 0.16s;
+      }
+
+      .nav-tab:hover {
+        color: var(--text-primary);
+      }
+
+      .nav-tab.active {
+        background: var(--accent-blue);
+        color: #060910;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-primary);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background 0.15s, border-color 0.15s;
+      }
+
+      .btn:hover {
+        background: var(--surface-raised);
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+
+      .btn-primary {
+        background: var(--accent-blue);
+        border-color: var(--accent-blue);
+        color: #060910;
+      }
+
+      .btn-primary:hover {
+        background: #7dd3fc;
+      }
+
+      main {
+        flex: 1;
+        padding: 20px 24px 36px;
+        max-width: 1440px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      .tab-panel {
+        display: none;
+      }
+
+      .tab-panel.active {
+        display: block;
+      }
+
+      /* Live TV layout */
+      .live-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+
+      @media (max-width: 960px) {
+        .live-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .player-stage {
+        background: #000;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        position: relative;
+        aspect-ratio: 16 / 9;
+      }
+
+      .player-stage video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #000;
+        object-fit: contain;
+      }
+
+      .player-meta {
+        margin-top: 14px;
+        padding: 16px 18px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .player-title {
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .player-sub {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-top: 4px;
+      }
+
+      .route-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .side-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: 74vh;
+      }
+
+      .category-row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+      }
+
+      .chip {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .chip.active {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: var(--accent-blue);
+        color: var(--text-primary);
+      }
+
+      .channel-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .channel-item {
+        appearance: none;
+        width: 100%;
+        text-align: left;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.03);
+        color: var(--text-primary);
+        padding: 10px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .channel-item:hover {
+        background: var(--surface-raised);
+      }
+
+      .channel-item.active {
+        background: rgba(56, 189, 248, 0.16);
+        border-color: var(--accent-blue);
+      }
+
+      .channel-name {
+        font-size: 14px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .channel-badge {
+        font-size: 11px;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+      }
+
+      /* VOD layout */
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+
+      .search-input,
+      .select-input {
+        background: var(--bg-elev);
+        color: var(--text-primary);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 14px;
+        outline: none;
+      }
+
+      .search-input {
+        flex: 1;
+        min-width: 220px;
+      }
+
+      .search-input:focus,
+      .select-input:focus {
+        border-color: var(--accent-blue);
+      }
+
+      .vod-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 16px;
+        margin-top: 14px;
+      }
+
+      .vod-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        cursor: pointer;
+        transition: transform 0.16s, border-color 0.16s;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .vod-card:hover {
+        transform: translateY(-3px);
+        border-color: var(--accent-blue);
+      }
+
+      .vod-poster-wrap {
+        position: relative;
+        aspect-ratio: 2 / 3;
+        background: #0d1422;
+        overflow: hidden;
+      }
+
+      .vod-poster {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .vod-remark {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        background: rgba(6, 9, 16, 0.82);
+        color: var(--accent-amber);
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 7px;
+        border-radius: 6px;
+      }
+
+      .vod-info {
+        padding: 10px 12px 12px;
+      }
+
+      .vod-title {
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vod-meta {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-top: 4px;
+      }
+
+      /* KTV / Music layout */
+      .ktv-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
+        gap: 20px;
+      }
+
+      @media (max-width: 900px) {
+        .ktv-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .track-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .track-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        cursor: pointer;
+      }
+
+      .track-card.active {
+        border-color: var(--accent-emerald);
+        background: rgba(52, 211, 153, 0.12);
+      }
+
+      .track-art {
+        width: 48px;
+        height: 48px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: #111827;
+        flex-shrink: 0;
+      }
+
+      .lyrics-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .lyrics-scroll {
+        white-space: pre-wrap;
+        color: var(--text-secondary);
+        font-size: 14px;
+        line-height: 1.9;
+        max-height: 52vh;
+        overflow-y: auto;
+      }
+
+      /* Settings cards */
+      .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+      }
+
+      .card h3 {
+        margin: 0 0 10px;
+        font-size: 16px;
+      }
+
+      .kv-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        font-size: 13px;
+      }
+
+      .kv-row:last-child {
+        border-bottom: 0;
+      }
+
+      .kv-label {
+        color: var(--text-secondary);
+      }
+
+      /* Modal */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(3, 6, 12, 0.84);
+        backdrop-filter: blur(8px);
+        z-index: 40;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal-box {
+        width: min(920px, 100%);
+        max-height: 90vh;
+        overflow-y: auto;
+        background: var(--bg-elev);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 20px;
+      }
+
+      .episode-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .status-note {
+        color: var(--text-secondary);
+        font-size: 13px;
+        padding: 12px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-header">
+        <div class="brand">
+          <div class="brand-mark">TV</div>
+          <div>
+            <div class="brand-title">OpenTV</div>
+            <div class="brand-sub">Android TV 大屏影音 · 网页预览与管理</div>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" aria-label="主导航">
+          <button class="nav-tab active" data-tab="live">电视直播</button>
+          <button class="nav-tab" data-tab="vod">影视点播</button>
+          <button class="nav-tab" data-tab="ktv">在线音乐</button>
+          <button class="nav-tab" data-tab="settings">设置与 APK</button>
+        </nav>
+
+        <div class="header-actions">
+          <a class="btn btn-primary" id="header-apk-btn" href="/download/OpenTV-debug.apk">
+            下载 Android TV APK
+          </a>
+        </div>
+      </header>
+
+      <main>
+        <!-- LIVE TAB -->
+        <section class="tab-panel active" id="tab-live">
+          <div class="live-layout">
+            <div>
+              <div class="player-stage">
+                <video id="live-video" controls playsinline autoplay muted></video>
+              </div>
+              <div class="player-meta">
+                <div>
+                  <div class="player-title" id="live-current-name">正在加载频道列表...</div>
+                  <div class="player-sub" id="live-current-status">支持 HLS (.m3u8) 多线路自动切换</div>
+                </div>
+                <div class="route-bar" id="live-routes"></div>
+              </div>
+            </div>
+
+            <aside class="side-panel">
+              <input
+                type="search"
+                id="live-filter"
+                class="search-input"
+                placeholder="筛选频道名称..."
+                style="min-width: 0; width: 100%"
+              />
+              <div class="category-row" id="live-categories"></div>
+              <div class="channel-list" id="live-channel-list">
+                <div class="status-note">正在聚合直播源...</div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- VOD TAB -->
+        <section class="tab-panel" id="tab-vod">
+          <div class="toolbar">
+            <select id="vod-site-select" class="select-input" aria-label="点播源"></select>
+            <input
+              type="search"
+              id="vod-search-input"
+              class="search-input"
+              placeholder="搜索电影、电视剧、动漫、综艺..."
+            />
+            <button class="btn btn-primary" id="vod-search-btn">搜片</button>
+            <button class="btn" id="vod-reset-btn">重置</button>
+          </div>
+          <div class="category-row" id="vod-categories"></div>
+          <div id="vod-status" class="status-note">正在加载片库...</div>
+          <div class="vod-grid" id="vod-grid"></div>
+        </section>
+
+        <!-- KTV / MUSIC TAB -->
+        <section class="tab-panel" id="tab-ktv">
+          <div class="toolbar">
+            <input
+              type="search"
+              id="ktv-search-input"
+              class="search-input"
+              placeholder="搜索歌名、曲风或电台（Audius · Jamendo · 公共乐库 · 24h 电台，全部免登录完整版）..."
+            />
+            <button class="btn btn-primary" id="ktv-search-btn">搜索音乐</button>
+          </div>
+          <div class="category-row" id="ktv-quick-tags" style="margin-bottom: 10px"></div>
+          <div class="category-row" id="ktv-source-filters" style="margin-bottom: 14px"></div>
+          <div class="ktv-layout">
+            <div class="track-list" id="ktv-track-list">
+              <div class="status-note">加载免登录完整版曲库中...</div>
+            </div>
+            <div class="lyrics-box">
+              <div>
+                <div class="player-title" id="ktv-now-title">未在播放</div>
+                <div class="player-sub" id="ktv-now-artist">点击左侧完整歌曲或 24h 电台开始播放</div>
+              </div>
+              <audio id="ktv-audio" controls style="width: 100%"></audio>
+              <div class="lyrics-scroll" id="ktv-lyrics">暂无歌词</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS & APK TAB -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="settings-grid">
+            <div class="card">
+              <h3>Android TV 安装包构建状态</h3>
+              <div id="apk-info-rows">
+                <div class="status-note">读取构建产物中...</div>
+              </div>
+              <div style="margin-top: 16px">
+                <a class="btn btn-primary" href="/download/OpenTV-debug.apk">下载 OpenTV-debug.apk</a>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>聚合源配置 (sources/manifest.json)</h3>
+              <div id="manifest-info-rows">
+                <div class="status-note">读取源清单中...</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>家长护眼童锁定时</h3>
+              <p class="player-sub" style="margin-bottom: 14px">
+                与 Android TV 客户端一致，可设定观影倒计时以保护家庭视力。
+              </p>
+              <div class="route-bar">
+                <button class="btn" data-lock-mins="30">30 分钟</button>
+                <button class="btn" data-lock-mins="60">60 分钟</button>
+                <button class="btn" data-lock-mins="90">90 分钟</button>
+                <button class="btn" data-lock-mins="0">关闭定时</button>
+              </div>
+              <div class="status-note" id="child-lock-status">当前未开启定时护眼</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- VOD DETAIL & PLAYER MODAL -->
+    <div class="modal-backdrop" id="vod-modal">
+      <div class="modal-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+          <div>
+            <div class="player-title" id="vod-modal-title"></div>
+            <div class="player-sub" id="vod-modal-meta"></div>
+          </div>
+          <button class="btn" id="vod-modal-close">关闭</button>
+        </div>
+
+        <div class="player-stage" style="margin-top: 14px">
+          <video id="vod-video" controls playsinline></video>
+        </div>
+
+        <p class="player-sub" id="vod-modal-blurb" style="margin-top: 12px; line-height: 1.6"></p>
+        <div class="episode-grid" id="vod-modal-episodes"></div>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        manifest: null,
+        channels: [],
+        liveCategory: '全部',
+        liveSearch: '',
+        activeChannel: null,
+        activeRouteIdx: 0,
+        vodSiteId: '',
+        vodCategoryId: '',
+        vodLoaded: false,
+        ktvLoaded: false,
+        liveHls: null,
+        vodHls: null,
+        lockTimerId: null,
+        lockRemainingSec: 0,
+      };
+
+      function clearChildren(el) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+      }
+
+      function attachHls(videoEl, url, hlsKey, onStatus) {
+        if (state[hlsKey]) {
+          state[hlsKey].destroy();
+          state[hlsKey] = null;
+        }
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+
+        if (!url) return;
+
+        if (window.Hls && window.Hls.isSupported() && /\.m3u8(\?|$)/i.test(url)) {
+          const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+          state[hlsKey] = hls;
+          hls.loadSource(url);
+          hls.attachMedia(videoEl);
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            onStatus('HLS 流已就绪');
+            videoEl.play().catch(() => {});
+          });
+          hls.on(window.Hls.Events.ERROR, (_, data) => {
+            if (data.fatal) {
+              onStatus('当前线路不可用或受跨域限制，请切换其他线路或使用 Android TV 客户端播放');
+            }
+          });
+        } else {
+          videoEl.src = url;
+          videoEl.play().catch(() => {});
+          onStatus('尝试直连播放中（部分直播流需在 Android TV 原生 ExoPlayer 播放）');
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+          if (tab === 'vod' && !state.vodLoaded) {
+            state.vodLoaded = true;
+            loadVodCatalog();
+          }
+          if (tab === 'ktv' && !state.ktvLoaded) {
+            state.ktvLoaded = true;
+            loadKtvTracks('');
+          }
+        });
+      });
+
+      // Live TV
+      async function initLive() {
+        try {
+          const res = await fetch('/api/live-channels');
+          const data = await res.json();
+          state.channels = data.channels || [];
+          renderLiveCategories();
+          renderLiveList();
+          if (state.channels.length > 0) {
+            selectLiveChannel(state.channels[0], 0);
+          }
+        } catch {
+          document.getElementById('live-current-name').textContent = '频道列表加载失败';
+        }
+      }
+
+      function renderLiveCategories() {
+        const container = document.getElementById('live-categories');
+        clearChildren(container);
+        const cats = ['全部', ...new Set(state.channels.map((c) => c.category).filter(Boolean))];
+        cats.slice(0, 20).forEach((cat) => {
+          const b = document.createElement('button');
+          b.className = `chip${state.liveCategory === cat ? ' active' : ''}`;
+          b.textContent = cat;
+          b.addEventListener('click', () => {
+            state.liveCategory = cat;
+            renderLiveCategories();
+            renderLiveList();
+          });
+          container.appendChild(b);
+        });
+      }
+
+      function renderLiveList() {
+        const listEl = document.getElementById('live-channel-list');
+        clearChildren(listEl);
+        const q = state.liveSearch.trim().toLowerCase();
+        const filtered = state.channels.filter((ch) => {
+          if (state.liveCategory !== '全部' && ch.category !== state.liveCategory) return false;
+          if (q && !ch.name.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'status-note';
+          empty.textContent = '没有匹配的频道';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((ch) => {
+          const item = document.createElement('button');
+          item.className = `channel-item${state.activeChannel?.id === ch.id ? ' active' : ''}`;
+
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'channel-name';
+          nameSpan.textContent = ch.name;
+
+          const badge = document.createElement('span');
+          badge.className = 'channel-badge';
+          badge.textContent = `${ch.routes.length} 线路`;
+
+          item.appendChild(nameSpan);
+          item.appendChild(badge);
+          item.addEventListener('click', () => selectLiveChannel(ch, 0));
+          listEl.appendChild(item);
+        });
+      }
+
+      function selectLiveChannel(ch, routeIdx) {
+        state.activeChannel = ch;
+        state.activeRouteIdx = routeIdx;
+        const route = ch.routes[routeIdx] || ch.routes[0];
+        document.getElementById('live-current-name').textContent = ch.name;
+        const statusEl = document.getElementById('live-current-status');
+        statusEl.textContent = `${ch.category} · ${route?.sourceName || '默认线路'}`;
+
+        const routesEl = document.getElementById('live-routes');
+        clearChildren(routesEl);
+        ch.routes.forEach((rt, idx) => {
+          const btn = document.createElement('button');
+          btn.className = `chip${idx === routeIdx ? ' active' : ''}`;
+          btn.textContent = `线路 ${idx + 1}`;
+          btn.addEventListener('click', () => selectLiveChannel(ch, idx));
+          routesEl.appendChild(btn);
+        });
+
+        renderLiveList();
+        if (route?.url) {
+          attachHls(document.getElementById('live-video'), route.url, 'liveHls', (msg) => {
+            statusEl.textContent = `${ch.category} · ${route.sourceName} · ${msg}`;
+          });
+        }
+      }
+
+      document.getElementById('live-filter').addEventListener('input', (e) => {
+        state.liveSearch = e.target.value || '';
+        renderLiveList();
+      });
+
+      // VOD
+      async function loadVodCatalog(wd = '') {
+        const statusEl = document.getElementById('vod-status');
+        const gridEl = document.getElementById('vod-grid');
+        statusEl.textContent = wd ? `正在搜索「${wd}」...` : '正在加载点播片库...';
+        clearChildren(gridEl);
+
+        try {
+          const params = new URLSearchParams();
+          if (state.vodSiteId) params.set('siteId', state.vodSiteId);
+          if (state.vodCategoryId && !wd) params.set('t', state.vodCategoryId);
+          if (wd) params.set('wd', wd);
+
+          const res = await fetch(`/api/vod?${params.toString()}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '加载失败');
+
+          if (!wd && Array.isArray(data.categories) && data.categories.length > 0) {
+            renderVodCategories(data.categories);
+          }
+
+          const items = data.items || [];
+          statusEl.textContent = `当前源：${data.site?.name || ''} · 共 ${items.length} 条结果`;
+
+          items.forEach((item) => {
+            const card = document.createElement('div');
+            card.className = 'vod-card';
+
+            const wrap = document.createElement('div');
+            wrap.className = 'vod-poster-wrap';
+            if (item.poster) {
+              const img = document.createElement('img');
+              img.className = 'vod-poster';
+              img.loading = 'lazy';
+              img.alt = item.title;
+              img.src = item.poster;
+              wrap.appendChild(img);
+            }
+            if (item.remarks) {
+              const rem = document.createElement('span');
+              rem.className = 'vod-remark';
+              rem.textContent = item.remarks;
+              wrap.appendChild(rem);
+            }
+
+            const info = document.createElement('div');
+            info.className = 'vod-info';
+            const title = document.createElement('div');
+            title.className = 'vod-title';
+            title.textContent = item.title;
+            const meta = document.createElement('div');
+            meta.className = 'vod-meta';
+            meta.textContent = [item.year, item.category].filter(Boolean).join(' · ') || item.siteName;
+
+            info.appendChild(title);
+            info.appendChild(meta);
+            card.appendChild(wrap);
+            card.appendChild(info);
+            card.addEventListener('click', () => openVodModal(item));
+            gridEl.appendChild(card);
+          });
+        } catch (err) {
+          statusEl.textContent = `点播源暂时不可用（${err.message}），可尝试切换上方其他片源。`;
+        }
+      }
+
+      function renderVodCategories(categories) {
+        const el = document.getElementById('vod-categories');
+        clearChildren(el);
+        const allBtn = document.createElement('button');
+        allBtn.className = `chip${state.vodCategoryId === '' ? ' active' : ''}`;
+        allBtn.textContent = '全部';
+        allBtn.addEventListener('click', () => {
+          state.vodCategoryId = '';
+          loadVodCatalog();
+        });
+        el.appendChild(allBtn);
+
+        categories.slice(0, 18).forEach((cat) => {
+          const b = document.createElement('button');
+          b.className = `chip${state.vodCategoryId === cat.id ? ' active' : ''}`;
+          b.textContent = cat.name;
+          b.addEventListener('click', () => {
+            state.vodCategoryId = cat.id;
+            loadVodCatalog();
+          });
+          el.appendChild(b);
+        });
+      }
+
+      function openVodModal(item) {
+        document.getElementById('vod-modal-title').textContent = item.title;
+        document.getElementById('vod-modal-meta').textContent =
+          [item.year, item.area, item.category, item.remarks].filter(Boolean).join(' · ');
+        document.getElementById('vod-modal-blurb').textContent = item.blurb || '暂无简介';
+
+        const epGrid = document.getElementById('vod-modal-episodes');
+        clearChildren(epGrid);
+
+        const playEp = (ep, btnEl) => {
+          epGrid.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+          if (btnEl) btnEl.classList.add('active');
+          attachHls(document.getElementById('vod-video'), ep.url, 'vodHls', () => {});
+        };
+
+        (item.episodes || []).forEach((ep, idx) => {
+          const b = document.createElement('button');
+          b.className = 'chip';
+          b.textContent = ep.label;
+          b.addEventListener('click', () => playEp(ep, b));
+          epGrid.appendChild(b);
+          if (idx === 0) playEp(ep, b);
+        });
+
+        document.getElementById('vod-modal').classList.add('open');
+      }
+
+      document.getElementById('vod-modal-close').addEventListener('click', () => {
+        document.getElementById('vod-modal').classList.remove('open');
+        const v = document.getElementById('vod-video');
+        v.pause();
+        if (state.vodHls) {
+          state.vodHls.destroy();
+          state.vodHls = null;
+        }
+      });
+
+      document.getElementById('vod-search-btn').addEventListener('click', () => {
+        loadVodCatalog(document.getElementById('vod-search-input').value.trim());
+      });
+
+      document.getElementById('vod-search-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') loadVodCatalog(e.target.value.trim());
+      });
+
+      document.getElementById('vod-reset-btn').addEventListener('click', () => {
+        document.getElementById('vod-search-input').value = '';
+        state.vodCategoryId = '';
+        loadVodCatalog();
+      });
+
+      document.getElementById('vod-site-select').addEventListener('change', (e) => {
+        state.vodSiteId = e.target.value;
+        state.vodCategoryId = '';
+        loadVodCatalog(document.getElementById('vod-search-input').value.trim());
+      });
+
+      // KTV / Music (4 login-free full-track sources: Audius, Jamendo CC, Wikimedia, Radio Browser 24h)
+      const KTV_QUICK_TAGS = ['Lo-Fi', '华语流行', '粤语经典', 'Piano', 'Chill', 'Jazz', 'Classical', 'Rock'];
+      const KTV_SOURCES = [
+        ['all', '全部源'],
+        ['audius', 'Audius 完整'],
+        ['jamendo', 'Jamendo 完整'],
+        ['wikimedia', '公共乐库'],
+        ['radio', '24h 电台'],
+      ];
+      state.ktvTracks = [];
+      state.ktvSourceFilter = 'all';
+
+      function formatSec(sec, isLive) {
+        if (isLive) return '24h LIVE';
+        if (!sec || sec <= 0) return '--:--';
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderKtvQuickTags(activeQuery) {
+        const el = document.getElementById('ktv-quick-tags');
+        clearChildren(el);
+        KTV_QUICK_TAGS.forEach((tag) => {
+          const b = document.createElement('button');
+          b.className = `chip${activeQuery.toLowerCase() === tag.toLowerCase() ? ' active' : ''}`;
+          b.textContent = tag;
+          b.addEventListener('click', () => {
+            document.getElementById('ktv-search-input').value = tag;
+            loadKtvTracks(tag);
+          });
+          el.appendChild(b);
+        });
+      }
+
+      function renderKtvSourceFilters() {
+        const el = document.getElementById('ktv-source-filters');
+        clearChildren(el);
+        const counts = {};
+        state.ktvTracks.forEach((tr) => {
+          counts[tr.sourceKey] = (counts[tr.sourceKey] || 0) + 1;
+        });
+        KTV_SOURCES.forEach(([key, label]) => {
+          const count = key === 'all' ? state.ktvTracks.length : (counts[key] || 0);
+          const b = document.createElement('button');
+          b.className = `chip${state.ktvSourceFilter === key ? ' active' : ''}`;
+          b.textContent = `${label} (${count})`;
+          b.addEventListener('click', () => {
+            state.ktvSourceFilter = key;
+            renderKtvSourceFilters();
+            renderKtvTrackList();
+          });
+          el.appendChild(b);
+        });
+      }
+
+      function renderKtvTrackList() {
+        const listEl = document.getElementById('ktv-track-list');
+        clearChildren(listEl);
+        const filtered =
+          state.ktvSourceFilter === 'all'
+            ? state.ktvTracks
+            : state.ktvTracks.filter((tr) => tr.sourceKey === state.ktvSourceFilter);
+
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'status-note';
+          empty.textContent = '当前筛选下暂无曲目，请切换「全部源」或搜索其他关键词';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((tr) => {
+          const card = document.createElement('div');
+          card.className = 'track-card';
+          const img = document.createElement('img');
+          img.className = 'track-art';
+          if (tr.artwork) img.src = tr.artwork;
+          img.alt = tr.title;
+
+          const info = document.createElement('div');
+          info.style.minWidth = '0';
+          info.style.flex = '1';
+          const t = document.createElement('div');
+          t.className = 'channel-name';
+          t.textContent = tr.title;
+          const a = document.createElement('div');
+          a.className = 'vod-meta';
+          a.textContent = `${tr.artist} · ${tr.source}`;
+
+          const dur = document.createElement('span');
+          dur.className = 'channel-badge';
+          dur.textContent = formatSec(tr.duration, tr.isLive);
+
+          info.appendChild(t);
+          info.appendChild(a);
+          card.appendChild(img);
+          card.appendChild(info);
+          card.appendChild(dur);
+          card.addEventListener('click', () => playKtvTrack(tr, card));
+          listEl.appendChild(card);
+        });
+      }
+
+      async function loadKtvTracks(q) {
+        renderKtvQuickTags(q || 'Lo-Fi');
+        const listEl = document.getElementById('ktv-track-list');
+        clearChildren(listEl);
+        const loading = document.createElement('div');
+        loading.className = 'status-note';
+        loading.textContent = q ? `正在并发聚合「${q}」免登录完整曲库...` : '正在并发聚合免登录完整曲库...';
+        listEl.appendChild(loading);
+
+        try {
+          const res = await fetch(`/api/ktv?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          state.ktvTracks = data.tracks || [];
+          state.ktvSourceFilter = 'all';
+          renderKtvSourceFilters();
+          renderKtvTrackList();
+        } catch {
+          clearChildren(listEl);
+          const errEl = document.createElement('div');
+          errEl.className = 'status-note';
+          errEl.textContent = '音乐接口暂不可用，请稍后重试。';
+          listEl.appendChild(errEl);
+        }
+      }
+
+      async function playKtvTrack(tr, cardEl) {
+        document.querySelectorAll('.track-card').forEach((c) => c.classList.remove('active'));
+        cardEl.classList.add('active');
+        document.getElementById('ktv-now-title').textContent = tr.title;
+        document.getElementById('ktv-now-artist').textContent = `${tr.artist} · ${tr.source} · ${formatSec(tr.duration, tr.isLive)}`;
+        const audio = document.getElementById('ktv-audio');
+        audio.src = tr.streamUrl;
+        audio.play().catch(() => {});
+
+        const lyricsEl = document.getElementById('ktv-lyrics');
+        if (tr.isLive) {
+          lyricsEl.textContent = '正在收听 24 小时免费在线音乐电台（免登录不中断）';
+          return;
+        }
+        lyricsEl.textContent = '正在匹配 LRCLIB 歌词...';
+        try {
+          const res = await fetch(
+            `/api/lyrics?title=${encodeURIComponent(tr.title)}&artist=${encodeURIComponent(tr.artist)}`
+          );
+          const data = await res.json();
+          const text = (data.syncedLyrics || data.plainLyrics || '')
+            .replace(/\[\d{2}:\d{2}(?:\.\d{1,3})?\]/g, '')
+            .trim();
+          lyricsEl.textContent = text || '暂无匹配歌词（纯音乐或独立发行曲目）';
+        } catch {
+          lyricsEl.textContent = '歌词加载失败';
+        }
+      }
+
+      document.getElementById('ktv-search-btn').addEventListener('click', () => {
+        loadKtvTracks(document.getElementById('ktv-search-input').value.trim());
+      });
+      document.getElementById('ktv-search-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') loadKtvTracks(e.target.value.trim());
+      });
+
+      // Child lock timer
+      document.querySelectorAll('[data-lock-mins]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = Number(btn.dataset.lockMins) || 0;
+          if (state.lockTimerId) {
+            clearInterval(state.lockTimerId);
+            state.lockTimerId = null;
+          }
+          const el = document.getElementById('child-lock-status');
+          if (mins <= 0) {
+            state.lockRemainingSec = 0;
+            el.textContent = '当前未开启定时护眼';
+            return;
+          }
+          state.lockRemainingSec = mins * 60;
+          const renderTick = () => {
+            const m = Math.floor(state.lockRemainingSec / 60);
+            const s = state.lockRemainingSec % 60;
+            el.textContent = `护眼倒计时：${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+          };
+          renderTick();
+          state.lockTimerId = setInterval(() => {
+            state.lockRemainingSec = Math.max(0, state.lockRemainingSec - 1);
+            renderTick();
+            if (state.lockRemainingSec === 0) {
+              clearInterval(state.lockTimerId);
+              document.getElementById('live-video').pause();
+              document.getElementById('vod-video').pause();
+              document.getElementById('ktv-audio').pause();
+              el.textContent = '护眼定时已到，已暂停所有播放';
+            }
+          }, 1000);
+        });
+      });
+
+      // Manifest & APK info
+      function addKv(container, k, v) {
+        const row = document.createElement('div');
+        row.className = 'kv-row';
+        const l = document.createElement('span');
+        l.className = 'kv-label';
+        l.textContent = k;
+        const val = document.createElement('span');
+        val.textContent = v;
+        row.appendChild(l);
+        row.appendChild(val);
+        container.appendChild(row);
+      }
+
+      async function initMeta() {
+        try {
+          const [manifestRes, apkRes] = await Promise.all([
+            fetch('/api/manifest'),
+            fetch('/api/apk-info'),
+          ]);
+          const manifest = await manifestRes.json();
+          const apk = await apkRes.json();
+          state.manifest = manifest;
+
+          const select = document.getElementById('vod-site-select');
+          clearChildren(select);
+          (manifest.vodSites || []).forEach((s) => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = `${s.name} (${s.latencyMs || '--'}ms)`;
+            select.appendChild(opt);
+          });
+          if (manifest.vodSites?.[0]) {
+            state.vodSiteId = manifest.vodSites[0].id;
+          }
+
+          const apkRows = document.getElementById('apk-info-rows');
+          clearChildren(apkRows);
+          addKv(apkRows, '包名 (Application ID)', apk.applicationId || 'com.opentv.app');
+          addKv(apkRows, '版本', `v${apk.versionName} (code ${apk.versionCode})`);
+          addKv(apkRows, '最低系统要求', `Android API ${apk.minSdk}+`);
+          addKv(
+            apkRows,
+            '构建产物',
+            apk.available ? `已编译 (${(apk.sizeBytes / 1024 / 1024).toFixed(2)} MB)` : '未编译'
+          );
+
+          const mRows = document.getElementById('manifest-info-rows');
+          clearChildren(mRows);
+          addKv(mRows, '内容策略', manifest.contentPolicy || 'family-safe');
+          addKv(mRows, '更新时间 (北京)', manifest.updatedAtBeijing || manifest.updatedAt || '--');
+          addKv(mRows, '影视点播源', `${manifest.vodCount || (manifest.vodSites || []).length} 个`);
+          addKv(mRows, '电视直播源', `${manifest.liveCount || (manifest.liveSources || []).length} 个`);
+        } catch {
+          // ignore
+        }
+      }
+
+      initMeta();
+      initLive();
+    </script>
+  </body>
+</html>

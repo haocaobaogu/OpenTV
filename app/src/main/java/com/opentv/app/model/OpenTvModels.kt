@@ -167,21 +167,23 @@ data class KtvLyricLine(
 
 data class KtvSong(
     val id: String,
-    val source: String,       // "audius" | "netease" | "tencent" | "itunes"
+    val source: String,       // "audius" | "jamendo" | "wikimedia" | "radio"
     val title: String,
     val artist: String,
     val album: String,
-    val urlId: String,        // direct audio/stream URL or provider ID
-    val lyricId: String,      // direct LRC URL or provider ID
+    val urlId: String,        // direct full-track audio or 24h radio stream URL
+    val lyricId: String,      // optional direct LRC URL (LRCLIB is queried automatically)
     val picUrl: String = "",
-    val durationSec: Int = 0
+    val durationSec: Int = 0,
+    val fallbackUrls: List<String> = emptyList(),
+    val isLiveStream: Boolean = false
 ) {
     val sourceLabel: String
         get() = when (source) {
             "audius" -> "Audius 完整"
-            "netease" -> "网易云"
-            "tencent" -> "QQ音乐"
-            "itunes" -> "Apple 试听"
+            "jamendo" -> "Jamendo 完整"
+            "wikimedia" -> "公共乐库"
+            "radio" -> "24h 电台"
             else -> source.uppercase()
         }
 }

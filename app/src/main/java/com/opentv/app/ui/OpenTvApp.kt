@@ -4677,15 +4677,15 @@ private fun KtvScreen(
     viewModel: OpenTvViewModel
 ) {
     val quickArtists = remember {
-        listOf("周杰伦", "陈奕迅", "林俊杰", "邓紫棋", "孙燕姿", "Beyond", "Taylor Swift", "Lo-Fi")
+        listOf("Lo-Fi", "华语流行", "粤语经典", "Piano", "Chill", "Jazz", "Classical", "Rock")
     }
     val sourceFilters = remember {
         listOf(
             "all" to "全部源",
             "audius" to "Audius 完整",
-            "netease" to "网易云",
-            "tencent" to "QQ音乐",
-            "itunes" to "Apple 试听"
+            "jamendo" to "Jamendo 完整",
+            "wikimedia" to "公共乐库",
+            "radio" to "24h 电台"
         )
     }
     val ypmBlue = Color(0xFF4F8BFF)
@@ -4714,9 +4714,9 @@ private fun KtvScreen(
 
     fun sourceAccent(source: String): Color = when (source) {
         "audius" -> TvAccentEmerald
-        "netease" -> Color(0xFFFB7185)
-        "tencent" -> TvAccentBlue
-        "itunes" -> TvAccentAmber
+        "jamendo" -> TvAccentBlue
+        "wikimedia" -> Color(0xFFA78BFA)
+        "radio" -> TvAccentAmber
         else -> TvTextSecondary
     }
 
@@ -4843,7 +4843,7 @@ private fun KtvScreen(
                                     if (activeSong.album.isNotBlank()) append(" · ${activeSong.album}")
                                 }
                             } else {
-                                "Audius · 网易云 · Apple · LRCLIB 免费在线直连"
+                                "Audius · Jamendo · 公共乐库 · 24h 电台（免登录完整版）"
                             },
                             color = Color(0xC8CBD5E1),
                             fontSize = 12.5.sp,
@@ -5079,7 +5079,7 @@ private fun KtvScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // Source Filter Pills (全部 / Audius 完整 / 网易云 / QQ音乐 / Apple 试听)
+            // Source Filter Pills (全部 / Audius 完整 / Jamendo 完整 / 公共乐库 / 24h 电台)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -5248,9 +5248,9 @@ private fun KtvScreen(
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
 
-                                // Duration
+                                // Duration / Live badge
                                 Text(
-                                    text = formatTrackSec(song.durationSec),
+                                    text = if (song.isLiveStream) "LIVE" else formatTrackSec(song.durationSec),
                                     color = if (isFocused) Color(0xFF475569) else Color(0x9994A3B8),
                                     fontSize = 11.5.sp,
                                     fontFamily = FontFamily.Monospace

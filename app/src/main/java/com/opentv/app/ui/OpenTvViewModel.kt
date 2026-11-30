@@ -93,7 +93,7 @@ data class OpenTvUiState(
     val subtitleOffsetMs: Long = 0L,
     // Music / Family KTV (YesPlayMusic-Style Multi-Source Online Aggregator)
     val ktvQuery: String = "",
-    val ktvSourceFilter: String = "全部",
+    val ktvSourceFilter: String = "all",
     val ktvSongs: List<KtvSong> = emptyList(),
     val isSearchingKtv: Boolean = false,
     val isResolvingKtv: Boolean = false,
@@ -396,7 +396,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         if (tab == NavTab.SETTINGS) {
             refreshDiagnostics()
         } else if (tab == NavTab.KTV && _uiState.value.ktvSongs.isEmpty()) {
-            searchKtv("周杰伦")
+            searchKtv("Lo-Fi")
         }
     }
 
@@ -816,7 +816,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun filteredKtvSongs(): List<KtvSong> {
         val st = _uiState.value
-        return if (st.ktvSourceFilter == "全部") st.ktvSongs
+        return if (st.ktvSourceFilter == "all" || st.ktvSourceFilter == "全部") st.ktvSongs
         else st.ktvSongs.filter { it.source == st.ktvSourceFilter }
     }
 
@@ -1281,7 +1281,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     ktvQuery = clean,
-                    ktvSourceFilter = "全部",
+                    ktvSourceFilter = "all",
                     isSearchingKtv = true
                 )
             }
@@ -1329,7 +1329,12 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             if (resolved.resolvedSourceNote.isNotBlank()) {
                 showToast(resolved.resolvedSourceNote)
             }
-            playerController.play(url = audioUrl, isLive = false, highestQuality = true, playbackRate = 1.0f)
+            playerController.play(
+                url = audioUrl,
+                isLive = song.isLiveStream,
+                highestQuality = true,
+                playbackRate = 1.0f
+            )
         }
     }
 

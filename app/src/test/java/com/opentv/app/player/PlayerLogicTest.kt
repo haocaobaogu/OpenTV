@@ -115,7 +115,7 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun `ktv song source labels map online free music sources cleanly`() {
+    fun `ktv song source labels map login-free full-track music sources cleanly`() {
         val sample = KtvSong(
             id = "1",
             source = "audius",
@@ -126,23 +126,24 @@ class PlayerLogicTest {
             lyricId = "l"
         )
         assertEquals("Audius 完整", sample.copy(source = "audius").sourceLabel)
-        assertEquals("网易云", sample.copy(source = "netease").sourceLabel)
-        assertEquals("QQ音乐", sample.copy(source = "tencent").sourceLabel)
-        assertEquals("Apple 试听", sample.copy(source = "itunes").sourceLabel)
+        assertEquals("Jamendo 完整", sample.copy(source = "jamendo").sourceLabel)
+        assertEquals("公共乐库", sample.copy(source = "wikimedia").sourceLabel)
+        assertEquals("24h 电台", sample.copy(source = "radio").sourceLabel)
     }
 
     @Test
     fun `mergeAndDedupKtvSongs deduplicates within source and preserves cross-source ordering`() {
-        val a1 = KtvSong("a1", "audius", "七里香", "周杰伦", "Pop", "https://a/1", "")
-        val aDup = KtvSong("a2", "audius", "七里香", "周杰伦", "Pop", "https://a/2", "")
-        val n1 = KtvSong("n1", "netease", "七里香", "周杰伦", "七里香", "https://n/1", "")
-        val i1 = KtvSong("i1", "itunes", "晴天", "周杰伦", "叶惠美", "https://i/1", "")
+        val a1 = KtvSong("a1", "audius", "Sunset Lo-Fi", "Artist A", "Lo-Fi", "https://a/1", "", durationSec = 180)
+        val aDup = KtvSong("a2", "audius", "Sunset Lo-Fi", "Artist A", "Lo-Fi", "https://a/2", "", durationSec = 180)
+        val j1 = KtvSong("j1", "jamendo", "Sunset Lo-Fi", "Artist A", "Jamendo", "https://j/1", "", durationSec = 210)
+        val w1 = KtvSong("w1", "wikimedia", "Moonlight Sonata", "Beethoven", "Classical", "https://w/1", "", durationSec = 360)
+        val r1 = KtvSong("r1", "radio", "C-Pop 24h", "China", "320kbps", "https://r/1", "", isLiveStream = true)
         val merged = OpenTvRepository.mergeAndDedupKtvSongs(
             audius = listOf(a1, aDup),
-            netease = listOf(n1),
-            tencent = emptyList(),
-            itunes = listOf(i1)
+            jamendo = listOf(j1),
+            wikimedia = listOf(w1),
+            radio = listOf(r1)
         )
-        assertEquals(listOf("a1", "n1", "i1"), merged.map { it.id })
+        assertEquals(listOf("a1", "j1", "w1", "r1"), merged.map { it.id })
     }
 }
