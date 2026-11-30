@@ -2,21 +2,11 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Safe & High-Quality Source Curator",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-11-29T21:39:53.412Z",
-  "updatedAtBeijing": "2026-11-30 05:39",
+  "updatedAt": "2026-11-30T21:49:13.774Z",
+  "updatedAtBeijing": "2026-12-01 05:49",
   "vodCount": 16,
-  "liveCount": 8,
+  "liveCount": 7,
   "vodSites": [
-    {
-      "id": "vod-zuida",
-      "name": "最大资源",
-      "api": "https://api.zuidapi.com/api.php/provide/vod/",
-      "description": "大容量 m3u8 影视库，聚合搜片与换源备用通道",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 81,
-      "sampleCount": 20
-    },
     {
       "id": "vod-wujin",
       "name": "无尽资源",
@@ -24,27 +14,7 @@
       "description": "高画质无广告 m3u8 主力库，热播国剧、院线电影与动漫更新极快",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 131,
-      "sampleCount": 20
-    },
-    {
-      "id": "vod-jisu",
-      "name": "极速资源",
-      "api": "https://jszyapi.com/api.php/provide/vod/",
-      "description": "低延迟 m3u8 采集源，适合电视大屏快速起播",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 152,
-      "sampleCount": 20
-    },
-    {
-      "id": "vod-suoni",
-      "name": "索尼资源",
-      "api": "https://suoniapi.com/api.php/provide/vod/",
-      "description": "高速 m3u8 资源线路（部分网络需备用节点）",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 153,
+      "latencyMs": 96,
       "sampleCount": 20
     },
     {
@@ -54,7 +24,17 @@
       "description": "老牌 TVBox 采集线路，高清片源与经典老片齐全",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 173,
+      "latencyMs": 109,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-zuida",
+      "name": "最大资源",
+      "api": "https://api.zuidapi.com/api.php/provide/vod/",
+      "description": "大容量 m3u8 影视库，聚合搜片与换源备用通道",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 119,
       "sampleCount": 20
     },
     {
@@ -64,7 +44,17 @@
       "description": "高速稳定 m3u8 影视资源站，电影剧集加载迅速",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 180,
+      "latencyMs": 154,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-jisu",
+      "name": "极速资源",
+      "api": "https://jszyapi.com/api.php/provide/vod/",
+      "description": "低延迟 m3u8 采集源，适合电视大屏快速起播",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 199,
       "sampleCount": 20
     },
     {
@@ -74,7 +64,7 @@
       "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 233,
+      "latencyMs": 219,
       "sampleCount": 20
     },
     {
@@ -84,7 +74,7 @@
       "description": "热播影视与综艺更新稳定，原生 HLS 电视端播放流畅",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 251,
+      "latencyMs": 275,
       "sampleCount": 20
     },
     {
@@ -94,37 +84,17 @@
       "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 264,
+      "latencyMs": 336,
       "sampleCount": 20
     },
     {
-      "id": "tvyuan-tyyszy-com",
-      "name": "影视 天涯",
-      "api": "http://tyyszy.com/api.php/provide/vod/",
-      "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
+      "id": "vod-xinlang",
+      "name": "新浪资源",
+      "api": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
+      "description": "高画质老牌采集接口，片库覆盖全且播放稳定",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 293,
-      "sampleCount": 20
-    },
-    {
-      "id": "vod-modu",
-      "name": "魔都资源",
-      "api": "https://www.mdzyapi.com/api.php/provide/vod/",
-      "description": "国内直连秒播 m3u8，电影、国产剧、国漫与综艺齐全",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 349,
-      "sampleCount": 20
-    },
-    {
-      "id": "tvyuan-caiji-diyizy-net",
-      "name": "第一 资源",
-      "api": "https://caiji.diyizy.net/api.php/provide/vod/",
-      "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 380,
+      "latencyMs": 344,
       "sampleCount": 20
     },
     {
@@ -134,17 +104,47 @@
       "description": "高分院线电影与经典口碑片单，m3u8 直连",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 391,
+      "latencyMs": 393,
       "sampleCount": 20
     },
     {
-      "id": "tvyuan-api-ukuapi-com",
-      "name": "影视 尤酷",
-      "api": "https://api.ukuapi.com/api.php/provide/vod/",
+      "id": "vod-suoni",
+      "name": "索尼资源",
+      "api": "https://suoniapi.com/api.php/provide/vod/",
+      "description": "高速 m3u8 资源线路（部分网络需备用节点）",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 529,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-subo",
+      "name": "速播资源",
+      "api": "https://subocaiji.com/api.php/provide/vod/",
+      "description": "秒播级 m3u8 直连影视线路，多端兼容性优秀",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 543,
+      "sampleCount": 20
+    },
+    {
+      "id": "vod-modu",
+      "name": "魔都资源",
+      "api": "https://www.mdzyapi.com/api.php/provide/vod/",
+      "description": "国内直连秒播 m3u8，电影、国产剧、国漫与综艺齐全",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 728,
+      "sampleCount": 20
+    },
+    {
+      "id": "tvyuan-caiji-diyizy-net",
+      "name": "第一 资源",
+      "api": "https://caiji.diyizy.net/api.php/provide/vod/",
       "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 506,
+      "latencyMs": 767,
       "sampleCount": 20
     },
     {
@@ -154,18 +154,18 @@
       "description": "高命中率 TVBox 影视接口，经典影视丰富",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 596,
+      "latencyMs": 842,
       "sampleCount": 30
     },
     {
-      "id": "vod-xinlang",
-      "name": "新浪资源",
-      "api": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
-      "description": "高画质老牌采集接口，片库覆盖全且播放稳定",
+      "id": "tvyuan-api-maoyanapi-top",
+      "name": "猫眼影视",
+      "api": "https://api.maoyanapi.top/api.php/provide/vod/from/mym3u8/at/json/",
+      "description": "聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 615,
-      "sampleCount": 20
+      "latencyMs": 1112,
+      "sampleCount": 30
     }
   ],
   "liveSources": [
@@ -177,7 +177,7 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 471,
+      "latencyMs": 338,
       "channelCount": 427
     },
     {
@@ -188,7 +188,7 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 365,
+      "latencyMs": 192,
       "channelCount": 709
     },
     {
@@ -199,7 +199,7 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 328,
+      "latencyMs": 175,
       "channelCount": 42
     },
     {
@@ -210,7 +210,7 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 404,
+      "latencyMs": 344,
       "channelCount": 52
     },
     {
@@ -221,7 +221,7 @@
       "format": "tvbox-json",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 458,
+      "latencyMs": 541,
       "channelCount": 69
     },
     {
@@ -236,26 +236,15 @@
       "channelCount": 4
     },
     {
-      "id": "tvyuan-live-2",
-      "name": "live (聚合)",
-      "url": "https://epg.pw/test_channels.m3u",
+      "id": "tvyuan-live-1",
+      "name": "南风直播源 (聚合)",
+      "url": "https://raw.githubusercontent.com/yoursmile66/TVBox/main/live.txt",
       "description": "聚合 25175/tvyuan 优选高清直播源（已通过安全过滤）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 128,
-      "channelCount": 1241
-    },
-    {
-      "id": "tvyuan-live-3",
-      "name": "LIVE (聚合)",
-      "url": "https://raw.githubusercontent.com/wwb521/live/main/tv.m3u",
-      "description": "聚合 25175/tvyuan 优选高清直播源（已通过安全过滤）",
-      "format": "m3u",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 300,
-      "channelCount": 95
+      "latencyMs": 154,
+      "channelCount": 1083
     }
   ]
 }
