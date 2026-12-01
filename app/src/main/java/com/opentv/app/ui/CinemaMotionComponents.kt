@@ -152,7 +152,7 @@ data class TvLayoutMetrics(
     val headerHeight: Dp = 62.dp,
     val railDrawerWidth: Dp = 248.dp,
     val liveGridColumns: Int = 4,
-    val vodGridColumns: Int = 5,
+    val vodGridColumns: Int = 6,
     val episodeGridColumns: Int = 5,
     val isCompact: Boolean = false,
     val isWide: Boolean = false
@@ -175,7 +175,7 @@ fun rememberTvLayoutMetrics(): TvLayoutMetrics {
                 headerHeight = 54.dp,
                 railDrawerWidth = 220.dp,
                 liveGridColumns = 3,
-                vodGridColumns = 4,
+                vodGridColumns = 6,
                 episodeGridColumns = 4,
                 isCompact = true,
                 isWide = false
@@ -199,7 +199,7 @@ fun rememberTvLayoutMetrics(): TvLayoutMetrics {
                 headerHeight = 62.dp,
                 railDrawerWidth = 248.dp,
                 liveGridColumns = 4,
-                vodGridColumns = 5,
+                vodGridColumns = 6,
                 episodeGridColumns = 5,
                 isCompact = false,
                 isWide = false

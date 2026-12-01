@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
@@ -840,15 +839,9 @@ private fun TvObsidianTopHeader(
         ) { isFocused ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = null,
-                    tint = if (isFocused) TvBgDeep else TvAccentBlue,
-                    modifier = Modifier.size(18.dp)
-                )
                 Text(
                     text = activeTab.label,
                     color = if (isFocused) TvBgDeep else Color.White,
@@ -2359,7 +2352,7 @@ private fun VodLumeHomeScreen(
                 Spacer(Modifier.height(metrics.headerHeight + 12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(metrics.vodGridColumns),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp),
                     contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 40.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -2404,10 +2397,12 @@ private fun VodLumeHomeScreen(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(metrics.vodGridColumns),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
                 contentPadding = PaddingValues(bottom = 48.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = metrics.headerHeight)
             ) {
                 // 1. Borderless Dynamic Hero Stage with Right-Docked Compact "继续观看" Mini-Card
                 if (spotlightItem != null) {
@@ -2424,7 +2419,7 @@ private fun VodLumeHomeScreen(
                             entryFocus = entryFocus,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (metrics.isCompact) 276.dp else 318.dp)
+                                .height(if (metrics.isCompact) 216.dp else 256.dp)
                         )
                     }
                 }
@@ -2659,7 +2654,7 @@ private fun VodLumeHeroStage(
                 .padding(
                     start = metrics.horizontalPadding,
                     end = metrics.horizontalPadding,
-                    top = metrics.headerHeight + 8.dp,
+                    top = 8.dp,
                     bottom = 18.dp
                 )
         ) {
@@ -3483,7 +3478,7 @@ private fun VodLumeSearchScreen(
                     // Mode A: Smart Multi-Source Aggregated Cards (Multi-Title Grid)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(metrics.vodGridColumns),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                         contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -3515,7 +3510,7 @@ private fun VodLumeSearchScreen(
                     // Mode B: Flat All Sources Comparison
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(metrics.vodGridColumns),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                         contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()

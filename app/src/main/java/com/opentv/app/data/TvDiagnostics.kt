@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 
 object TvDiagnostics {
 
-    const val APP_VERSION = "1.1.4"
+    const val APP_VERSION = "1.1.5"
     private const val PREFERRED_PORT = 28765
 
     private val logRing = ConcurrentLinkedDeque<String>()
