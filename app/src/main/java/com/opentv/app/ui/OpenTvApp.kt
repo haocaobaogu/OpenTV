@@ -2132,7 +2132,8 @@ private fun LivePlayerMenuDrawer(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         TvActionButton(
-                            label = if (isFav) "★ 取消收藏" else "☆ 收藏本台",
+                            label = if (isFav) "取消收藏" else "收藏本台",
+                            icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             onClick = { viewModel.toggleFavorite(activeChannel) },
                             modifier = Modifier.weight(1f)
                         )
@@ -2361,10 +2362,11 @@ private fun LiveChannelDrawer(
                                 )
                             }
                             if (isFav) {
-                                Text(
-                                    text = "★",
-                                    color = if (isFocused) Color(0xFFD97706) else TvAccentAmber,
-                                    fontSize = 13.sp
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = "已收藏",
+                                    tint = if (isFocused) Color(0xFFD97706) else TvAccentAmber,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
@@ -4692,7 +4694,6 @@ private fun FmRadioScreen(
     val fmAmber = Color(0xFFF59E0B)
     val fmAmberSoft = Color(0xFFFBBF24)
     val fmCopper = Color(0xFFD97706)
-    val fmDialSurface = Color(0xD9111319)
 
     val categories = OpenTvRepository.FM_CATEGORIES
     val sleepOptions = remember { listOf(0 to "关闭", 15 to "15分", 30 to "30分", 60 to "60分") }
@@ -4707,7 +4708,9 @@ private fun FmRadioScreen(
     }
     val activeStation = uiState.activeFmStation
     val displayStation = activeStation ?: filteredStations.firstOrNull() ?: uiState.fmStations.firstOrNull()
-    val isFavActive = activeStation != null && activeStation.id in uiState.fmFavoriteIds
+    // Heart state must follow the station actually shown on the console, not only the actively
+    // playing one — otherwise favouriting from standby leaves the button stuck on hollow.
+    val isFavActive = displayStation != null && displayStation.id in uiState.fmFavoriteIds
     val isLivePlaying = activeStation != null && playerState.isPlaying
 
     // Smoothly glide the FM tuner needle across 87.5 - 108.0 MHz
@@ -4752,14 +4755,11 @@ private fun FmRadioScreen(
                 bottom = 18.dp
             )
     ) {
-        // Left 42%: Tactile Dark Hi-Fi FM Tuner Console
+        // Left 42%: frameless immersive tuner console (no card chrome — bleeds into the page)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(0.42f)
                 .fillMaxHeight()
-                .clip(Shape18)
-                .background(fmDialSurface)
-                .border(1.dp, Color(0x1EFFFFFF), Shape18)
         ) {
             val isShort = maxHeight < 430.dp
             val dialHeight = if (isShort) 62.dp else 74.dp
@@ -4863,15 +4863,12 @@ private fun FmRadioScreen(
 
                 Spacer(Modifier.height(if (isShort) 6.dp else 10.dp))
 
-                // Graduated Analog-Digital FM Tuning Scale (87.5 - 108.0 MHz)
+                // Graduated Analog-Digital FM Tuning Scale (87.5 - 108.0 MHz) — frameless
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(dialHeight)
-                        .clip(Shape12)
-                        .background(Color(0xFF0A0C10))
-                        .border(1.dp, Color(0x1AFFFFFF), Shape12)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 2.dp)
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
@@ -5045,7 +5042,8 @@ private fun FmRadioScreen(
 
                 Spacer(Modifier.height(if (isShort) 10.dp else 14.dp))
 
-                // Tactile Transport Controls: Prev / Play-Pause / Next / Favorite / Stop
+                // Tactile Transport Controls: Prev / Play-Pause / Next / Favorite
+                // (STOP dropped — it duplicated Play's pause state and made the row look busy)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
@@ -5079,22 +5077,26 @@ private fun FmRadioScreen(
                         ) { isFocused ->
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(sideBtnSize)
                             ) {
-                                Text(
-                                    text = if (isFavActive) "★" else "☆",
-                                    color = if (isFocused) TvBgDeep else if (isFavActive) fmAmberSoft else Color.White,
-                                    fontSize = 18.sp
+                                Icon(
+                                    imageVector = if (isFavActive) {
+                                        Icons.Rounded.Favorite
+                                    } else {
+                                        Icons.Rounded.FavoriteBorder
+                                    },
+                                    contentDescription = if (isFavActive) "取消收藏" else "收藏电台",
+                                    tint = if (isFocused) {
+                                        TvBgDeep
+                                    } else if (isFavActive) {
+                                        fmAmberSoft
+                                    } else {
+                                        Color.White
+                                    },
+                                    modifier = Modifier.size(sideBtnSize * 0.42f)
                                 )
                             }
                         }
-                    }
-                    if (activeStation != null) {
-                        TvMusicIconButton(
-                            icon = TvMusicIconType.STOP,
-                            size = 44.dp,
-                            onClick = { viewModel.stopFm() }
-                        )
                     }
                 }
             }
@@ -5111,7 +5113,7 @@ private fun FmRadioScreen(
                 onQueryChange = { viewModel.updateFmQuery(it) },
                 onSearch = { viewModel.searchFmOnline(it) },
                 onClear = { viewModel.clearFmQuery() },
-                placeholder = "搜索城市、电台名或频率（如 上海 / 103.9 / 交通 / 粤语）...",
+                placeholder = "搜索城市 / 电台名 / 频率",
                 actionLabel = "全网搜台",
                 isSearching = uiState.isSearchingFm,
                 accentColor = fmAmber,
@@ -5164,7 +5166,7 @@ private fun FmRadioScreen(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         text = if (uiState.fmCategory == "收藏") {
-                            "还没有收藏电台，收听时点击左侧星标即可加入收藏"
+                            "还没有收藏电台，收听时点击左侧爱心图标即可加入收藏"
                         } else {
                             "未找到匹配电台，可点击「全网搜台」检索更多地方频率"
                         },
@@ -5239,10 +5241,11 @@ private fun FmRadioScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (isFav) {
-                                        Text(
-                                            text = "★",
-                                            color = if (isFocused) fmCopper else fmAmberSoft,
-                                            fontSize = 13.sp
+                                        Icon(
+                                            imageVector = Icons.Rounded.Favorite,
+                                            contentDescription = "已收藏",
+                                            tint = if (isFocused) fmCopper else fmAmberSoft,
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                     if (isCurrent) {

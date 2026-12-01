@@ -876,7 +876,8 @@ fun TvActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    accent: Color? = null
+    accent: Color? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val focusProgress = remember { Animatable(0f) }
@@ -929,13 +930,26 @@ fun TvActionButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 10.dp)
     ) {
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -1518,23 +1532,28 @@ fun TvSearchInputBar(
                         .padding(horizontal = 9.dp, vertical = 2.dp)
                 )
             }
+
+            // Inline clear button — sits inside the capsule so a remote only needs one D-pad
+            // press Right from the end of the text to reach it (no hunting outside the field).
+            if (hasQuery) {
+                TvInlineClearButton(
+                    accentColor = accentColor,
+                    onClick = {
+                        isEditingText = false
+                        textFieldValue = TextFieldValue("", TextRange(0))
+                        onClear()
+                    }
+                )
+            }
         }
 
-        // TV-Remote Backspace + Clear Pills (Material Rounded vector icons; cursor left/right works via D-pad)
+        // TV-Remote Backspace pill (cursor left/right works via D-pad; clearing lives inside the
+        // capsule so it is reachable without guessing that an outside pill exists)
         if (hasQuery) {
             TvToolbarPillButton(
                 label = "",
                 icon = Icons.Rounded.Backspace,
                 onClick = { deleteAtCursor() }
-            )
-            TvToolbarPillButton(
-                label = "清空",
-                icon = Icons.Rounded.Close,
-                onClick = {
-                    isEditingText = false
-                    textFieldValue = TextFieldValue("", TextRange(0))
-                    onClear()
-                }
             )
         }
 
@@ -1552,6 +1571,43 @@ fun TvSearchInputBar(
                     isEditingText = true
                 }
             }
+        )
+    }
+}
+
+/**
+ * Small round "clear query" affordance that lives INSIDE the search capsule.
+ *
+ * Remote-control UX rationale: the search field is a horizontal focus rail, so the reachable
+ * neighbours are Left/Right. Parking the clear action inside the capsule means the user only has
+ * to press Right at the end of the typed text (or Left back past the beginning) — no need to guess
+ * that an external pill exists, which is the usual reason TV search feels undiscoverable.
+ */
+@Composable
+private fun TvInlineClearButton(
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val dim = if (isFocused) accentColor else Color(0x99CBD5E1)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(
+                if (isFocused) accentColor.copy(alpha = 0.24f) else Color(0x1FFFFFFF)
+            )
+            .then(if (isFocused) Modifier.border(1.5.dp, accentColor, CircleShape) else Modifier)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "清空搜索",
+            tint = dim,
+            modifier = Modifier.size(15.dp)
         )
     }
 }
