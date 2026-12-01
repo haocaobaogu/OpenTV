@@ -32,19 +32,17 @@ const BLOCKED_ADULT_RE =
 const BLOCKED_POLITICAL_RE =
   /(新唐人|大纪元|希望之声|法轮|明慧|干净世界|神韵|美国之音|自由亚洲|自由时报|民视新闻|三立新闻|年代新闻|壹电视|东森政治|看中国|阿波罗网|禁闻|翻墙|六四|反共|台独|港独|藏独|疆独|大外宣|政论|政治敏感|\b(?:NTDTV|NTD|Epoch\s*Times|SOH|VOA|RFA)\b)/i;
 
-// Upstream community TVBox aggregator (25175/tvyuan, mirrored for China stability)
-// Always merged WITH our own curated pool; if upstream ever disappears, our own pool remains intact.
-const UPSTREAM_TVYUAN_FILES = [
-  'https://raw.githubusercontent.com/25175/tvyuan/master/tvbox_collect.json',
-  'https://raw.githubusercontent.com/25175/tvyuan/master/tvbox.json',
-  'https://raw.githubusercontent.com/25175/tvyuan/master/tvbox_full.json',
-];
+// Single authoritative TVBox VOD upstream: https://github.com/niubihu1/tvbox (1.json)
+// Only standard MacCMS v10 JSON API sites (type === 1) are extracted; type === 3 JAR/JS/Py spiders are skipped.
+const NIUBIHU_TVBOX_URL = 'https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json';
 
 function cleanSiteName(rawName, host) {
   let s = String(rawName || '')
     .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F❤]/gu, '')
     .replace(/[┃丨•|]/g, ' ')
+    .replace(/采集/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!s || s.length < 2) s = host.replace(/^www\.|^api\.|^cj\./, '').split('.')[0];
@@ -55,87 +53,65 @@ function normalizeVodApiUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
   if (!s.startsWith('http://') && !s.startsWith('https://')) return null;
   if (/\/at\/xml/i.test(s)) return null;
-  const base = s.split('?')[0].split('#')[0].replace(/\/+$/, '');
+  const base = s
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/([^:])\/{2,}/g, '$1/')
+    .replace(/\/+$/, '');
   if (!base) return null;
   return base.endsWith('.php') || base.endsWith('.html') || base.endsWith('.json') ? base : `${base}/`;
 }
 
-async function fetchUpstreamTvyuanCandidates(existingVodHosts, existingLiveUrls) {
-  const extraVod = [];
-  const extraLive = [];
-  const seenVodHosts = new Set(existingVodHosts);
-  const seenLiveUrls = new Set(existingLiveUrls);
+function stripJsonComments(raw) {
+  return String(raw || '').replace(/^\s*\/\/.*$/gm, '').trim();
+}
 
-  for (const rawFileUrl of UPSTREAM_TVYUAN_FILES) {
-    let parsed = null;
-    for (const mirrorUrl of buildGithubMirrors(rawFileUrl)) {
-      const res = await fetchWithTimeout(mirrorUrl, 8000);
-      if (res.ok && res.text && res.text.trim().startsWith('{')) {
-        try {
-          parsed = JSON.parse(res.text.trim());
-          break;
-        } catch {
-          // try next mirror
-        }
-      }
-    }
-    if (!parsed) continue;
-
-    // Extract clean MacCMS v10 JSON VOD sites
-    for (const s of Array.isArray(parsed.sites) ? parsed.sites : []) {
-      if (s?.type !== 0 && s?.type !== 1) continue;
-      const api = normalizeVodApiUrl(s?.api);
-      if (!api) continue;
-      const rawLabel = `${s?.name || ''} ${s?.key || ''} ${api}`;
-      if (isUnsafeContent(rawLabel)) continue;
-      let host = '';
+async function fetchNiubihuVodCandidates() {
+  let parsed = null;
+  for (const mirrorUrl of buildGithubMirrors(NIUBIHU_TVBOX_URL)) {
+    const res = await fetchWithTimeout(mirrorUrl, 9000);
+    if (res.ok && res.text) {
       try {
-        host = new URL(api).host.toLowerCase();
+        parsed = JSON.parse(stripJsonComments(res.text));
+        break;
       } catch {
-        continue;
+        // try next mirror
       }
-      if (!host || seenVodHosts.has(host)) continue;
-      seenVodHosts.add(host);
-      const name = cleanSiteName(s?.name || s?.key, host);
-      if (isUnsafeContent(name)) continue;
-      extraVod.push({
-        id: `tvyuan-${host.replace(/[^a-z0-9]/g, '-').slice(0, 24)}`,
-        name,
-        api,
-        description: '聚合 25175/tvyuan 优选纯净 m3u8 点播源（已通过安全与测速校验）',
-        origin: 'tvyuan',
-      });
-    }
-
-    // Extract clean M3U/TXT Live sources
-    for (const lv of Array.isArray(parsed.lives) ? parsed.lives : []) {
-      let url = String(lv?.url || '').trim();
-      if (!url.startsWith('http://') && !url.startsWith('https://')) continue;
-      // Normalize gh-proxy wrapped GitHub raw URLs & refs/heads/ paths to canonical raw URL
-      const ghMatch = url.match(/https:\/\/raw\.githubusercontent\.com\/[^\s]+/i);
-      if (ghMatch) url = ghMatch[0];
-      url = url.replace('/refs/heads/', '/');
-      const meta = `${lv?.name || ''} ${url}`;
-      if (isUnsafeContent(meta)) continue;
-      const canonicalLiveKey = url.toLowerCase().replace(/\/+$/, '');
-      if (seenLiveUrls.has(canonicalLiveKey)) continue;
-      if (!/\.(m3u8?|txt)(\?|$)/i.test(url)) continue;
-      seenLiveUrls.add(canonicalLiveKey);
-      const name = cleanSiteName(lv?.name || 'tvyuan 精选直播', 'tvyuan');
-      extraLive.push({
-        id: `tvyuan-live-${extraLive.length + 1}`,
-        name: `${name} (聚合)`,
-        url,
-        description: '聚合 25175/tvyuan 优选高清直播源（已通过安全过滤）',
-        format: 'm3u',
-        pinned: false,
-      });
     }
   }
-  console.log(
-    `Discovered ${extraVod.length} safe candidate VOD hosts & ${extraLive.length} safe Live lists from 25175/tvyuan.`
-  );
-  return { extraVod: extraVod.slice(0, 22), extraLive: extraLive.slice(0, 6) };
+  if (!parsed || !Array.isArray(parsed.sites)) {
+    console.log('Warning: failed to fetch niubihu1/tvbox/main/1.json, falling back to pinned niubihu candidates.');
+    return [];
+  }
+
+  const seenHosts = new Set();
+  const candidates = [];
+  for (const s of parsed.sites) {
+    // OpenTV natively supports MacCMS v10 JSON API (type 1); skip type 3 JAR/JS/Py spiders
+    if (s?.type !== 1) continue;
+    const api = normalizeVodApiUrl(s?.api);
+    if (!api) continue;
+    const rawLabel = `${s?.name || ''} ${s?.key || ''} ${api}`;
+    if (isUnsafeContent(rawLabel)) continue;
+    let host = '';
+    try {
+      host = new URL(api).host.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!host || seenHosts.has(host)) continue;
+    seenHosts.add(host);
+    const name = cleanSiteName(s?.name || s?.key, host);
+    if (isUnsafeContent(name)) continue;
+    candidates.push({
+      id: `niubihu-${host.replace(/[^a-z0-9]/g, '-').slice(0, 28)}`,
+      name,
+      api,
+      description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
+    });
+  }
+  console.log(`Discovered ${candidates.length} MacCMS v10 JSON (type=1) VOD sites from niubihu1/tvbox/main/1.json.`);
+  return candidates;
 }
 
 function isUnsafeContent(text) {
@@ -173,145 +149,79 @@ function isPlayableDirectStreamUrl(rawUrl) {
   );
 }
 
-// Curated mainstream high-quality TVBox MacCMS v10 JSON VOD pool (family-safe, m3u8 direct)
+// Fallback snapshot of verified MacCMS v10 (type=1) VOD sites from niubihu1/tvbox/main/1.json
 const VOD_CANDIDATES = [
   {
-    id: 'vod-wujin',
-    name: '无尽资源',
-    api: 'https://api.wujinapi.me/api.php/provide/vod/',
-    description: '高画质无广告 m3u8 主力库，热播国剧、院线电影与动漫更新极快',
-  },
-  {
-    id: 'vod-modu',
-    name: '魔都资源',
-    api: 'https://www.mdzyapi.com/api.php/provide/vod/',
-    description: '国内直连秒播 m3u8，电影、国产剧、国漫与综艺齐全',
-  },
-  {
-    id: 'vod-360',
-    name: '360 资源',
-    api: 'https://360zy.com/api.php/provide/vod/',
-    description: '高可用 TVBox 主力高清采集源，院线大片与热剧更新及时',
-  },
-  {
-    id: 'vod-ruyi',
-    name: '如意资源',
-    api: 'https://cj.rycjapi.com/api.php/provide/vod/',
-    description: '高速原生 m3u8 直出源，支持大屏流畅拖拽与倍速',
-  },
-  {
-    id: 'vod-feifan',
-    name: '非凡资源',
-    api: 'https://cj.ffzyapi.com/api.php/provide/vod/',
-    description: 'TVBox 顶级口碑主力高清源，院线新片与热门剧集同步快',
-  },
-  {
-    id: 'vod-liangzi',
-    name: '量子资源',
-    api: 'https://cj.lziapi.com/api.php/provide/vod/',
-    description: '高并发稳定 m3u8 影视站，分类工整画质清晰',
-  },
-  {
-    id: 'vod-ikun',
-    name: '爱坤资源',
-    api: 'https://ikunzyapi.com/api.php/provide/vod/',
-    description: '稳定高清 m3u8 点播源，国产剧、韩剧与综艺覆盖全面',
-  },
-  {
-    id: 'vod-baofeng',
-    name: '暴风资源',
-    api: 'https://bfzyapi.com/api.php/provide/vod/',
-    description: '高速直连点播源，覆盖热播国剧、美剧、纪录片与动漫',
-  },
-  {
-    id: 'vod-jinying',
-    name: '金鹰资源',
-    api: 'https://jyzyapi.com/provide/vod/',
-    description: '老牌稳定 TVBox 点播线路，支持全网聚合精准搜片',
-  },
-  {
-    id: 'vod-wolong',
-    name: '卧龙资源',
-    api: 'https://collect.wolongzyw.com/api.php/provide/vod/',
-    description: '高码率 1080P m3u8 影视采集站，支持流畅倍速播放',
-  },
-  {
-    id: 'vod-haohua',
-    name: '豪华资源',
-    api: 'https://hhzyapi.com/api.php/provide/vod/',
-    description: '热播影视与综艺更新稳定，原生 HLS 电视端播放流畅',
-  },
-  {
-    id: 'vod-jisu',
-    name: '极速资源',
-    api: 'https://jszyapi.com/api.php/provide/vod/',
-    description: '低延迟 m3u8 采集源，适合电视大屏快速起播',
-  },
-  {
-    id: 'vod-subo',
-    name: '速播资源',
-    api: 'https://subocaiji.com/api.php/provide/vod/',
-    description: '秒播级 m3u8 直连影视线路，多端兼容性优秀',
-  },
-  {
-    id: 'vod-hongniu',
+    id: 'niubihu-www-hongniuzy2-com',
     name: '红牛资源',
     api: 'https://www.hongniuzy2.com/api.php/provide/vod/',
-    description: '老牌 TVBox 采集线路，高清片源与经典老片齐全',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-huawei',
-    name: '华为吧资源',
-    api: 'https://cjhwba.com/api.php/provide/vod/',
-    description: '高画质 TVBox 点播源，电影与剧集清晰度稳定',
+    id: 'niubihu-bfzyapi-com',
+    name: '暴风资源',
+    api: 'https://bfzyapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-zuida',
-    name: '最大资源',
-    api: 'https://api.zuidapi.com/api.php/provide/vod/',
-    description: '大容量 m3u8 影视库，聚合搜片与换源备用通道',
+    id: 'niubihu-subocaiji-com',
+    name: '速博资源',
+    api: 'https://subocaiji.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-guangsu',
-    name: '光速资源',
-    api: 'https://api.guangsuapi.com/api.php/provide/vod/',
-    description: '高速稳定 m3u8 影视资源站，电影剧集加载迅速',
+    id: 'niubihu-xiguazy-tv',
+    name: '西瓜资源',
+    api: 'https://xiguazy.tv/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-xinlang',
-    name: '新浪资源',
-    api: 'https://api.xinlangapi.com/xinlangapi.php/provide/vod/',
-    description: '高画质老牌采集接口，片库覆盖全且播放稳定',
+    id: 'niubihu-api-wujinapi-com',
+    name: '无尽资源',
+    api: 'https://api.wujinapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-maotai',
-    name: '茅台资源',
-    api: 'https://caiji.maotaizy.cc/api.php/provide/vod/',
-    description: '精选高清 TVBox 点播线路，缓冲快画质稳',
+    id: 'niubihu-www-mdzyapi-com',
+    name: '魔都资源',
+    api: 'https://www.mdzyapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-dytt',
-    name: '电影天堂',
-    api: 'http://caiji.dyttzyapi.com/api.php/provide/vod/',
-    description: '高分院线电影与经典口碑片单，m3u8 直连',
+    id: 'niubihu-cdn-dzzyapi-com',
+    name: '大众影视',
+    api: 'https://cdn.dzzyapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-heimuer',
-    name: '黑木耳资源',
-    api: 'https://json.heimuer.xyz/api.php/provide/vod/',
-    description: '蓝光高清无插播广告片源，电影剧集品质出众',
+    id: 'niubihu-ikunzyapi-com',
+    name: 'ikun资源',
+    api: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-taopian',
-    name: '淘片采集',
-    api: 'https://taopianapi.com/cjapi/mc/vod/json.html',
-    description: '高命中率 TVBox 影视接口，经典影视丰富',
+    id: 'niubihu-cj-lziapi-com',
+    name: '量子资源',
+    api: 'https://cj.lziapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
   {
-    id: 'vod-suoni',
-    name: '索尼资源',
-    api: 'https://suoniapi.com/api.php/provide/vod/',
-    description: '高速 m3u8 资源线路（部分网络需备用节点）',
+    id: 'niubihu-cj-ffzyapi-com',
+    name: '非凡资源',
+    api: 'http://cj.ffzyapi.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
+  },
+  {
+    id: 'niubihu-api-maoyanapi-top',
+    name: '猫眼资源',
+    api: 'https://api.maoyanapi.top/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
+  },
+  {
+    id: 'niubihu-360zy-com',
+    name: '360zy',
+    api: 'https://360zy.com/api.php/provide/vod/',
+    description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源',
   },
 ];
 
@@ -604,28 +514,18 @@ async function readExistingManifest() {
 }
 
 async function main() {
-  console.log('=== OpenTV Daily Automated Source Curator (Own Base + 25175/tvyuan Merge) ===');
+  console.log('=== OpenTV Daily Source Curator (VOD: niubihu1/tvbox | Live: vbskycn + MyTVB) ===');
   const previous = await readExistingManifest();
 
-  const existingVodHosts = new Set(
-    VOD_CANDIDATES.map((s) => {
-      try { return new URL(s.api).host.toLowerCase(); } catch { return ''; }
-    }).filter(Boolean)
-  );
-  const existingLiveUrls = new Set(
-    LIVE_CANDIDATES.map((s) => s.url.replace('/refs/heads/', '/').toLowerCase().replace(/\/+$/, ''))
-  );
-
-  // Merge upstream 25175/tvyuan VOD candidates while keeping Live TV strictly to our 2 pinned sources
-  const { extraVod } = await fetchUpstreamTvyuanCandidates(existingVodHosts, existingLiveUrls);
-  const allVodCandidates = [...VOD_CANDIDATES, ...extraVod];
+  const niubihuVod = await fetchNiubihuVodCandidates();
+  const allVodCandidates = niubihuVod.length > 0 ? niubihuVod : VOD_CANDIDATES;
   const allLiveCandidates = [...LIVE_CANDIDATES];
 
-  console.log(`Probing ${allVodCandidates.length} TVBox MacCMS v10 VOD sources (${VOD_CANDIDATES.length} own + ${extraVod.length} tvyuan)...`);
+  console.log(`Probing ${allVodCandidates.length} MacCMS v10 VOD sources from niubihu1/tvbox/main/1.json...`);
   const probedVod = (await runPool(allVodCandidates, 8, probeVodCandidate))
     .filter(Boolean)
     .sort((a, b) => b._score - a._score)
-    .slice(0, 16)
+    .slice(0, 24)
     .map(({ _score, ...clean }) => clean);
 
   console.log(`Probing ${allLiveCandidates.length} Live TV sources (vbskycn/iptv + MyTVB official)...`);
@@ -635,7 +535,9 @@ async function main() {
   // Safety guard: never replace a healthy manifest with an empty list on transient CI network failure,
   // and always re-apply content safety checks when falling back to previous manifest entries.
   const safePrevVod = Array.isArray(previous?.vodSites)
-    ? previous.vodSites.filter((s) => !isUnsafeContent(`${s?.id || ''} ${s?.name || ''} ${s?.api || ''}`))
+    ? previous.vodSites.filter(
+        (s) => String(s?.id || '').startsWith('niubihu-') && !isUnsafeContent(`${s?.id || ''} ${s?.name || ''} ${s?.api || ''}`)
+      )
     : [];
   const safePrevLive = Array.isArray(previous?.liveSources)
     ? previous.liveSources.filter((s) => !isUnsafeContent(`${s?.id || ''} ${s?.name || ''} ${s?.url || ''}`))
@@ -646,7 +548,7 @@ async function main() {
       ? probedVod
       : safePrevVod.length >= 3
         ? safePrevVod
-        : VOD_CANDIDATES.slice(0, 8).map((s) => ({
+        : VOD_CANDIDATES.map((s) => ({
             ...s,
             enabled: true,
             builtin: true,

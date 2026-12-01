@@ -102,10 +102,8 @@ async function main() {
   assert.ok(manifest.liveSources.some((l) => l.id === 'vbskycn-ipv4'), 'Manifest must include vbskycn-ipv4');
   assert.ok(manifest.liveSources.some((l) => l.id === 'mytvb-official'), 'Manifest must include mytvb-official');
 
-  const hasTvyuanVod = manifest.vodSites.some((s) => String(s.id || '').startsWith('tvyuan-'));
-  const hasOwnVod = manifest.vodSites.some((s) => !String(s.id || '').startsWith('tvyuan-'));
-  assert.ok(hasTvyuanVod, 'Manifest must include aggregated 25175/tvyuan VOD sources');
-  assert.ok(hasOwnVod, 'Manifest must preserve our own curated fallback VOD sources');
+  const allNiubihuVod = manifest.vodSites.every((s) => String(s.id || '').startsWith('niubihu-'));
+  assert.ok(allNiubihuVod, 'Manifest VOD sites must come exclusively from niubihu1/tvbox');
 
   for (const s of manifest.vodSites) {
     assert.ok(!isUnsafe(`${s.id} ${s.name} ${s.api}`), `Unsafe VOD site in manifest: ${s.name} (${s.api})`);

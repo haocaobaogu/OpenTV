@@ -208,10 +208,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         disabledVodIds: Set<String>
     ): List<VodSite> {
         val builtins = OpenTvRepository.BUILTIN_VOD_SITES
-        // If cloud manifest already contains aggregated tvyuan + own sources, keep cloud speed-rank first
-        // and append any missing built-in own fallback sites; otherwise lead with built-ins and append unique cloud sites.
-        val cloudHasAggregated = cloudSites.any { it.id.startsWith("tvyuan-") }
-        val ordered = if (cloudHasAggregated) cloudSites + builtins else builtins + cloudSites
+        val niubihuCloud = cloudSites.filter { it.id.startsWith("niubihu-") }
+        val ordered = if (niubihuCloud.isNotEmpty()) niubihuCloud else builtins
         val seenKeys = mutableSetOf<String>()
         val result = mutableListOf<VodSite>()
         for (site in ordered) {

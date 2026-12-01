@@ -97,6 +97,8 @@ class OpenTvRepository(context: Context) {
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
         private const val CLOUD_MANIFEST_URL =
             "https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
+        private const val NIUBIHU_TVBOX_URL =
+            "https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
         private const val MYTVB_TV2_URL =
             "https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json"
         private const val MYTVB_LOGO_BASE =
@@ -149,21 +151,29 @@ class OpenTvRepository(context: Context) {
             )
         )
 
+        // Verified MacCMS v10 JSON (type=1) VOD sites strictly from https://github.com/niubihu1/tvbox/main/1.json
         val BUILTIN_VOD_SITES = listOf(
-            VodSite("tvyuan-maoyan", "猫眼影视", "https://api.maoyanapi.top/api.php/provide/vod/", "聚合 25175/tvyuan 极速直连 m3u8（586ms · 30/30 纯净）"),
-            VodSite("vod-jinying", "金鹰资源", "https://jyzyapi.com/provide/vod/", "自有优选 · 老牌稳定 TVBox 主力线路，热剧电影同步快"),
-            VodSite("tvyuan-ffzy", "非凡直连", "http://ffzy.tv/api.php/provide/vod/", "聚合 25175/tvyuan 非凡直连镜像，院线大片与热剧齐全"),
-            VodSite("vod-wujin", "无尽资源", "https://api.wujinapi.me/api.php/provide/vod/", "自有优选 · 高画质 m3u8 主力库，电影、国剧与动漫齐全"),
-            VodSite("vod-hongniu", "红牛资源", "https://www.hongniuzy2.com/api.php/provide/vod/", "自有优选 · 高速直连 m3u8，老牌稳定高清片库"),
-            VodSite("vod-zuida", "最大资源", "https://api.zuidapi.com/api.php/provide/vod/", "自有优选 · 大容量高速 m3u8 影视库，聚合搜片主力源"),
-            VodSite("vod-360", "360 资源", "https://360zy.com/api.php/provide/vod/", "自有优选 · 高可用 TVBox 高清采集源，更新快"),
-            VodSite("vod-guangsu", "光速资源", "https://api.guangsuapi.com/api.php/provide/vod/", "自有优选 · 高速稳定 m3u8 资源站，加载迅速"),
-            VodSite("vod-haohua", "豪华资源", "https://hhzyapi.com/api.php/provide/vod/", "自有优选 · 热播影视与综艺更新稳定，电视端流畅"),
-            VodSite("tvyuan-diyi", "第一资源", "https://caiji.diyizy.net/api.php/provide/vod/", "聚合 25175/tvyuan 纯净高速 m3u8 采集库"),
-            VodSite("vod-modu", "魔都资源", "https://www.mdzyapi.com/api.php/provide/vod/", "自有优选 · 国内直连秒播 m3u8，电影国漫综艺齐全"),
-            VodSite("vod-jisu", "极速资源", "https://jszyapi.com/api.php/provide/vod/", "自有优选 · 低延迟 m3u8 采集源，大屏秒开"),
-            VodSite("tvyuan-iqiyi", "爱奇艺源", "https://iqiyizyapi.com/api.php/provide/vod/", "聚合 25175/tvyuan 热门剧集与院线高清源"),
-            VodSite("vod-taopian", "淘片采集", "https://taopianapi.com/cjapi/mc/vod/json.html", "自有优选 · 高命中率 TVBox 影视接口，经典片库丰富")
+            VodSite("niubihu-www-hongniuzy2-com", "红牛资源", "https://www.hongniuzy2.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-bfzyapi-com", "暴风资源", "https://bfzyapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-subocaiji-com", "速博资源", "https://subocaiji.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-xiguazy-tv", "西瓜资源", "https://xiguazy.tv/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-wujinapi-com", "无尽资源", "https://api.wujinapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-www-mdzyapi-com", "魔都资源", "https://www.mdzyapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-cdn-dzzyapi-com", "大众影视", "https://cdn.dzzyapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-ikunzyapi-com", "ikun资源", "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-cj-lziapi-com", "量子资源", "https://cj.lziapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-cj-ffzyapi-com", "非凡资源", "http://cj.ffzyapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-maoyanapi-top", "猫眼资源", "https://api.maoyanapi.top/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-subocj-com", "速播资源", "https://subocj.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-360zy-com", "360zy", "https://360zy.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-cj-rycjapi-com", "如意资源", "https://cj.rycjapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-ukuapi-com", "影视 尤酷", "https://api.ukuapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-1080zyku-com", "优质资源", "https://api.1080zyku.com/inc/api_mac10.php", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-apibdzy-com", "百度资源", "https://api.apibdzy.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-jinyingzy-com", "金鹰资源", "http://jinyingzy.com/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-xinlangapi-com", "新浪资源", "https://api.xinlangapi.com/xinlangapi.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-taopianapi-com", "淘片资源", "https://taopianapi.com/cjapi/mc/vod/json.html", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
+            VodSite("niubihu-api-zuidapi-com", "最大资源", "https://api.zuidapi.com/api.php/provide/vod/", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8")
         )
 
         private val FEATURED_ENTRIES = listOf(
@@ -390,6 +400,23 @@ class OpenTvRepository(context: Context) {
     }
 
     suspend fun fetchCloudSourceManifest(): CloudSourceManifest? = withContext(Dispatchers.IO) {
+        // Directly sync standard MacCMS v10 (type=1) VOD sites from https://github.com/niubihu1/tvbox/main/1.json
+        val niubihuSites = fetchNiubihuVodSites()
+        if (niubihuSites.isNotEmpty()) {
+            val nowLabel = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+            val manifest = CloudSourceManifest(
+                updatedAt = "niubihu1/tvbox · $nowLabel",
+                vodSites = niubihuSites,
+                liveSources = BUILTIN_LIVE_SOURCES
+            )
+            saveCachedCloudManifest(manifest)
+            TvDiagnostics.log(
+                "CLOUD",
+                "Synced niubihu1/tvbox (1.json): ${niubihuSites.size} MacCMS v10 VOD sites"
+            )
+            return@withContext manifest
+        }
+
         val candidates = buildGithubMirrors(CLOUD_MANIFEST_URL)
         for (url in candidates) {
             val raw = runCatching {
@@ -410,6 +437,115 @@ class OpenTvRepository(context: Context) {
         null
     }
 
+    private fun fetchNiubihuVodSites(): List<VodSite> {
+        val candidates = buildGithubMirrors(NIUBIHU_TVBOX_URL)
+        for (url in candidates) {
+            val raw = runCatching {
+                httpGetText(url, timeoutMs = 8000, maxBytes = 2 * 1024 * 1024)
+            }.getOrNull()
+            if (!raw.isNullOrBlank()) {
+                val parsed = parseNiubihuTvboxJson(raw)
+                if (parsed.isNotEmpty()) return parsed
+            }
+        }
+        return emptyList()
+    }
+
+    private fun parseNiubihuTvboxJson(raw: String): List<VodSite> {
+        return runCatching {
+            val cleaned = raw.replace(Regex("(?m)^\\s*//.*$"), "").trim()
+            val root = JSONObject(cleaned)
+            val sitesArr = root.optJSONArray("sites") ?: return@runCatching emptyList()
+            val seenHosts = HashSet<String>()
+            val out = mutableListOf<VodSite>()
+            for (i in 0 until sitesArr.length()) {
+                val s = sitesArr.optJSONObject(i) ?: continue
+                if (s.optInt("type", -1) != 1) continue
+                val rawApi = s.optString("api", "").trim()
+                val api = normalizeVodApiUrl(rawApi) ?: continue
+                val rawName = s.optString("name", "").trim()
+                val rawKey = s.optString("key", "").trim()
+                if (isUnsafeContent("$rawName $rawKey $api")) continue
+                val host = runCatching { URL(api).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+                if (host.isEmpty() || !seenHosts.add(host)) continue
+                // Skip IP-only non-m3u8 aggregator endpoints
+                if (Regex("^\\d+\\.\\d+\\.\\d+\\.\\d+$").matches(host)) continue
+                val displayName = cleanNiubihuSiteName(rawName.ifBlank { rawKey }, host)
+                if (isUnsafeContent(displayName)) continue
+                val id = "niubihu-${host.replace(Regex("[^a-z0-9]"), "-").take(28)}"
+                out.add(
+                    VodSite(
+                        id = id,
+                        name = displayName,
+                        api = api,
+                        description = "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8",
+                        enabled = true,
+                        builtin = true
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun normalizeVodApiUrl(raw: String): String? {
+        val s = raw.trim()
+        if (!s.startsWith("http://") && !s.startsWith("https://")) return null
+        if (s.contains("/at/xml", ignoreCase = true)) return null
+        val base = s.substringBefore("?").substringBefore("#")
+            .replace(Regex("([^:])/{2,}"), "$1/")
+            .trimEnd('/')
+        if (base.isEmpty()) return null
+        return if (base.endsWith(".php") || base.endsWith(".html") || base.endsWith(".json")) base else "$base/"
+    }
+
+    private fun cleanNiubihuSiteName(rawName: String, host: String): String {
+        val cleaned = rawName
+            .replace(Regex("\\[[^\\]]*]"), " ")
+            .replace(Regex("\\([^)]*\\)"), " ")
+            .replace(Regex("[┃丨•|❤]"), " ")
+            .replace(Regex("[\\uD83C-\\uDBFF\\uDC00-\\uDFFF\\u2600-\\u27BF\\uFE0F]"), "")
+            .replace("采集", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (cleaned.length >= 2) cleaned.take(14) else host.removePrefix("www.").removePrefix("api.").removePrefix("cj.").substringBefore(".")
+    }
+
+    private fun saveCachedCloudManifest(manifest: CloudSourceManifest) {
+        runCatching {
+            val root = JSONObject().apply {
+                put("updatedAtBeijing", manifest.updatedAt)
+                put("vodSites", JSONArray().apply {
+                    manifest.vodSites.forEach { s ->
+                        put(JSONObject().apply {
+                            put("id", s.id)
+                            put("name", s.name)
+                            put("api", s.api)
+                            put("description", s.description)
+                            put("enabled", s.enabled)
+                            put("latencyMs", s.latencyMs)
+                            put("sampleCount", s.sampleCount)
+                        })
+                    }
+                })
+                put("liveSources", JSONArray().apply {
+                    manifest.liveSources.forEach { l ->
+                        put(JSONObject().apply {
+                            put("id", l.id)
+                            put("name", l.name)
+                            put("url", l.url)
+                            put("description", l.description)
+                            put("enabled", l.enabled)
+                            put("channelCount", l.lastCount)
+                            put("latencyMs", l.latencyMs)
+                        })
+                    }
+                })
+            }
+            prefs.edit().putString("cloud_manifest_json", root.toString()).apply()
+        }
+    }
+
     private fun parseCloudSourceManifest(raw: String): CloudSourceManifest? {
         return runCatching {
             val root = JSONObject(raw.trim())
@@ -424,14 +560,14 @@ class OpenTvRepository(context: Context) {
                     val id = o.optString("id", "").trim()
                     val name = o.optString("name", "").trim()
                     val api = o.optString("api", "").trim()
-                    if (id.isEmpty() || name.isEmpty() || !api.startsWith("http")) continue
+                    if (id.isEmpty() || !id.startsWith("niubihu-") || name.isEmpty() || !api.startsWith("http")) continue
                     if (isUnsafeContent("$id $name $api")) continue
                     vodList.add(
                         VodSite(
                             id = id,
                             name = name,
                             api = api,
-                            description = o.optString("description", "GitHub 云端每日优选 TVBox 高清源"),
+                            description = o.optString("description", "来自 niubihu1/tvbox (1.json) · MacCMS v10 直连 m3u8"),
                             enabled = o.optBoolean("enabled", true),
                             builtin = true,
                             latencyMs = o.optInt("latencyMs", 0),
