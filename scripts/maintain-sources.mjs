@@ -3,14 +3,14 @@
  * OpenTV Automated Daily Source Curator (High-Quality & Family-Safe)
  *
  * Runs daily via GitHub Actions (.github/workflows/update-sources.yml):
- * 1. Probes a broad curated pool of mainstream MacCMS v10 TVBox VOD JSON APIs,
- *    verifying JSON validity, direct playable .m3u8 streams, clean family-safe
- *    catalogs (strictly excluding adult/NSFW & politically sensitive sources),
- *    and response latency.
- * 2. Probes high-quality Live TV IPTV sources (MyTVB direct HLS + verified China
- *    IPv4/IPv6 HD/4K M3U lists), filtering out HTML webpage wrappers and any
- *    adult/politically sensitive channels before scoring.
- * 3. Ranks the healthiest, fastest sources and writes `sources/manifest.json`.
+ * 1. Downloads the single upstream config `niubihu1/tvbox/main/1.json`.
+ * 2. Probes its `sites[]` MacCMS v10 VOD JSON APIs (type === 1 only), verifying JSON validity,
+ *    direct playable .m3u8 streams, clean family-safe catalogs (strictly excluding adult/NSFW &
+ *    politically sensitive sources), and response latency.
+ * 3. Probes the Live TV playlists declared by the same file's `lives[]` array, filtering out
+ *    loopback daemon addresses, HTML webpage wrappers and any adult/politically sensitive
+ *    channels before scoring.
+ * 4. Ranks the healthiest, fastest sources and writes `sources/manifest.json`.
  */
 
 import fs from 'node:fs/promises';
@@ -32,9 +32,13 @@ const BLOCKED_ADULT_RE =
 const BLOCKED_POLITICAL_RE =
   /(新唐人|大纪元|希望之声|法轮|明慧|干净世界|神韵|美国之音|自由亚洲|自由时报|民视新闻|三立新闻|年代新闻|壹电视|东森政治|看中国|阿波罗网|禁闻|翻墙|六四|反共|台独|港独|藏独|疆独|大外宣|政论|政治敏感|\b(?:NTDTV|NTD|Epoch\s*Times|SOH|VOA|RFA)\b)/i;
 
-// Single authoritative TVBox VOD upstream: https://github.com/niubihu1/tvbox (1.json)
-// Only standard MacCMS v10 JSON API sites (type === 1) are extracted; type === 3 JAR/JS/Py spiders are skipped.
+// Single authoritative TVBox upstream: https://github.com/niubihu1/tvbox (1.json)
+// `sites[]` is the 点播 list (only standard MacCMS v10 JSON API sites, type === 1, are extracted;
+// type === 3 JAR/JS/Py spiders are skipped) and `lives[]` is the 直播 list. Nothing else is a source.
 const NIUBIHU_TVBOX_URL = 'https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json';
+
+// Loopback entries in lives[] point at a local TvBox helper daemon; unusable outside that machine.
+const LOOPBACK_HOST_RE = /^(127\.|localhost$|0\.0\.0\.0$|\[::1]$)/;
 
 function cleanSiteName(rawName, host) {
   let s = String(rawName || '')
@@ -66,21 +70,24 @@ function stripJsonComments(raw) {
   return String(raw || '').replace(/^\s*\/\/.*$/gm, '').trim();
 }
 
-async function fetchNiubihuVodCandidates() {
-  let parsed = null;
+/** Downloads 1.json once; both the VOD and the live candidate lists are derived from it. */
+async function fetchNiubihuConfig() {
   for (const mirrorUrl of buildGithubMirrors(NIUBIHU_TVBOX_URL)) {
     const res = await fetchWithTimeout(mirrorUrl, 9000);
     if (res.ok && res.text) {
       try {
-        parsed = JSON.parse(stripJsonComments(res.text));
-        break;
+        return JSON.parse(stripJsonComments(res.text));
       } catch {
         // try next mirror
       }
     }
   }
+  console.log('Warning: failed to fetch niubihu1/tvbox/main/1.json, falling back to pinned candidates.');
+  return null;
+}
+
+function fetchNiubihuVodCandidates(parsed) {
   if (!parsed || !Array.isArray(parsed.sites)) {
-    console.log('Warning: failed to fetch niubihu1/tvbox/main/1.json, falling back to pinned niubihu candidates.');
     return [];
   }
 
@@ -112,6 +119,86 @@ async function fetchNiubihuVodCandidates() {
   }
   console.log(`Discovered ${candidates.length} MacCMS v10 JSON (type=1) VOD sites from niubihu1/tvbox/main/1.json.`);
   return candidates;
+}
+
+/**
+ * Derives the 直播 candidate list from 1.json `lives[]`.
+ *
+ * Mirrors `parseTvboxLives()` in OpenTvRepository.kt: keep plain HTTP(S) playlist URLs, drop the
+ * loopback daemon entries (`127.0.0.1:…`, unusable off that machine) and HTML wrappers that
+ * ExoPlayer cannot decode.
+ */
+function fetchNiubihuLiveCandidates(parsed) {
+  if (!parsed || !Array.isArray(parsed.lives)) return [];
+
+  const seenUrls = new Set();
+  const seenIds = new Set();
+  const candidates = [];
+  for (const o of parsed.lives) {
+    const url = String(o?.url || '').trim();
+    if (!url) continue;
+    if (!url.startsWith('http://') && !url.startsWith('https://')) continue;
+    let host = '';
+    try {
+      host = new URL(url).host.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!host || LOOPBACK_HOST_RE.test(host)) continue;
+    const pathOnly = url.split('?')[0].split('#')[0].toLowerCase();
+    if (pathOnly.endsWith('.html') || pathOnly.endsWith('.htm')) continue;
+
+    const rawName = String(o?.name || '').trim();
+    if (isUnsafeContent(`${rawName} ${url}`)) continue;
+    const name = cleanLiveSourceName(rawName, host);
+    if (isUnsafeContent(name)) continue;
+
+    const normUrl = url.toLowerCase();
+    if (seenUrls.has(normUrl)) continue;
+    seenUrls.add(normUrl);
+
+    // Host alone is NOT unique — one host can serve several distinct playlists.
+    const hostSlug = host.replace(/[^a-z0-9]/g, '-').replace(/^-+|-+$/g, '').slice(0, 22);
+    const pathSlug = pathOnly
+      .split('/')
+      .pop()
+      .replace(/\.[a-z0-9]+$/, '')
+      .replace(/[^a-z0-9]/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 18);
+    const id = `niubihu-live-${hostSlug || 'src'}-${pathSlug || Math.abs(hashCode(normUrl)).toString(16)}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    candidates.push({
+      id,
+      name,
+      url,
+      description: '来自 github.com/niubihu1/tvbox (1.json) lives[] 的直播线路',
+      format: 'm3u',
+    });
+  }
+  console.log(`Discovered ${candidates.length} Live sources from niubihu1/tvbox/main/1.json lives[].`);
+  return candidates;
+}
+
+/** Strips the decorative prefixes/emoji/sashes TVBox configs sprinkle into `lives[].name`. */
+function cleanLiveSourceName(rawName, host) {
+  const cleaned = String(rawName || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F❤]/gu, '')
+    .replace(/[┃丨•|·]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length >= 2) return cleaned.slice(0, 18);
+  return host.replace(/^www\./, '');
+}
+
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+  return h;
 }
 
 function isUnsafeContent(text) {
@@ -225,25 +312,11 @@ const VOD_CANDIDATES = [
   },
 ];
 
-// Curated Live TV IPTV sources (strictly vbskycn/iptv + MyTVB official direct source)
-const LIVE_CANDIDATES = [
-  {
-    id: 'vbskycn-ipv4',
-    name: 'vbskycn 直播源 (IPv4)',
-    url: 'https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u',
-    description: '来自 github.com/vbskycn/iptv 的高可用 IPv4 直连源，涵盖央视、卫视、电影、地方与纪录频道，自带台标',
-    format: 'm3u',
-    pinned: true,
-  },
-  {
-    id: 'mytvb-official',
-    name: 'MyTVB 官方直连源 (tv2.json)',
-    url: 'https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json',
-    description: '同步 MyTVB 纯直连高清流与高清官方台标（已自动剔除网页链接）',
-    format: 'tvbox-json',
-    pinned: true,
-  },
-];
+// No pinned Live source list any more — `lives[]` in 1.json IS the list (see
+// fetchNiubihuLiveCandidates). This stays empty so a stale baked-in entry can never shadow what
+// upstream currently declares. It is only a last-resort fallback when 1.json is unreachable AND the
+// previous manifest has no surviving entry.
+const LIVE_CANDIDATES = [];
 
 async function fetchWithTimeout(url, timeoutMs = 7500) {
   const controller = new AbortController();
@@ -423,20 +496,6 @@ function buildGithubMirrors(url) {
 }
 
 async function probeLiveCandidate(src) {
-  if (src.url === 'builtin://featured') {
-    return {
-      id: src.id,
-      name: src.name,
-      url: src.url,
-      description: src.description,
-      format: src.format,
-      enabled: true,
-      builtin: true,
-      latencyMs: 1,
-      channelCount: 4,
-    };
-  }
-
   let bestRes = { ok: false, status: 0, text: '', latencyMs: 0 };
   let bestCount = 0;
   for (const candidateUrl of buildGithubMirrors(src.url)) {
@@ -514,12 +573,14 @@ async function readExistingManifest() {
 }
 
 async function main() {
-  console.log('=== OpenTV Daily Source Curator (VOD: niubihu1/tvbox | Live: vbskycn + MyTVB) ===');
+  console.log('=== OpenTV Daily Source Curator (single upstream: niubihu1/tvbox 1.json) ===');
   const previous = await readExistingManifest();
 
-  const niubihuVod = await fetchNiubihuVodCandidates();
+  const config = await fetchNiubihuConfig();
+  const niubihuVod = fetchNiubihuVodCandidates(config);
+  const niubihuLive = fetchNiubihuLiveCandidates(config);
   const allVodCandidates = niubihuVod.length > 0 ? niubihuVod : VOD_CANDIDATES;
-  const allLiveCandidates = [...LIVE_CANDIDATES];
+  const allLiveCandidates = niubihuLive.length > 0 ? niubihuLive : LIVE_CANDIDATES;
 
   console.log(`Probing ${allVodCandidates.length} MacCMS v10 VOD sources from niubihu1/tvbox/main/1.json...`);
   const probedVod = (await runPool(allVodCandidates, 8, probeVodCandidate))
@@ -528,7 +589,7 @@ async function main() {
     .slice(0, 24)
     .map(({ _score, ...clean }) => clean);
 
-  console.log(`Probing ${allLiveCandidates.length} Live TV sources (vbskycn/iptv + MyTVB official)...`);
+  console.log(`Probing ${allLiveCandidates.length} Live sources from niubihu1/tvbox/main/1.json lives[]...`);
   const probedLive = (await runPool(allLiveCandidates, 2, probeLiveCandidate))
     .filter(Boolean);
 

@@ -5462,7 +5462,7 @@ private fun SettingsCloudSourcesPane(
     var selectedSection by remember { mutableIntStateOf(0) }
     val enabledVodCount = uiState.vodSites.count { it.enabled }
     val enabledLiveCount = uiState.liveSources.count { it.enabled }
-    val isSyncingAny = uiState.isSyncingCloudManifest || uiState.isSyncingLive
+    val isSyncingAny = uiState.isSyncingLive
 
     Column(modifier = Modifier.fillMaxSize()) {
         // GitHub Cloud Auto-Maintenance Banner
@@ -5482,13 +5482,13 @@ private fun SettingsCloudSourcesPane(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "GitHub 云端自动维护源中心",
+                        text = "直播源与点播源中心",
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "每日自动测速优选 · 免手动维护",
+                        text = "启动自动拉取 · 上游每日更新",
                         color = Color(0xFF6EE7B7),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -5500,7 +5500,12 @@ private fun SettingsCloudSourcesPane(
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    text = "更新：${uiState.cloudSourceUpdatedAt.ifBlank { "内置优选（开机自动云端同步）" }} · 点播 $enabledVodCount/${uiState.vodSites.size} · 直播 $enabledLiveCount/${uiState.liveSources.size}",
+                    text = buildString {
+                        if (uiState.liveFetchedAt.isNotBlank()) {
+                            append("上次拉取 ${uiState.liveFetchedAt} · ${uiState.liveStreamCount} 条线路 · ")
+                        }
+                        append("点播 $enabledVodCount/${uiState.vodSites.size} · 直播 $enabledLiveCount/${uiState.liveSources.size}")
+                    },
                     color = Color(0xFF7DD3FC),
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -5511,7 +5516,7 @@ private fun SettingsCloudSourcesPane(
             Spacer(Modifier.width(14.dp))
 
             TvActionButton(
-                label = if (isSyncingAny) "同步中..." else "立即同步云端最新源",
+                label = if (isSyncingAny) "同步中..." else "立即重新拉取直播源",
                 primary = true,
                 onClick = { viewModel.syncCloudSources(silent = false) }
             )
@@ -5521,8 +5526,8 @@ private fun SettingsCloudSourcesPane(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
-                0 to "云端优选 TVBox 点播源 (${uiState.vodSites.size})",
-                1 to "云端托管高清直播源 (${uiState.liveSources.size})"
+                0 to "点播源 (${uiState.vodSites.size})",
+                1 to "直播源 (${uiState.liveSources.size})"
             ).forEach { (idx, title) ->
                 val active = selectedSection == idx
                 TvFocusCard(

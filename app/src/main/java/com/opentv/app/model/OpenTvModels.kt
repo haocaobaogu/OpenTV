@@ -109,12 +109,6 @@ data class VodSite(
     val sampleCount: Int = 0
 )
 
-data class CloudSourceManifest(
-    val updatedAt: String,
-    val vodSites: List<VodSite>,
-    val liveSources: List<LiveSource>
-)
-
 data class VodCategory(
     val id: String,
     val name: String
