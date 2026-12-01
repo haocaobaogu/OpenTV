@@ -1586,16 +1586,21 @@ fun TvMusicIconButton(
 
     val p = focusProgress.value
     val pc = p.coerceIn(0f, 1f)
-    val scale = 1f + (if (primary) 0.10f else 0.085f) * p
-    val baseBg = if (primary) Color(0xFF3B82F6) else Color(0x22FFFFFF)
-    val bgColor = lerp(baseBg, Color.White, pc)
-    val iconColor = lerp(Color.White, Color(0xFF070B16), pc)
-    val borderColor = if (pc > 0.15f) {
-        Color.White.copy(alpha = 0.92f)
-    } else if (primary) {
-        Color(0x5593C5FD)
+    val scale = 1f + (if (primary) 0.075f else 0.08f) * p
+    // Primary transport button: a single restrained off-white disc. Earlier build used a blue
+    // two-stop gradient plus a 16dp ambient glow, which read as a cheap "app store" FAB on a
+    // 1080p TV panel. Flat + one soft shadow looks far more deliberate at ten-foot distance.
+    val baseBg = if (primary) Color(0xFFF3F4F6) else Color(0x1FFFFFFF)
+    val bgColor = if (primary) lerp(baseBg, Color.White, pc) else lerp(baseBg, Color.White, pc)
+    val iconColor = if (primary) {
+        lerp(Color(0xFF0A0D14), Color(0xFF0A0D14), pc)
     } else {
-        Color(0x28FFFFFF)
+        lerp(Color(0xE6FFFFFF), Color(0xFF070B16), pc)
+    }
+    val borderColor = when {
+        pc > 0.15f -> Color.White.copy(alpha = 0.92f)
+        primary -> Color(0x14FFFFFF)
+        else -> Color(0x28FFFFFF)
     }
     val vectorIcon = when (icon) {
         TvMusicIconType.PREV -> Icons.Rounded.SkipPrevious
@@ -1614,26 +1619,14 @@ fun TvMusicIconButton(
             .zIndex(if (isFocused) 12f else 0f)
             .scale(scale)
             .shadow(
-                elevation = (if (primary) 16f + 12f * pc else 16f * pc).dp,
+                elevation = (if (pc > 0.05f) 12f * pc else 2f).dp,
                 shape = CircleShape,
-                ambientColor = if (primary) Color(0xFF3B82F6) else Color.White,
-                spotColor = if (primary) Color(0xCC38BDF8) else Color(0x8838BDF8)
+                ambientColor = Color.Black,
+                spotColor = Color(0x66000000)
             )
             .clip(CircleShape)
-            .background(
-                brush = if (primary && pc < 0.85f) {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            lerp(Color(0xFF335EEA), Color.White, pc),
-                            lerp(Color(0xFF38BDF8), Color.White, pc)
-                        )
-                    )
-                } else {
-                    SolidColor(bgColor)
-                },
-                shape = CircleShape
-            )
-            .border(width = if (pc > 0.2f) 2.2.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .background(color = bgColor, shape = CircleShape)
+            .border(width = if (pc > 0.2f) 2.dp else 1.dp, color = borderColor, shape = CircleShape)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
     ) {
@@ -1641,7 +1634,7 @@ fun TvMusicIconButton(
             imageVector = vectorIcon,
             contentDescription = icon.name,
             tint = iconColor,
-            modifier = Modifier.size(size * if (icon == TvMusicIconType.PLAY) 0.56f else 0.50f)
+            modifier = Modifier.size(size * if (icon == TvMusicIconType.PLAY) 0.50f else 0.46f)
         )
     }
 }
@@ -1700,35 +1693,6 @@ fun TvImmersiveSeekBar(
     val thumbDiameter = (12f + 8f * f).dp
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Floating preview timestamp bubble (appears above thumb while focused or dragging!)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-        ) {
-            if (active && durationMs > 0L) {
-                val bubbleX = ((barWidthPx * progress) - 48f)
-                    .coerceIn(0f, (barWidthPx - 96f).coerceAtLeast(0f))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset { IntOffset(bubbleX.roundToInt(), 0) }
-                        .clip(CircleShape)
-                        .background(Color(0xE60B1222))
-                        .border(1.dp, Color(0x6638BDF8), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = formatTime(displayPosMs),
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-        }
-
         // Interactive Track + Thumb (Drag / Tap / D-pad Left-Right Scrubbing)
         Box(
             contentAlignment = Alignment.CenterStart,

@@ -247,6 +247,10 @@ class MainActivity : ComponentActivity() {
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                                // The centre/OK key is the de-facto "play" key on these remotes:
+                                // it must pause immediately AND bring up the transport dock, so the
+                                // user can seek without hunting for a second press first.
+                                viewModel.playerController.togglePlayPause()
                                 viewModel.revealOsd(6500L)
                                 return true
                             }

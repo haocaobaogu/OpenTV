@@ -350,7 +350,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         osdHideJob = viewModelScope.launch {
             delay(durationMs)
             val st = _uiState.value
-            if (!st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
+            // While paused the user is almost certainly reading the timeline or picking an episode;
+            // auto-hiding the dock out from under them is what made the OSD feel unreliable.
+            val paused = !playerController.state.value.isPlaying
+            if (!paused && !st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
                 _uiState.update { it.copy(showOsd = false) }
             }
         }

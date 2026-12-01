@@ -20,6 +20,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.model.EmbeddedSubtitleTrack
 import com.opentv.app.model.PlayerUiState
@@ -57,7 +58,7 @@ class TvPlayerController(
 
     private val stallWatchdog = Runnable {
         if (currentIsLive && _state.value.isBuffering && _state.value.errorMessage == null) {
-            TvDiagnostics.log("CDN", "Live stream stalled > 9s, triggering fast-fail route switch")
+            TvDiagnostics.log("CDN", "Live stream stalled > 18s, triggering fast-fail route switch")
             _state.update { it.copy(isBuffering = false, errorMessage = "当前线路连接超时") }
             onStreamFatalError("当前线路连接超时")
         }
@@ -79,15 +80,32 @@ class TvPlayerController(
     }
 
     init {
+        // Buffer sizing matters far more than timeout tuning for these MacCMS/IPTV origins: they
+        // routinely stall for several seconds mid-segment, and a shallow 25s ceiling turned every
+        // hiccup into a visible rebuffer loop. Playback still *starts* after 2.5s (so zapping stays
+        // snappy), but loading now continues until 60s is banked, and 20s is retained as the floor
+        // before loading resumes. Invariant required by DefaultLoadControl:
+        // minBufferMs >= bufferForPlaybackAfterRebufferMs >= bufferForPlaybackMs.
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(6000, 25000, 1000, 2500)
+            .setBufferDurationsMs(
+                20_000, // minBufferMs: keep loading until this much is banked
+                60_000, // maxBufferMs: deep reservoir to ride out multi-second origin stalls
+                2_500,  // bufferForPlaybackMs: start playing fast
+                5_000   // bufferForPlaybackAfterRebufferMs: don't re-stall a second later
+            )
+            .setBackBuffer(30_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
+        // Transient 404/timeouts on individual HLS segments are normal for these origins. Let the
+        // player retry them internally instead of surfacing a fatal error the user cannot recover
+        // from without manually hunting for another route.
+        val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(5)
+
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8000)
-            .setReadTimeoutMs(12000)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
             .setUserAgent("Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
 
         val audioAttributes = AudioAttributes.Builder()
@@ -100,6 +118,7 @@ class TvPlayerController(
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(context.applicationContext)
                     .setDataSourceFactory(httpFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
             )
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -112,7 +131,7 @@ class TvPlayerController(
                         _state.update { it.copy(isBuffering = true, errorMessage = null) }
                         if (currentIsLive) {
                             mainHandler.removeCallbacks(stallWatchdog)
-                            mainHandler.postDelayed(stallWatchdog, 9000L)
+                            mainHandler.postDelayed(stallWatchdog, 18_000L)
                         }
                     }
                     Player.STATE_READY -> {
@@ -346,7 +365,7 @@ class TvPlayerController(
         exoPlayer.playWhenReady = true
 
         if (isLive) {
-            mainHandler.postDelayed(stallWatchdog, 9000L)
+            mainHandler.postDelayed(stallWatchdog, 18_000L)
         } else {
             mainHandler.postDelayed(progressTicker, 200L)
         }

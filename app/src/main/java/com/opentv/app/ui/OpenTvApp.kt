@@ -554,12 +554,6 @@ private fun TvObsidianSidebarRail(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "按确定切换 · 自动隐藏",
-                    color = Color(0x78CBD5E1),
-                    fontSize = 11.sp,
-                    maxLines = 1
-                )
             }
         }
     }
@@ -1413,7 +1407,7 @@ private fun LiveHeroPreviewStage(
                 Spacer(Modifier.height(5.dp))
                 Text(
                     // No EPG source is available, so no "now playing" programme line here.
-                    text = "线路 ${activeRouteIdx + 1}/${channel.routes.size.coerceAtLeast(1)} · 再次点击立即全屏",
+                    text = "线路 ${activeRouteIdx + 1}/${channel.routes.size.coerceAtLeast(1)}",
                     color = Color(0xC8CBD5E1),
                     fontSize = 12.5.sp,
                     style = TextStyle(shadow = cinemaShadow),
@@ -1811,15 +1805,6 @@ private fun FullscreenLivePlayer(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            text = "↑↓ 快速切台  ·  ←→ 换线路  ·  OK 节目列表  ·  菜单键 换源/清晰度/画面比例  ·  双击返回退出",
-                            color = Color(0x99CBD5E1),
-                            fontSize = 11.5.sp,
-                            style = TextStyle(shadow = cinemaTextShadow),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
 
                     Spacer(Modifier.width(16.dp))
@@ -3427,7 +3412,7 @@ private fun FullscreenVodPlayer(
                     )
                 }
 
-                // Row 2: Transparent Draggable & D-Pad Scrubbable Seek Bar (with floating preview time bubble)
+                // Row 2: Transparent Draggable & D-Pad Scrubbable Seek Bar
                 TvImmersiveSeekBar(
                     positionMs = playerState.currentPositionMs,
                     bufferedMs = playerState.bufferedPositionMs,
@@ -3497,6 +3482,10 @@ private fun FullscreenVodPlayer(
                     }
 
                     // Right: Sleek Material-Rounded Icon Pills
+                    // Ordered by how often a TV viewer actually reaches for them: picking an episode and
+                    // tuning quality dominate, plain subtitles and speed come next, while subtitle
+                    // styling and aspect ratio are "set once and forget" — so they sit at the tail where
+                    // the LazyRow scrolls them out of the way first.
                     LazyRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3527,14 +3516,6 @@ private fun FullscreenVodPlayer(
                                 onClick = { viewModel.openVodPanel(VodPlayerPanel.SUBTITLE_SEARCH) }
                             )
                         }
-                        item(key = "vod_tb_sub_style") {
-                            TvToolbarPillButton(
-                                label = "样式",
-                                icon = Icons.Rounded.Tune,
-                                activeBadge = if (!uiState.settings.subtitleStyle.enabled) "已关" else "${uiState.settings.subtitleStyle.fontSizeSp}px",
-                                onClick = { viewModel.openVodPanel(VodPlayerPanel.SUBTITLE_STYLE) }
-                            )
-                        }
                         item(key = "vod_tb_rate") {
                             TvToolbarPillButton(
                                 label = "${uiState.settings.playbackRate}x",
@@ -3543,6 +3524,14 @@ private fun FullscreenVodPlayer(
                                     viewModel.cyclePlaybackRate()
                                     viewModel.revealOsd(6500L)
                                 }
+                            )
+                        }
+                        item(key = "vod_tb_sub_style") {
+                            TvToolbarPillButton(
+                                label = "样式",
+                                icon = Icons.Rounded.Tune,
+                                activeBadge = if (!uiState.settings.subtitleStyle.enabled) "已关" else "${uiState.settings.subtitleStyle.fontSizeSp}px",
+                                onClick = { viewModel.openVodPanel(VodPlayerPanel.SUBTITLE_STYLE) }
                             )
                         }
                         item(key = "vod_tb_aspect") {
@@ -3555,25 +3544,8 @@ private fun FullscreenVodPlayer(
                                 }
                             )
                         }
-                        item(key = "vod_tb_exit") {
-                            TvBackButton(
-                                label = "退出",
-                                compact = true,
-                                onClick = { viewModel.exitFullscreenPlayer() }
-                            )
-                        }
                     }
                 }
-
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "按 ↑ 聚焦进度条按 ←→ 自由快进/快退（也支持直接拖动）  ·  双击返回键退出",
-                    color = Color(0x99CBD5E1),
-                    fontSize = 11.5.sp,
-                    style = TextStyle(shadow = cinemaTextShadow),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
 
