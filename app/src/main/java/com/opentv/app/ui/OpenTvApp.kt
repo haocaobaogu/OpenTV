@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.OptIn
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -136,8 +139,10 @@ import com.opentv.app.model.NavTab
 import com.opentv.app.model.PlayerUiState
 import com.opentv.app.model.SettingsCategory
 import com.opentv.app.model.SubtitleStyleSettings
+import com.opentv.app.model.VodAggregatedGroup
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPlayerPanel
+import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.SubtitleParser
 import kotlinx.coroutines.delay
@@ -147,7 +152,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val EPISODE_CHUNK_SIZE = 30
+private const val EPISODE_CHUNK_SIZE = 20
 
 @Composable
 fun OpenTvApp(
@@ -214,7 +219,9 @@ fun OpenTvApp(
                     val watchRecord = uiState.vodHistory.find { it.itemId == detailItem.id }
                     VodDetailOverlay(
                         item = detailItem,
+                        variants = uiState.selectedVodVariants.ifEmpty { listOf(detailItem) },
                         watchRecord = watchRecord,
+                        onSwitchVariant = { variant -> viewModel.switchVodDetailVariant(variant) },
                         onPlayEpisode = { epIdx -> viewModel.playVodEpisode(detailItem, epIdx) },
                         onClose = { viewModel.closeVodDetail() }
                     )
@@ -228,6 +235,14 @@ fun OpenTvApp(
                         onOpenExternalUrl = onOpenExternalUrl,
                         onInstallApk = onInstallApk
                     )
+                    if (uiState.isVodSourcePickerOpen) {
+                        VodSourcePickerOverlay(
+                            sites = uiState.vodSites.filter { it.enabled },
+                            activeSiteId = uiState.activeVodSiteId,
+                            onSelectSite = { site -> viewModel.selectVodSite(site) },
+                            onDismiss = { viewModel.closeVodSourcePicker() }
+                        )
+                    }
                 }
             }
 
@@ -302,7 +317,7 @@ private fun ObsidianMainShell(
             }
         }
 
-        // Completely Transparent Floating Top Header (with mainstream integrated VOD Search Bar at top!)
+        // Pixel-Locked Fixed Top Header (stays identically anchored across VOD Home & VOD Search)
         TvObsidianTopHeader(
             uiState = uiState,
             viewModel = viewModel,
@@ -798,26 +813,20 @@ private fun TvObsidianTopHeader(
 
     var clockText by remember { mutableStateOf("") }
     var remainingMinutes by remember(childLockDeadlineMs) { mutableIntStateOf(0) }
-
-    // Mainstream Top-Bar Integrated VOD Search state (100% fused into VOD Home, zero separate page!)
-    val hotChips = remember {
-        listOf("流浪地球", "庆余年", "狂飙", "风生水起", "科幻", "动漫", "喜剧", "悬疑")
-    }
-    var topSearchRowHasFocus by remember { mutableStateOf(false) }
-    var quickRibbonHasFocus by remember { mutableStateOf(false) }
-
-    LaunchedEffect(activeTab) {
-        if (activeTab != NavTab.VOD) {
-            topSearchRowHasFocus = false
-            quickRibbonHasFocus = false
-        }
-    }
+    val vodSearchInputFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
         while (true) {
             clockText = fmt.format(Date())
             delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(activeTab, uiState.isVodSearchOpen) {
+        if (activeTab == NavTab.VOD && uiState.isVodSearchOpen) {
+            delay(60L)
+            runCatching { vodSearchInputFocus.requestFocus() }
         }
     }
 
@@ -835,59 +844,74 @@ private fun TvObsidianTopHeader(
     }
 
     val isVodTab = activeTab == NavTab.VOD
-    val submittedQ = uiState.submittedVodSearch.trim()
-    val isSearchMode = isVodTab && submittedQ.isNotEmpty()
-    val showQuickRibbon = isVodTab && (isSearchMode || topSearchRowHasFocus || quickRibbonHasFocus)
+    val isVodSearch = isVodTab && uiState.isVodSearchOpen
+    val activeVodSite = remember(uiState.vodSites, uiState.activeVodSiteId) {
+        uiState.vodSites.find { it.id == uiState.activeVodSiteId } ?: uiState.vodSites.firstOrNull()
+    }
 
-    Column(
-        modifier = modifier.fillMaxWidth()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(metrics.headerHeight)
+            .background(
+                if (isVodSearch) {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xF5080A0F),
+                        1.0f to Color(0xE8080A0F)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xCC080A0F),
+                        0.72f to Color(0x55080A0F),
+                        1.0f to Color.Transparent
+                    )
+                }
+            )
+            .padding(horizontal = metrics.horizontalPadding)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(metrics.headerHeight)
-                .background(Color.Transparent)
-                .padding(horizontal = metrics.horizontalPadding)
-        ) {
-            // Left: Sleek Borderless Sidebar Trigger Pill
-            TvFocusCard(
-                onClick = onOpenNavRail,
-                shape = CircleShape,
-                containerColor = Color(0x14FFFFFF),
-                focusedColor = Color(0x2E38BDF8),
-                focusScale = 1.04f
-            ) { isFocused ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    TvSidebarTriggerIcon(
-                        tint = if (isFocused) Color.White else TvAccentBlue,
-                        modifier = Modifier.size(18.dp)
+        // Left Anchor (Pixel-Locked): Sidebar Trigger Pill
+        TvFocusCard(
+            onClick = onOpenNavRail,
+            shape = CircleShape,
+            containerColor = Color(0x16FFFFFF),
+            focusedColor = Color.White,
+            focusScale = 1.04f
+        ) { isFocused ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
+            ) {
+                TvSidebarTriggerIcon(
+                    tint = if (isFocused) TvBgDeep else TvAccentBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = activeTab.label,
+                    color = if (isFocused) TvBgDeep else Color.White,
+                    fontSize = if (metrics.isCompact) 14.sp else 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                if (hasUpdate) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (isFocused) TvBgDeep else TvAccentBlue)
                     )
-                    Text(
-                        text = activeTab.label,
-                        color = Color.White,
-                        fontSize = if (metrics.isCompact) 15.sp else 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    if (hasUpdate) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(TvAccentBlue)
-                        )
-                    }
                 }
             }
+        }
 
-            // Center: Mainstream Top-Bar Integrated VOD Search Capsule (with ⌫, 清空 & TV IME)
-            if (isVodTab) {
+        // Center Adaptive Zone (VOD Home: Search Entry Capsule + Source Drawer Capsule | VOD Search: In-Place Search Input Bar)
+        if (isVodSearch) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f)
+            ) {
                 TvSearchInputBar(
                     query = uiState.vodSearchQuery,
                     onQueryChange = { viewModel.updateVodSearchQuery(it) },
@@ -897,218 +921,127 @@ private fun TvObsidianTopHeader(
                     actionLabel = "搜索",
                     isSearching = uiState.isSearchingVod,
                     compact = true,
-                    onFocusAreaChanged = { topSearchRowHasFocus = it },
-                    modifier = Modifier.weight(1f)
+                    inputBoxModifier = Modifier.focusRequester(vodSearchInputFocus),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 580.dp)
                 )
-            } else {
-                Spacer(Modifier.weight(1f))
             }
-
-            // Right: Modern Minimal Action & Status Strip (Shield Child Lock + Wi-Fi + Clock)
+        } else if (isVodTab) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.weight(1f)
             ) {
-                val hasTimer = childLockDeadlineMs != null && remainingMinutes > 0
+                // Single-Node TV Search Entry Capsule (OK opens VOD Search seamlessly in-place)
                 TvFocusCard(
-                    onClick = onOpenChildLock,
+                    onClick = { viewModel.openVodSearch() },
                     shape = CircleShape,
-                    containerColor = if (hasTimer) Color(0x24FBBF24) else Color(0x14FFFFFF),
-                    focusedColor = Color(0x2E38BDF8),
-                    selected = hasTimer,
+                    containerColor = Color(0x14FFFFFF),
+                    focusedColor = Color.White,
+                    focusScale = 1.03f,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .widthIn(min = 240.dp, max = 420.dp)
+                ) { isFocused ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "搜索",
+                            tint = if (isFocused) TvBgDeep else Color(0x99FFFFFF),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "搜索电影、剧集、动漫、演员...",
+                            color = if (isFocused) TvBgDeep else Color(0x99FFFFFF),
+                            fontSize = 13.sp,
+                            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(10.dp))
+
+                // Compact Source Switcher Capsule (opens Right-Side Glass Source Drawer)
+                TvFocusCard(
+                    onClick = { viewModel.openVodSourcePicker() },
+                    shape = CircleShape,
+                    containerColor = Color(0x14FFFFFF),
+                    focusedColor = Color.White,
                     focusScale = 1.04f
                 ) { isFocused ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        TvShieldLockIcon(
-                            tint = when {
-                                hasTimer -> TvAccentAmber
-                                isFocused -> Color.White
-                                else -> Color(0xFFC4B5FD)
-                            },
-                            modifier = Modifier.size(16.dp)
-                        )
                         Text(
-                            text = if (hasTimer) "童锁 ${remainingMinutes}分" else "儿童锁",
-                            color = if (hasTimer) TvAccentAmber else Color(0xF0FFFFFF),
-                            fontSize = 13.sp,
+                            text = "片源：${activeVodSite?.name ?: "默认"} ▾",
+                            color = if (isFocused) TvBgDeep else Color(0xE8FFFFFF),
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                     }
                 }
-
-                // Wi-Fi Signal + Live Clock
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    modifier = Modifier.padding(start = 4.dp)
-                ) {
-                    Canvas(modifier = Modifier.size(17.dp)) {
-                        val sw = 1.7.dp.toPx()
-                        val st = Stroke(width = sw, cap = StrokeCap.Round)
-                        drawArc(
-                            color = TvAccentEmerald.copy(alpha = 0.65f),
-                            startAngle = 222f,
-                            sweepAngle = 96f,
-                            useCenter = false,
-                            topLeft = Offset(1f, 3f),
-                            size = Size(size.width - 2f, size.height - 2f),
-                            style = st
-                        )
-                        drawArc(
-                            color = TvAccentEmerald.copy(alpha = 0.88f),
-                            startAngle = 225f,
-                            sweepAngle = 90f,
-                            useCenter = false,
-                            topLeft = Offset(size.width * 0.22f, size.height * 0.34f),
-                            size = Size(size.width * 0.56f, size.height * 0.56f),
-                            style = st
-                        )
-                        drawCircle(
-                            color = TvAccentEmerald,
-                            radius = 1.6.dp.toPx(),
-                            center = Offset(size.width * 0.5f, size.height * 0.80f)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(Color(0x1CFFFFFF))
-                    )
-                    Text(
-                        text = clockText.ifBlank { "--:--:--" },
-                        color = Color(0xF5FFFFFF),
-                        fontSize = 15.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        style = TextStyle(
-                            shadow = androidx.compose.ui.graphics.Shadow(
-                                color = Color(0xAA000000),
-                                offset = Offset(0f, 1.5f),
-                                blurRadius = 5f
-                            )
-                        )
-                    )
-                }
             }
+        } else {
+            Spacer(Modifier.weight(1f))
         }
 
-        // Contextual Floating Search Tray (History + Hot Keywords) — sleek frosted dropdown aligned beneath top search bar
-        if (showQuickRibbon) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = metrics.horizontalPadding + if (metrics.isCompact) 118.dp else 142.dp,
-                        end = metrics.horizontalPadding + if (metrics.isCompact) 156.dp else 188.dp,
-                        top = 2.dp
-                    )
-            ) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Right Anchor (Pixel-Locked): Child Lock + Live Monospace Clock
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val hasTimer = childLockDeadlineMs != null && remainingMinutes > 0
+            TvFocusCard(
+                onClick = onOpenChildLock,
+                shape = CircleShape,
+                containerColor = if (hasTimer) Color(0x24FBBF24) else Color(0x14FFFFFF),
+                focusedColor = Color.White,
+                selected = hasTimer,
+                focusScale = 1.04f
+            ) { isFocused ->
+                Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(16.dp, Shape16, spotColor = Color(0x99000000))
-                        .clip(Shape16)
-                        .background(Color(0xE80D1424))
-                        .border(1.dp, Color(0x22FFFFFF), Shape16)
-                        .onFocusChanged { quickRibbonHasFocus = it.hasFocus }
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                 ) {
-                    if (uiState.recentSearches.isNotEmpty()) {
-                        item(key = "top_hdr_hist") {
-                            Text(
-                                text = "历史",
-                                color = Color(0xAA94A3B8),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(end = 2.dp)
-                            )
-                        }
-                        items(uiState.recentSearches.take(6), key = { "top_vhist_$it" }) { kw ->
-                            val isCurrent = submittedQ.equals(kw, ignoreCase = true)
-                            TvFocusCard(
-                                onClick = { viewModel.searchVod(kw) },
-                                shape = CircleShape,
-                                containerColor = if (isCurrent) Color(0x3438BDF8) else Color(0x16FFFFFF),
-                                focusedColor = Color.White,
-                                selected = isCurrent,
-                                focusScale = 1.04f
-                            ) { isFocused ->
-                                Text(
-                                    text = kw,
-                                    color = if (isFocused) TvBgDeep else Color(0xF0FFFFFF),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                        item(key = "top_btn_clear_hist") {
-                            TvFocusCard(
-                                onClick = { viewModel.clearSearchHistory() },
-                                shape = CircleShape,
-                                containerColor = Color(0x10FFFFFF),
-                                focusedColor = Color.White,
-                                focusScale = 1.04f
-                            ) { isFocused ->
-                                Text(
-                                    text = "清空",
-                                    color = if (isFocused) TvBgDeep else Color(0x99CBD5E1),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                        item(key = "top_hdr_sep") {
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 2.dp)
-                                    .width(1.dp)
-                                    .height(14.dp)
-                                    .background(Color(0x22FFFFFF))
-                            )
-                        }
-                    }
-                    item(key = "top_hdr_hot") {
-                        Text(
-                            text = "热搜",
-                            color = TvAccentAmber.copy(alpha = 0.92f),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(end = 2.dp)
-                        )
-                    }
-                    items(hotChips, key = { "top_vhot_$it" }) { kw ->
-                        val isCurrent = submittedQ.equals(kw, ignoreCase = true)
-                        TvFocusCard(
-                            onClick = { viewModel.searchVod(kw) },
-                            shape = CircleShape,
-                            containerColor = if (isCurrent) Color(0x3438BDF8) else Color(0x14FFFFFF),
-                            focusedColor = Color.White,
-                            selected = isCurrent,
-                            focusScale = 1.04f
-                        ) { isFocused ->
-                            Text(
-                                text = kw,
-                                color = if (isFocused) TvBgDeep else Color(0xECFFFFFF),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
+                    TvShieldLockIcon(
+                        tint = when {
+                            isFocused -> TvBgDeep
+                            hasTimer -> TvAccentAmber
+                            else -> Color(0xFFC4B5FD)
+                        },
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (hasTimer) "童锁 ${remainingMinutes}分" else "儿童锁",
+                        color = if (isFocused) TvBgDeep else if (hasTimer) TvAccentAmber else Color(0xF0FFFFFF),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
+
+            Text(
+                text = clockText.ifBlank { "--:--:--" },
+                color = Color(0xE6FFFFFF),
+                fontSize = 14.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 2.dp)
+            )
         }
     }
 }
@@ -2358,9 +2291,23 @@ private fun LiveChannelDrawer(
 // =============================================================================
 // Tab 2: Obsidian VOD Stage (Focused Movie Hero Banner + Toolbar + 5-Col 2:3 Grid)
 // =============================================================================
+// Tab 2: OpenTV Lume VOD Home + Dedicated Multi-Source Aggregated Search
+// =============================================================================
 
 @Composable
 private fun VodScreen(
+    uiState: OpenTvUiState,
+    viewModel: OpenTvViewModel
+) {
+    if (uiState.isVodSearchOpen) {
+        VodLumeSearchScreen(uiState = uiState, viewModel = viewModel)
+    } else {
+        VodLumeHomeScreen(uiState = uiState, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun VodLumeHomeScreen(
     uiState: OpenTvUiState,
     viewModel: OpenTvViewModel
 ) {
@@ -2368,28 +2315,18 @@ private fun VodScreen(
     val gridState = rememberLazyGridState()
     val entryFocus = LocalContentFocusRequester.current
 
-    val submittedQ = uiState.submittedVodSearch.trim()
-    val isSearchMode = submittedQ.isNotEmpty()
-
     val activeSite = remember(uiState.vodSites, uiState.activeVodSiteId) {
         uiState.vodSites.find { it.id == uiState.activeVodSiteId } ?: uiState.vodSites.firstOrNull()
+    }
+    val activeCategoryName = remember(uiState.vodCategories, uiState.activeVodTypeId) {
+        if (uiState.activeVodTypeId.isBlank()) "精选"
+        else uiState.vodCategories.find { it.id == uiState.activeVodTypeId }?.name ?: "片库"
     }
     val spotlightItem = remember(uiState.vodItems, uiState.spotlightVodId) {
         uiState.vodItems.find { it.id == uiState.spotlightVodId } ?: uiState.vodItems.firstOrNull()
     }
-    val latestWatch = uiState.vodHistory.firstOrNull()
 
-    val allSearchMatches = uiState.vodSearchResults
-    val searchSiteCounts = remember(allSearchMatches) {
-        allSearchMatches.groupingBy { it.siteName }.eachCount().entries.sortedByDescending { it.value }
-    }
-    val visibleSearchMatches = remember(allSearchMatches, uiState.vodSearchSiteFilter) {
-        if (uiState.vodSearchSiteFilter == "全部") allSearchMatches
-        else allSearchMatches.filter { it.siteName == uiState.vodSearchSiteFilter }
-    }
-
-    LaunchedEffect(gridState, isSearchMode, uiState.vodHasMore, uiState.isLoadingMoreVod, uiState.vodItems.size) {
-        if (isSearchMode) return@LaunchedEffect
+    LaunchedEffect(gridState, uiState.vodHasMore, uiState.isLoadingMoreVod, uiState.vodItems.size) {
         snapshotFlow {
             val info = gridState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -2397,62 +2334,845 @@ private fun VodScreen(
         }
             .distinctUntilChanged()
             .collect { (lastVisible, total) ->
-                if (total > 0 && lastVisible >= total - 15 && uiState.vodHasMore && !uiState.isLoadingMoreVod) {
+                if (total > 0 && lastVisible >= total - 12 && uiState.vodHasMore && !uiState.isLoadingMoreVod) {
                     viewModel.loadMoreVod()
                 }
             }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Browse Mode: Full-Bleed Netflix/Apple TV Hero Banner; Search Mode: Clear room for Top Search Bar + Quick Ribbon
-        if (!isSearchMode && spotlightItem != null) {
-            VodHeroBanner(
-                item = spotlightItem,
-                latestWatch = latestWatch,
-                activeSiteName = activeSite?.name ?: "默认",
-                onPlayNow = { viewModel.playVodEpisode(spotlightItem, 0) },
-                onOpenDetail = { viewModel.openVodItem(spotlightItem) },
-                onResumeHistory = { rec -> viewModel.resumeVodFromHistory(rec) },
-                onSwitchSite = { viewModel.cycleNextVodSite() },
-                entryFocus = entryFocus,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(192.dp + metrics.headerHeight)
-            )
-            Spacer(Modifier.height(6.dp))
-        } else if (isSearchMode) {
-            Spacer(Modifier.height(metrics.headerHeight + 48.dp))
-        } else {
-            Spacer(Modifier.height(metrics.headerHeight + 8.dp))
+    when {
+        uiState.isLoadingVod && uiState.vodItems.isEmpty() -> {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(metrics.headerHeight + 12.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(metrics.vodGridColumns),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                    contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 40.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    items(12) {
+                        CinemaSkeletonCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.67f)
+                        )
+                    }
+                }
+            }
         }
 
-        if (isSearchMode) {
-            // Search Results Sub-Bar: Sleek Back Pill + Match Count + Per-Site Filter Pills
+        uiState.vodItems.isEmpty() -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "当前片源（${activeSite?.name ?: "默认"}）暂未返回内容",
+                        color = TvTextSecondary,
+                        fontSize = 15.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvActionButton(
+                            label = "切换片源 ▾",
+                            primary = true,
+                            onClick = { viewModel.openVodSourcePicker() },
+                            modifier = if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier
+                        )
+                        TvActionButton(
+                            label = "全网搜片",
+                            onClick = { viewModel.openVodSearch() }
+                        )
+                    }
+                }
+            }
+        }
+
+        else -> {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(metrics.vodGridColumns),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+                contentPadding = PaddingValues(bottom = 48.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                // 1. Borderless Dynamic Hero Stage with Right-Docked Compact "继续观看" Mini-Card
+                if (spotlightItem != null) {
+                    item(
+                        key = "lume_hero",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        VodLumeHeroStage(
+                            item = spotlightItem,
+                            latestHistory = uiState.vodHistory.firstOrNull(),
+                            onPlayNow = { viewModel.playVodEpisode(spotlightItem, 0) },
+                            onOpenDetail = { viewModel.openVodItem(spotlightItem) },
+                            onResumeHistory = { rec -> viewModel.resumeVodFromHistory(rec) },
+                            entryFocus = entryFocus,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (metrics.isCompact) 276.dp else 318.dp)
+                        )
+                    }
+                }
+
+                // 2. Slim Real Category Strip + Catalog Section Header (keeps 5-col Poster Wall above the fold!)
+                item(
+                    key = "lume_grid_header",
+                    span = { GridItemSpan(maxLineSpan) }
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = metrics.horizontalPadding,
+                                end = metrics.horizontalPadding,
+                                top = 2.dp
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "片库精选 · $activeCategoryName",
+                                color = Color(0xF2FFFFFF),
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+
+                            if (uiState.vodCategories.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    item(key = "vod_strip_cat_all") {
+                                        val active = uiState.activeVodTypeId.isBlank()
+                                        TvFocusCard(
+                                            onClick = { viewModel.selectVodCategory("") },
+                                            shape = CircleShape,
+                                            containerColor = if (active) Color.White else Color(0x10FFFFFF),
+                                            focusedColor = Color.White,
+                                            selected = active,
+                                            focusScale = 1.04f
+                                        ) { isFocused ->
+                                            Text(
+                                                text = "精选",
+                                                color = if (isFocused || active) TvBgDeep else Color(0xCCFFFFFF),
+                                                fontSize = 12.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                    items(uiState.vodCategories.take(12), key = { "vod_strip_cat_${it.id}" }) { cat ->
+                                        val active = uiState.activeVodTypeId == cat.id
+                                        TvFocusCard(
+                                            onClick = { viewModel.selectVodCategory(cat.id) },
+                                            shape = CircleShape,
+                                            containerColor = if (active) Color.White else Color(0x10FFFFFF),
+                                            focusedColor = Color.White,
+                                            selected = active,
+                                            focusScale = 1.04f
+                                        ) { isFocused ->
+                                            Text(
+                                                text = cat.name,
+                                                color = if (isFocused || active) TvBgDeep else Color(0xCCFFFFFF),
+                                                fontSize = 12.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+
+                            Text(
+                                text = "${activeSite?.name ?: "默认"} · ${uiState.vodItems.size} 部",
+                                color = Color(0x78FFFFFF),
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // 3. Clean 5-Column 2:3 Movie Poster Grid (separated title & source metadata below poster)
+                gridItemsIndexed(
+                    items = uiState.vodItems,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "vod_lume_card" }
+                ) { idx, item ->
+                    val col = idx % metrics.vodGridColumns
+                    val startPad = if (col == 0) metrics.horizontalPadding else 0.dp
+                    val endPad = if (col == metrics.vodGridColumns - 1) metrics.horizontalPadding else 0.dp
+                    VodLumePosterCard(
+                        item = item,
+                        badgeText = item.remarks,
+                        subtitleText = "${item.siteName} · ${item.episodes.size}集",
+                        onFocused = {
+                            viewModel.focusSpotlightVod(item.id)
+                            if (idx >= uiState.vodItems.size - 12 && uiState.vodHasMore && !uiState.isLoadingMoreVod) {
+                                viewModel.loadMoreVod()
+                            }
+                        },
+                        onClick = { viewModel.openVodItem(item) },
+                        modifier = Modifier.padding(start = startPad, end = endPad)
+                    )
+                }
+
+                // 4. Infinite Scroll Footer
+                item(
+                    key = "vod_footer",
+                    span = { GridItemSpan(maxLineSpan) }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp)
+                    ) {
+                        when {
+                            uiState.isLoadingMoreVod -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CinemaFluidSpinner(size = 22.dp)
+                                    Text(
+                                        text = "正在加载第 ${uiState.vodPage + 1} 页片库...",
+                                        color = TvTextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                            uiState.vodHasMore -> {
+                                Text(
+                                    text = "继续下滑自动加载更多 · 已展示 ${uiState.vodItems.size} 部",
+                                    color = Color(0x78CBD5E1),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = "已加载当前分类全部 ${uiState.vodItems.size} 部影片",
+                                    color = Color(0x78CBD5E1),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodLumeHeroStage(
+    item: VodItem,
+    latestHistory: VodWatchRecord?,
+    onPlayNow: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onResumeHistory: (VodWatchRecord) -> Unit,
+    entryFocus: FocusRequester?,
+    modifier: Modifier = Modifier
+) {
+    val metrics = LocalTvMetrics.current
+    Box(modifier = modifier.clipToBounds()) {
+        // Crossfading Full-Bleed Backdrop Artwork
+        Crossfade(
+            targetState = item,
+            animationSpec = tween(durationMillis = 420),
+            label = "vod_hero_bg"
+        ) { hero ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                TvPosterImage(
+                    url = hero.posterUrl,
+                    title = hero.title,
+                    contentScale = ContentScale.Crop,
+                    showFallbackText = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(0.72f)
+                        .fillMaxHeight()
+                        .alpha(0.84f)
+                )
+            }
+        }
+
+        // Seamless Left Reading Scrim (zero harsh boundary)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to TvBgDeep,
+                        0.34f to TvBgDeep.copy(alpha = 0.94f),
+                        0.56f to TvBgDeep.copy(alpha = 0.52f),
+                        0.84f to Color.Transparent,
+                        1.0f to TvBgDeep.copy(alpha = 0.28f)
+                    )
+                )
+        )
+
+        // Seamless Bottom Melt into Canvas (eliminates hard horizontal divider line)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to TvBgDeep.copy(alpha = 0.38f),
+                        0.24f to Color.Transparent,
+                        0.68f to TvBgDeep.copy(alpha = 0.50f),
+                        1.0f to TvBgDeep
+                    )
+                )
+        )
+
+        // Full-Width Bottom Hero Layout: Left Title/Actions + Right-Docked Compact "继续观看" Mini-Card
+        Column(
+            verticalArrangement = Arrangement.Bottom,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = metrics.horizontalPadding,
+                    end = metrics.horizontalPadding,
+                    top = metrics.headerHeight + 8.dp,
+                    bottom = 18.dp
+                )
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(0.62f)) {
+                val metaLine = listOf(item.siteName, item.year, item.area, item.typeName, item.remarks)
+                    .filter { it.isNotBlank() }
+                    .joinToString("  ·  ")
+                if (metaLine.isNotBlank()) {
+                    Text(
+                        text = metaLine,
+                        color = Color(0xCCFFFFFF),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(7.dp))
+                }
+
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = if (metrics.isCompact) 26.sp else 34.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(7.dp))
+
+                Text(
+                    text = item.summary.ifBlank {
+                        if (item.actors.isNotBlank()) "主演：${item.actors}" else "来自 ${item.siteName} · 共 ${item.episodes.size} 集"
+                    },
+                    color = Color(0xB8E2E8F0),
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Unified Hero Action Bar (Left: Play & Detail | Right: 2-Step D-Pad Resume Mini-Card)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TvActionButton(
+                    label = "▶ 立即播放",
+                    primary = true,
+                    onClick = onPlayNow,
+                    modifier = if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier
+                )
+                TvActionButton(
+                    label = "选集与详情 (${item.episodes.size})",
+                    onClick = onOpenDetail
+                )
+
+                if (latestHistory != null) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(Color(0x28FFFFFF))
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    VodHeroContinueMiniCard(
+                        record = latestHistory,
+                        onClick = { onResumeHistory(latestHistory) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodHeroContinueMiniCard(
+    record: VodWatchRecord,
+    onClick: () -> Unit
+) {
+    val progress = if (record.durationMs > 0L) {
+        (record.positionMs.toFloat() / record.durationMs.toFloat()).coerceIn(0.05f, 1f)
+    } else {
+        0.18f
+    }
+    val subLine = if (record.durationMs > 0L) {
+        val pct = (progress * 100f).toInt().coerceIn(1, 100)
+        "${record.episodeName} · $pct%"
+    } else if (record.positionMs > 10_000L) {
+        "${record.episodeName} · 已看 ${formatDurationMs(record.positionMs)}"
+    } else {
+        "${record.episodeName} · ${record.siteName}"
+    }
+
+    TvFocusCard(
+        onClick = onClick,
+        shape = Shape12,
+        containerColor = Color(0xA6101522),
+        focusedColor = Color.White,
+        focusScale = 1.035f,
+        modifier = Modifier.widthIn(min = 216.dp, max = 276.dp)
+    ) { isFocused ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            TvPosterImage(
+                url = record.posterUrl,
+                title = record.title,
+                contentScale = ContentScale.Crop,
+                showFallbackText = false,
+                modifier = Modifier
+                    .width(26.dp)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(5.dp))
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "续播 · ${record.title}",
+                    color = if (isFocused) TvBgDeep else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subLine,
+                    color = if (isFocused) TvBgDeep.copy(alpha = 0.68f) else Color(0x99E2E8F0),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(if (isFocused) TvBgDeep.copy(alpha = 0.16f) else Color(0x33FFFFFF))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progress)
+                            .clip(CircleShape)
+                            .background(if (isFocused) TvAccentBlue else Color(0xFF38BDF8))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodLumePosterCard(
+    item: VodItem,
+    badgeText: String,
+    subtitleText: String,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        TvFocusCard(
+            onClick = onClick,
+            shape = Shape14,
+            containerColor = Color(0xFF0E1320),
+            focusedColor = Color(0xFF141C2E),
+            focusScale = 1.05f,
+            onFocused = onFocused,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.67f)
+                .onFocusChanged { focused = it.isFocused }
+        ) { isFocused ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                TvPosterImage(
+                    url = item.posterUrl,
+                    title = item.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (!isFocused) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x18080A0F))
+                    )
+                }
+                if (badgeText.isNotBlank()) {
+                    Text(
+                        text = badgeText,
+                        color = Color(0xF5FFFFFF),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .clip(Shape10)
+                            .background(Color(0xBD080A0F))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            color = if (focused) Color.White else Color(0xDCFFFFFF),
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitleText,
+            color = if (focused) Color(0xD8FFFFFF) else Color(0x78CBD5E1),
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun VodLumeSearchScreen(
+    uiState: OpenTvUiState,
+    viewModel: OpenTvViewModel
+) {
+    val metrics = LocalTvMetrics.current
+    val submittedQ = uiState.submittedVodSearch.trim()
+    val hasResultsState = submittedQ.isNotEmpty()
+
+    val quickKeywords = remember {
+        listOf("流浪地球", "庆余年", "狂飙", "斗罗大陆", "仙逆", "凡人修仙传", "三体", "唐朝诡事录", "封神")
+    }
+
+    val allMatches = uiState.vodSearchResults
+    val siteCounts = remember(allMatches) {
+        allMatches.groupingBy { it.siteName }.eachCount().entries.sortedByDescending { it.value }
+    }
+    val filteredMatches = remember(allMatches, uiState.vodSearchSiteFilter) {
+        if (uiState.vodSearchSiteFilter == "全部") allMatches
+        else allMatches.filter { it.siteName == uiState.vodSearchSiteFilter }
+    }
+    val aggregatedGroups = remember(filteredMatches) {
+        OpenTvRepository.aggregateVodItems(filteredMatches)
+    }
+    val siteLatencyMap = remember(uiState.vodSites) {
+        uiState.vodSites.associate { it.id to it.latencyMs }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvBgDeep)
+            .padding(top = metrics.headerHeight)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0x14FFFFFF))
+        )
+
+        if (!hasResultsState) {
+            // 2A. Discovery State: Lightweight Back Sub-Bar + 35% / 65% Breathing Layout (3-Col Hot Grid!)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.horizontalPadding, vertical = 12.dp)
+            ) {
+                TvBackButton(
+                    label = "返回片库",
+                    compact = true,
+                    onClick = { viewModel.closeVodSearch() }
+                )
+                Text(
+                    text = "按 OK 呼出电视输入法，或向下直接选择搜索历史与热门词",
+                    color = Color(0x78CBD5E1),
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.horizontalPadding, vertical = 8.dp)
+            ) {
+                // Left Column (35%): Real Persisted Recent Searches
+                Column(modifier = Modifier.weight(0.35f).fillMaxHeight()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    ) {
+                        Text(
+                            text = "搜索历史",
+                            color = Color(0xF0FFFFFF),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (uiState.recentSearches.isNotEmpty()) {
+                            TvFocusCard(
+                                onClick = { viewModel.clearSearchHistory() },
+                                shape = Shape10,
+                                containerColor = Color(0x12FFFFFF),
+                                focusedColor = Color.White,
+                                focusScale = 1.04f
+                            ) { isFocused ->
+                                Text(
+                                    text = "清空",
+                                    color = if (isFocused) TvBgDeep else Color(0xA6FFFFFF),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (uiState.recentSearches.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp)
+                                .clip(Shape16)
+                                .background(Color(0x0AFFFFFF))
+                                .border(1.dp, Color(0x12FFFFFF), Shape16)
+                        ) {
+                            Text(
+                                text = "暂无搜索历史记录",
+                                color = Color(0x70FFFFFF),
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(uiState.recentSearches.take(8), key = { "rec_$it" }) { kw ->
+                                TvFocusCard(
+                                    onClick = { viewModel.searchVod(kw) },
+                                    shape = Shape12,
+                                    containerColor = Color(0x0DFFFFFF),
+                                    focusedColor = Color.White,
+                                    focusScale = 1.02f,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { isFocused ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = kw,
+                                            color = if (isFocused) TvBgDeep else Color(0xEBFFFFFF),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "OK 搜索",
+                                            color = if (isFocused) TvBgDeep.copy(alpha = 0.65f) else Color(0x66FFFFFF),
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right Column (65%): 3-Column Hot Keywords Grid + Active Site Real Categories
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.weight(0.65f).fillMaxHeight()
+                ) {
+                    Column {
+                        Text(
+                            text = "热门搜索 & 题材",
+                            color = Color(0xF0FFFFFF),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.height(178.dp)
+                        ) {
+                            gridItemsIndexed(quickKeywords, key = { _, kw -> "qkw_$kw" }) { idx, kw ->
+                                TvFocusCard(
+                                    onClick = { viewModel.searchVod(kw) },
+                                    shape = Shape14,
+                                    containerColor = Color(0x0DFFFFFF),
+                                    focusedColor = Color.White,
+                                    focusScale = 1.03f,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { isFocused ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 13.dp, vertical = 12.dp)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(Shape10)
+                                                .background(
+                                                    when {
+                                                        isFocused -> TvBgDeep.copy(alpha = 0.14f)
+                                                        idx < 3 -> Color(0x2E38BDF8)
+                                                        else -> Color(0x16FFFFFF)
+                                                    }
+                                                )
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}",
+                                                color = if (isFocused) TvBgDeep else if (idx < 3) TvAccentBlue else Color(0xA8FFFFFF),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            text = kw,
+                                            color = if (isFocused) TvBgDeep else Color.White,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.vodCategories.isNotEmpty()) {
+                        Column {
+                            Text(
+                                text = "按当前片源分类直达",
+                                color = Color(0xA6FFFFFF),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(uiState.vodCategories.take(12), key = { "scat_${it.id}" }) { cat ->
+                                    TvFocusCard(
+                                        onClick = { viewModel.selectVodCategory(cat.id) },
+                                        shape = CircleShape,
+                                        containerColor = Color(0x12FFFFFF),
+                                        focusedColor = Color.White,
+                                        focusScale = 1.04f
+                                    ) { isFocused ->
+                                        Text(
+                                            text = cat.name,
+                                            color = if (isFocused) TvBgDeep else Color(0xE6FFFFFF),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // 2B. Results State: Single-Row Compact Toolbar + Single Aggregation Toggle Pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.horizontalPadding)
+                    .padding(horizontal = metrics.horizontalPadding, vertical = 12.dp)
             ) {
                 TvBackButton(
                     label = "返回片库",
                     compact = true,
-                    onClick = { viewModel.clearVodSearch() },
-                    modifier = if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier
+                    onClick = { viewModel.closeVodSearch() }
                 )
+
                 Text(
                     text = if (uiState.isSearchingVod) {
-                        "正在聚合多源检索「$submittedQ」..."
+                        "正在聚合检索「$submittedQ」..."
                     } else {
-                        "「$submittedQ」找到 ${visibleSearchMatches.size} 部"
+                        "「$submittedQ」聚合 ${aggregatedGroups.size} 部 · ${allMatches.size} 条源"
                     },
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
-                if (searchSiteCounts.size > 1) {
+
+                if (siteCounts.size > 1) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2469,7 +3189,7 @@ private fun VodScreen(
                                 focusScale = 1.04f
                             ) { isFocused ->
                                 Text(
-                                    text = "全部 (${allSearchMatches.size})",
+                                    text = "全部 (${allMatches.size})",
                                     color = if (isFocused || active) TvBgDeep else Color(0xD8FFFFFF),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -2477,7 +3197,7 @@ private fun VodScreen(
                                 )
                             }
                         }
-                        items(searchSiteCounts, key = { "vsf_${it.key}" }) { (siteName, count) ->
+                        items(siteCounts, key = { "vsf_${it.key}" }) { (siteName, count) ->
                             val active = uiState.vodSearchSiteFilter == siteName
                             TvFocusCard(
                                 onClick = { viewModel.selectVodSearchSiteFilter(siteName) },
@@ -2498,26 +3218,51 @@ private fun VodScreen(
                             }
                         }
                     }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+
+                // Single-Node Smart Aggregation Toggle Pill (fewer D-pad hops)
+                val aggActive = uiState.vodSearchAggregateMode
+                TvFocusCard(
+                    onClick = { viewModel.setVodSearchAggregateMode(!aggActive) },
+                    shape = CircleShape,
+                    containerColor = if (aggActive) Color(0x2838BDF8) else Color(0x14FFFFFF),
+                    focusedColor = Color.White,
+                    selected = aggActive,
+                    focusScale = 1.04f
+                ) { isFocused ->
+                    Text(
+                        text = if (aggActive) "智能聚合：开" else "智能聚合：关 (平铺对比)",
+                        color = when {
+                            isFocused -> TvBgDeep
+                            aggActive -> TvAccentBlue
+                            else -> Color(0xE0FFFFFF)
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                    )
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-
             when {
-                uiState.isSearchingVod && allSearchMatches.isEmpty() -> {
+                uiState.isSearchingVod && allMatches.isEmpty() -> {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CinemaFluidSpinner(size = 42.dp)
                             Spacer(Modifier.height(14.dp))
                             Text(
-                                text = "正在聚合 ${uiState.vodSites.count { it.enabled }} 个高速片源搜索「$submittedQ」...",
+                                text = "正在并发检索 ${uiState.vodSites.count { it.enabled }.coerceAtMost(6)} 个片源...",
                                 color = Color(0xCCE2E8F0),
                                 fontSize = 14.sp
                             )
                         }
                     }
                 }
-                allSearchMatches.isEmpty() -> {
+
+                filteredMatches.isEmpty() -> {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -2528,29 +3273,248 @@ private fun VodScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "试试缩短片名关键词，或直接点击上方热门搜索",
+                                text = "试试缩短关键词，或返回搜索发现页切换其他片名",
                                 color = TvTextSecondary,
                                 fontSize = 13.sp
                             )
                             Spacer(Modifier.height(16.dp))
                             TvBackButton(
-                                label = "返回影视点播",
+                                label = "重新搜索",
                                 onClick = { viewModel.clearVodSearch() }
                             )
                         }
                     }
                 }
-                else -> {
+
+                uiState.vodSearchAggregateMode && aggregatedGroups.size == 1 -> {
+                    // Single-Title 12-Col Smart Aggregation Spotlight (Left 3-Col Poster | Right 9-Col Multi-Source Quick-Play Panel)
+                    val group = aggregatedGroups.first()
+                    val primary = group.primary
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(
+                                start = metrics.horizontalPadding,
+                                end = metrics.horizontalPadding,
+                                top = 6.dp,
+                                bottom = 28.dp
+                            )
+                    ) {
+                        // Left 3 Cols: Crisp 2:3 Poster + Amber Multi-Source Badge (OK opens Full Detail)
+                        Column(modifier = Modifier.weight(0.26f)) {
+                            TvFocusCard(
+                                onClick = { viewModel.openVodItem(primary, group.variants) },
+                                shape = Shape14,
+                                containerColor = Color(0xFF0E1320),
+                                focusedColor = Color(0xFF141C2E),
+                                focusScale = 1.035f,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.67f)
+                            ) { _ ->
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    TvPosterImage(
+                                        url = primary.posterUrl,
+                                        title = primary.title,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Text(
+                                        text = "${group.variants.size} 源可选 · 全${group.maxEpisodes}集",
+                                        color = Color(0xFFFEF3C7),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .clip(Shape10)
+                                            .background(Color(0xD992400E))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = primary.title,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            val subMeta = listOf(primary.year, primary.area, primary.typeName)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            if (subMeta.isNotBlank()) {
+                                Text(
+                                    text = subMeta,
+                                    color = Color(0x99CBD5E1),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Right 9 Cols: 「多源聚合快览」Panel (1-Click Play on Any Matched MacCMS Site)
+                        Column(
+                            modifier = Modifier
+                                .weight(0.74f)
+                                .fillMaxHeight()
+                                .clip(Shape16)
+                                .background(Color(0x10FFFFFF))
+                                .border(1.dp, Color(0x18FFFFFF), Shape16)
+                                .padding(18.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "多源聚合快览",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "已合并 ${group.variants.size} 个 MacCMS 片源，选择任意线路按 OK 立即播放",
+                                        color = Color(0x88CBD5E1),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                TvFocusCard(
+                                    onClick = { viewModel.openVodItem(primary, group.variants) },
+                                    shape = CircleShape,
+                                    containerColor = Color(0x18FFFFFF),
+                                    focusedColor = Color.White,
+                                    focusScale = 1.04f
+                                ) { isFocused ->
+                                    Text(
+                                        text = "完整选集详情",
+                                        color = if (isFocused) TvBgDeep else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            ) {
+                                items(group.variants, key = { "spot_${it.id}" }) { variant ->
+                                    val latency = siteLatencyMap[variant.siteId] ?: 0
+                                    TvFocusCard(
+                                        onClick = { viewModel.playVodEpisode(variant, 0) },
+                                        shape = Shape12,
+                                        containerColor = Color(0x10FFFFFF),
+                                        focusedColor = Color.White,
+                                        focusScale = 1.02f,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { isFocused ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 13.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = variant.siteName,
+                                                    color = if (isFocused) TvBgDeep else Color.White,
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(Modifier.height(3.dp))
+                                                val epMeta = listOf(
+                                                    "${variant.episodes.size} 集",
+                                                    variant.remarks.ifBlank { null }
+                                                ).filterNotNull().joinToString(" · ")
+                                                Text(
+                                                    text = epMeta,
+                                                    color = if (isFocused) TvBgDeep.copy(alpha = 0.68f) else Color(0x99CBD5E1),
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (latency > 0) {
+                                                Text(
+                                                    text = "${latency}ms",
+                                                    color = if (isFocused) TvBgDeep.copy(alpha = 0.72f) else Color(0xFF4ADE80),
+                                                    fontSize = 12.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Text(
+                                                text = "OK 播放",
+                                                color = if (isFocused) TvAccentBlue else Color(0xCCFFFFFF),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                uiState.vodSearchAggregateMode -> {
+                    // Mode A: Smart Multi-Source Aggregated Cards (Multi-Title Grid)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(metrics.vodGridColumns),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 40.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        gridItems(visibleSearchMatches, key = { "vod_sr_${it.id}" }) { item ->
-                            VodPosterCard(
+                        gridItems(aggregatedGroups, key = { "agg_${it.normalizedKey}" }) { group ->
+                            val badge = if (group.variants.size > 1) {
+                                "${group.variants.size} 源可选 · ${group.maxEpisodes}集"
+                            } else {
+                                group.primary.remarks.ifBlank { "${group.maxEpisodes}集" }
+                            }
+                            val sub = if (group.variants.size > 1) {
+                                group.variants.take(3).joinToString(" / ") { it.siteName }
+                            } else {
+                                "${group.primary.siteName} · ${group.primary.episodes.size}集"
+                            }
+                            VodLumePosterCard(
+                                item = group.primary,
+                                badgeText = badge,
+                                subtitleText = sub,
+                                onFocused = {},
+                                onClick = { viewModel.openVodItem(group.primary, group.variants) }
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    // Mode B: Flat All Sources Comparison
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(metrics.vodGridColumns),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
+                        gridItems(filteredMatches, key = { "flat_${it.id}" }) { item ->
+                            VodLumePosterCard(
                                 item = item,
+                                badgeText = item.remarks,
+                                subtitleText = "${item.siteName} · ${item.episodes.size}集",
                                 onFocused = {},
                                 onClick = { viewModel.openVodItem(item) }
                             )
@@ -2558,353 +3522,134 @@ private fun VodScreen(
                     }
                 }
             }
-        } else {
-            if (uiState.isLoadingVod) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(metrics.vodGridColumns),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 40.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) {
-                    items(10) {
-                        CinemaSkeletonCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.67f)
-                        )
-                    }
-                }
-            } else if (uiState.vodItems.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "当前片源（${activeSite?.name ?: "默认"}）暂未返回内容",
-                            color = TvTextSecondary,
-                            fontSize = 14.sp
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        TvToolbarPillButton(
-                            label = "切换下一个高速片源 ▾",
-                            accent = TvAccentBlue,
-                            onClick = { viewModel.cycleNextVodSite() },
-                            modifier = if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier
-                        )
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Fixed(metrics.vodGridColumns),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 44.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) {
-                    gridItemsIndexed(
-                        items = uiState.vodItems,
-                        key = { _, item -> item.id },
-                        contentType = { _, _ -> "vod_card" }
-                    ) { idx, item ->
-                        VodPosterCard(
-                            item = item,
-                            onFocused = {
-                                viewModel.focusSpotlightVod(item.id)
-                                if (idx >= uiState.vodItems.size - 15 && uiState.vodHasMore && !uiState.isLoadingMoreVod) {
-                                    viewModel.loadMoreVod()
-                                }
-                            },
-                            onClick = { viewModel.openVodItem(item) }
-                        )
-                    }
+        }
+    }
+}
 
-                    item(
-                        key = "vod_footer",
-                        span = { GridItemSpan(maxLineSpan) }
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+@Composable
+private fun VodSourcePickerOverlay(
+    sites: List<VodSite>,
+    activeSiteId: String,
+    onSelectSite: (VodSite) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(60L)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    Box(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(25f)
+            .background(Color(0x9904060B))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+    ) {
+        // Right-Docked Full-Height Frosted Glass Source Drawer
+        Column(
+            modifier = Modifier
+                .width(304.dp)
+                .fillMaxHeight()
+                .background(Color(0xF50C111C))
+                .border(1.dp, Color(0x1EFFFFFF))
+                .padding(horizontal = 20.dp, vertical = 22.dp)
+                .pointerInput(Unit) { detectTapGestures { /* consume */ } }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+            ) {
+                Text(
+                    text = "切换点播片源",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                TvBackButton(label = "关闭", compact = true, onClick = onDismiss)
+            }
+            Text(
+                text = "共 ${sites.size} 个可用 MacCMS v10 聚合源",
+                color = Color(0x88CBD5E1),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x18FFFFFF))
+            )
+            Spacer(Modifier.height(12.dp))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                itemsIndexed(sites, key = { _, s -> s.id }) { idx, site ->
+                    val active = site.id == activeSiteId
+                    TvFocusCard(
+                        onClick = { onSelectSite(site) },
+                        shape = Shape12,
+                        containerColor = if (active) Color.White else Color(0x10FFFFFF),
+                        focusedColor = Color.White,
+                        selected = active,
+                        focusScale = 1.025f,
+                        modifier = (if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth()
+                    ) { isFocused ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 16.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
-                            when {
-                                uiState.isLoadingMoreVod -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        CinemaFluidSpinner(size = 24.dp)
-                                        Text(
-                                            text = "正在自动加载更多影片（第 ${uiState.vodPage + 1} 页）...",
-                                            color = TvTextSecondary,
-                                            fontSize = 13.sp
-                                        )
-                                    }
-                                }
-                                uiState.vodHasMore -> {
-                                    Text(
-                                        text = "继续下滑自动加载更多 · 已展示 ${uiState.vodItems.size} 部",
-                                        color = Color(0x8894A3B8),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                else -> {
-                                    Text(
-                                        text = "已加载全部 ${uiState.vodItems.size} 部影片",
-                                        color = Color(0x8894A3B8),
-                                        fontSize = 12.sp
-                                    )
-                                }
+                            Text(
+                                text = if (active) "✓ ${site.name}" else site.name,
+                                color = if (isFocused || active) TvBgDeep else Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (site.latencyMs > 0) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${site.latencyMs}ms",
+                                    color = if (isFocused || active) TvBgDeep.copy(alpha = 0.65f) else Color(0xFF4ADE80),
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
                             }
                         }
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun VodHeroBanner(
-    item: VodItem,
-    latestWatch: VodWatchRecord?,
-    activeSiteName: String,
-    onPlayNow: () -> Unit,
-    onOpenDetail: () -> Unit,
-    onResumeHistory: (VodWatchRecord) -> Unit,
-    onSwitchSite: () -> Unit,
-    entryFocus: FocusRequester?,
-    modifier: Modifier = Modifier
-) {
-    val metrics = LocalTvMetrics.current
-    Box(
-        modifier = modifier
-            .background(Color.Transparent)
-    ) {
-        // Right Full-Bleed Movie Artwork (melts seamlessly into TvBgDeep on left, top, bottom & right)
-        TvPosterImage(
-            url = item.posterUrl,
-            title = item.title,
-            contentScale = ContentScale.Crop,
-            showFallbackText = false,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxWidth(0.62f)
-                .fillMaxHeight()
-                .alpha(0.68f)
-        )
-
-        // Seamless Horizontal Feather Scrim (left solid blend -> transparent artwork -> soft right vignette)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to TvBgDeep,
-                        0.36f to TvBgDeep.copy(alpha = 0.96f),
-                        0.58f to TvBgDeep.copy(alpha = 0.62f),
-                        0.82f to Color.Transparent,
-                        1.0f to TvBgDeep.copy(alpha = 0.35f)
-                    )
-                )
-        )
-
-        // Seamless Vertical Feather Scrim (soft top veil keeps floating transparent header legible while artwork glows through)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to TvBgDeep.copy(alpha = 0.24f),
-                        0.24f to Color.Transparent,
-                        0.72f to Color.Transparent,
-                        1.0f to TvBgDeep.copy(alpha = 0.72f)
-                    )
-                )
-        )
-
-        Column(
-            verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.64f)
-                .padding(
-                    start = metrics.horizontalPadding,
-                    end = metrics.horizontalPadding,
-                    top = metrics.headerHeight + 4.dp,
-                    bottom = 10.dp
-                )
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = item.siteName,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0x3038BDF8))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-                val metaText = listOf(item.year, item.typeName, item.remarks)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                if (metaText.isNotBlank()) {
-                    Text(
-                        text = metaText,
-                        color = Color(0xCCFFFFFF),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Column {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = item.summary.ifBlank {
-                        if (item.actors.isNotBlank()) "主演：${item.actors}" else "云端多源高速秒播 · 共 ${item.episodes.size} 集"
-                    },
-                    color = Color(0xA6CBD5E1),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TvActionButton(
-                    label = "▶ 立即播放",
-                    primary = true,
-                    onClick = onPlayNow,
-                    modifier = if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier
-                )
-                TvActionButton(
-                    label = "选集详情 (${item.episodes.size})",
-                    onClick = onOpenDetail
-                )
-                if (latestWatch != null) {
-                    TvActionButton(
-                        label = "续播：${latestWatch.title.take(6)}",
-                        accent = TvAccentBlue,
-                        onClick = { onResumeHistory(latestWatch) }
-                    )
-                }
-                TvToolbarPillButton(
-                    label = "片源：$activeSiteName ▾",
-                    accent = TvAccentBlue,
-                    onClick = onSwitchSite
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VodPosterCard(
-    item: VodItem,
-    onFocused: () -> Unit,
-    onClick: () -> Unit
-) {
-    // Pure Borderless Netflix Artwork Card with seamless bottom gradient typography
-    TvFocusCard(
-        onClick = onClick,
-        shape = Shape14,
-        containerColor = Color(0xFF0E1320),
-        focusedColor = Color(0xFF141C2E),
-        focusScale = 1.045f,
-        onFocused = onFocused,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.68f)
-    ) { isFocused ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            TvPosterImage(
-                url = item.posterUrl,
-                title = item.title,
-                modifier = Modifier.fillMaxSize()
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "↑↓ 选择 · OK 确认 · 返回关闭",
+                color = Color(0x70CBD5E1),
+                fontSize = 11.5.sp
             )
-            // Seamless bottom cinematic gradient scrim melting title into artwork
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.46f)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.45f to Color(0x99060910),
-                            1.0f to Color(0xEA060910)
-                        )
-                    )
-            )
-            if (item.remarks.isNotBlank()) {
-                Text(
-                    text = item.remarks,
-                    color = Color(0xF0FFFFFF),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .clip(Shape10)
-                        .background(Color(0xA6050810))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 11.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = item.title,
-                    color = if (isFocused) Color.White else TvTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${item.siteName} · ${item.episodes.size}集",
-                    color = if (isFocused) Color(0xDDFFFFFF) else Color(0xA8CBD5E1),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
     }
 }
 
 // =============================================================================
-// Exclusive-Focus VOD Detail & Episode Sheet
+// Lume Glass Multi-Source VOD Detail & Segmented Episode Screen
 // =============================================================================
 
 @Composable
 private fun VodDetailOverlay(
     item: VodItem,
+    variants: List<VodItem>,
     watchRecord: VodWatchRecord?,
+    onSwitchVariant: (VodItem) -> Unit,
     onPlayEpisode: (Int) -> Unit,
     onClose: () -> Unit
 ) {
@@ -2931,7 +3676,6 @@ private fun VodDetailOverlay(
         runCatching { playBtnFocus.requestFocus() }
     }
 
-    // 100% Full-Bleed Netflix / Apple TV+ Immersive Detail Stage (ZERO modal card, ZERO borders, ZERO outer margins)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2950,7 +3694,6 @@ private fun VodDetailOverlay(
                 .alpha(0.58f)
         )
 
-        // Seamless horizontal cinema feather veil (left deep obsidian -> right glowing artwork)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2965,7 +3708,6 @@ private fun VodDetailOverlay(
                 )
         )
 
-        // Seamless vertical cinema fade (melts backdrop invisibly into lower episode stage)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2985,7 +3727,7 @@ private fun VodDetailOverlay(
                 .fillMaxSize()
                 .padding(horizontal = metrics.horizontalPadding, vertical = 22.dp)
         ) {
-            // Top Minimal Navigation Row (Borderless Back Pill + Source/Meta Badges)
+            // Top Minimal Navigation Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2996,36 +3738,26 @@ private fun VodDetailOverlay(
                     onClick = onClose
                 )
 
-                Text(
-                    text = item.siteName,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0x3638BDF8))
-                        .padding(horizontal = 11.dp, vertical = 4.dp)
-                )
-
-                val metaText = listOf(item.year, item.area, item.typeName, item.remarks)
+                val metaText = listOf(item.siteName, item.year, item.area, item.typeName, item.remarks)
                     .filter { it.isNotBlank() }
-                    .joinToString(" · ")
+                    .joinToString("  ·  ")
                 if (metaText.isNotBlank()) {
                     Text(
                         text = metaText,
-                        color = Color(0xCCFFFFFF),
+                        color = Color(0xD8FFFFFF),
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
             // Upper Cinematic Title, Synopsis & Primary CTAs
             Column(
-                modifier = Modifier.fillMaxWidth(0.66f)
+                modifier = Modifier.fillMaxWidth(0.68f)
             ) {
                 Text(
                     text = item.title,
@@ -3037,7 +3769,7 @@ private fun VodDetailOverlay(
                 )
 
                 if (item.actors.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(5.dp))
                     Text(
                         text = "主演：${item.actors}",
                         color = Color(0xB8CBD5E1),
@@ -3048,18 +3780,18 @@ private fun VodDetailOverlay(
                 }
 
                 if (item.summary.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
                     Text(
                         text = item.summary,
                         color = Color(0xD8CBD5E1),
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(15.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -3089,15 +3821,57 @@ private fun VodDetailOverlay(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            // Multi-Source Route Switcher (when aggregated across multiple MacCMS sites)
+            if (variants.size > 1) {
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "切换片源 (${variants.size} 线路)",
+                        color = Color(0xB8FFFFFF),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(variants, key = { "var_${it.id}" }) { variant ->
+                            val active = variant.id == item.id
+                            TvFocusCard(
+                                onClick = { onSwitchVariant(variant) },
+                                shape = Shape12,
+                                containerColor = if (active) Color.White else Color(0x14FFFFFF),
+                                focusedColor = Color.White,
+                                selected = active,
+                                focusScale = 1.04f
+                            ) { isFocused ->
+                                Text(
+                                    text = "${variant.siteName} (${variant.episodes.size}集)",
+                                    color = if (isFocused || active) TvBgDeep else Color(0xE6FFFFFF),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
-            // Seamless Lower Episode Selector Zone (ZERO outer boxes, ZERO divider borders)
+            Spacer(Modifier.height(18.dp))
+
+            // Seamless Lower Episode Selector Zone (Segmented by 20 episodes)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Text(
                     text = "选集 · 共 ${item.episodes.size} 集",

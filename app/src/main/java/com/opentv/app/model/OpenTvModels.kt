@@ -140,6 +140,15 @@ data class VodItem(
     val episodes: List<VodEpisode>
 )
 
+data class VodAggregatedGroup(
+    val normalizedKey: String,
+    val primary: VodItem,
+    val variants: List<VodItem>
+) {
+    val maxEpisodes: Int
+        get() = variants.maxOfOrNull { it.episodes.size } ?: primary.episodes.size
+}
+
 data class VodPageResult(
     val items: List<VodItem>,
     val categories: List<VodCategory> = emptyList(),
