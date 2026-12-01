@@ -2318,6 +2318,15 @@ private fun VodLumeHomeScreen(
     val metrics = LocalTvMetrics.current
     val gridState = rememberLazyGridState()
     val entryFocus = LocalContentFocusRequester.current
+    var hasAutoFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.vodItems.isNotEmpty(), uiState.isLoadingVod) {
+        if (!uiState.isLoadingVod && uiState.vodItems.isNotEmpty() && !hasAutoFocused) {
+            hasAutoFocused = true
+            delay(80L)
+            runCatching { entryFocus?.requestFocus() }
+        }
+    }
 
     val activeSite = remember(uiState.vodSites, uiState.activeVodSiteId) {
         uiState.vodSites.find { it.id == uiState.activeVodSiteId } ?: uiState.vodSites.firstOrNull()
@@ -2912,6 +2921,14 @@ private fun VodLumeSearchScreen(
     val siteLatencyMap = remember(uiState.vodSites) {
         uiState.vodSites.associate { it.id to it.latencyMs }
     }
+    val resultsEntryFocus = remember { FocusRequester() }
+
+    LaunchedEffect(submittedQ, uiState.isSearchingVod, filteredMatches.size) {
+        if (submittedQ.isNotEmpty() && !uiState.isSearchingVod && filteredMatches.isNotEmpty()) {
+            delay(70L)
+            runCatching { resultsEntryFocus.requestFocus() }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -3400,7 +3417,7 @@ private fun VodLumeSearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) {
-                                items(group.variants, key = { "spot_${it.id}" }) { variant ->
+                                itemsIndexed(group.variants, key = { _, it -> "spot_${it.id}" }) { idx, variant ->
                                     val latency = siteLatencyMap[variant.siteId] ?: 0
                                     TvFocusCard(
                                         onClick = { viewModel.playVodEpisode(variant, 0) },
@@ -3408,7 +3425,7 @@ private fun VodLumeSearchScreen(
                                         containerColor = Color(0x10FFFFFF),
                                         focusedColor = Color.White,
                                         focusScale = 1.02f,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = (if (idx == 0) Modifier.focusRequester(resultsEntryFocus) else Modifier).fillMaxWidth()
                                     ) { isFocused ->
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -3471,7 +3488,7 @@ private fun VodLumeSearchScreen(
                         contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        gridItems(aggregatedGroups, key = { "agg_${it.normalizedKey}" }) { group ->
+                        gridItemsIndexed(aggregatedGroups, key = { _, it -> "agg_${it.normalizedKey}" }) { idx, group ->
                             val badge = if (group.variants.size > 1) {
                                 "${group.variants.size} 源可选 · ${group.maxEpisodes}集"
                             } else {
@@ -3487,7 +3504,8 @@ private fun VodLumeSearchScreen(
                                 badgeText = badge,
                                 subtitleText = sub,
                                 onFocused = {},
-                                onClick = { viewModel.openVodItem(group.primary, group.variants) }
+                                onClick = { viewModel.openVodItem(group.primary, group.variants) },
+                                modifier = if (idx == 0) Modifier.focusRequester(resultsEntryFocus) else Modifier
                             )
                         }
                     }
@@ -3502,13 +3520,14 @@ private fun VodLumeSearchScreen(
                         contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 6.dp, bottom = 40.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        gridItems(filteredMatches, key = { "flat_${it.id}" }) { item ->
+                        gridItemsIndexed(filteredMatches, key = { _, it -> "flat_${it.id}" }) { idx, item ->
                             VodLumePosterCard(
                                 item = item,
                                 badgeText = item.remarks,
                                 subtitleText = "${item.siteName} · ${item.episodes.size}集",
                                 onFocused = {},
-                                onClick = { viewModel.openVodItem(item) }
+                                onClick = { viewModel.openVodItem(item) },
+                                modifier = if (idx == 0) Modifier.focusRequester(resultsEntryFocus) else Modifier
                             )
                         }
                     }
