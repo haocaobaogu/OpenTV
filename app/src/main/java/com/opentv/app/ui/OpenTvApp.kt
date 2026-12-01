@@ -10,6 +10,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,10 +59,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
@@ -517,14 +525,6 @@ private fun TvObsidianSidebarRail(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(TvAccentBlue)
-                        )
-                    }
                 }
             }
         }
@@ -716,41 +716,6 @@ private fun NavTabIcon(
 }
 
 @Composable
-private fun TvSidebarTriggerIcon(
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    // Apple SF Symbols `sidebar.left` style icon
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.75.dp.toPx()
-        drawRoundRect(
-            color = tint.copy(alpha = 0.14f),
-            topLeft = Offset(w * 0.08f, h * 0.14f),
-            size = Size(w * 0.28f, h * 0.72f),
-            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
-        )
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(w * 0.08f, h * 0.14f),
-            size = Size(w * 0.84f, h * 0.72f),
-            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
-            style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawLine(
-            color = tint,
-            start = Offset(w * 0.36f, h * 0.16f),
-            end = Offset(w * 0.36f, h * 0.84f),
-            strokeWidth = sw,
-            cap = StrokeCap.Round
-        )
-        drawLine(tint, Offset(w * 0.18f, h * 0.36f), Offset(w * 0.26f, h * 0.36f), sw * 0.85f, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.18f, h * 0.52f), Offset(w * 0.26f, h * 0.52f), sw * 0.85f, StrokeCap.Round)
-    }
-}
-
-@Composable
 private fun TvShieldLockIcon(
     tint: Color,
     modifier: Modifier = Modifier
@@ -851,23 +816,19 @@ private fun TvObsidianTopHeader(
                 .background(Color.Transparent)
                 .padding(horizontal = metrics.horizontalPadding)
         ) {
-            // Left: Sleek Borderless Sidebar Trigger Pill
+            // Left: Borderless Wordmark Pill (icon-free for a cleaner immersive header)
             TvFocusCard(
                 onClick = onOpenNavRail,
                 shape = CircleShape,
                 containerColor = Color(0x14FFFFFF),
                 focusedColor = Color(0x2E38BDF8),
                 focusScale = 1.04f
-            ) { isFocused ->
+            ) { _ ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
-                    TvSidebarTriggerIcon(
-                        tint = if (isFocused) Color.White else TvAccentBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
                     Text(
                         text = activeTab.label,
                         color = Color.White,
@@ -904,7 +865,7 @@ private fun TvObsidianTopHeader(
                 Spacer(Modifier.weight(1f))
             }
 
-            // Right: Modern Minimal Action & Status Strip (Shield Child Lock + Wi-Fi + Clock)
+            // Right: Modern Minimal Status Strip (Shield Child Lock + Clock)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -941,45 +902,12 @@ private fun TvObsidianTopHeader(
                     }
                 }
 
-                // Wi-Fi Signal + Live Clock
+                // Live Clock (icon-free for a restrained, high-end header)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                     modifier = Modifier.padding(start = 4.dp)
                 ) {
-                    Canvas(modifier = Modifier.size(17.dp)) {
-                        val sw = 1.7.dp.toPx()
-                        val st = Stroke(width = sw, cap = StrokeCap.Round)
-                        drawArc(
-                            color = TvAccentEmerald.copy(alpha = 0.65f),
-                            startAngle = 222f,
-                            sweepAngle = 96f,
-                            useCenter = false,
-                            topLeft = Offset(1f, 3f),
-                            size = Size(size.width - 2f, size.height - 2f),
-                            style = st
-                        )
-                        drawArc(
-                            color = TvAccentEmerald.copy(alpha = 0.88f),
-                            startAngle = 225f,
-                            sweepAngle = 90f,
-                            useCenter = false,
-                            topLeft = Offset(size.width * 0.22f, size.height * 0.34f),
-                            size = Size(size.width * 0.56f, size.height * 0.56f),
-                            style = st
-                        )
-                        drawCircle(
-                            color = TvAccentEmerald,
-                            radius = 1.6.dp.toPx(),
-                            center = Offset(size.width * 0.5f, size.height * 0.80f)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(Color(0x1CFFFFFF))
-                    )
                     Text(
                         text = clockText.ifBlank { "--:--:--" },
                         color = Color(0xF5FFFFFF),
@@ -1152,8 +1080,18 @@ private fun LiveLobbyScreen(
 
     val metrics = LocalTvMetrics.current
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Full-Bleed Live Broadcast Cinema Hero Stage (plays REAL live video right at the top; click to enter fullscreen!)
+    // Compact single-row channel strip geometry. Declared up-front because the full-bleed video
+    // needs to reserve this much bottom space for the floating overlay beneath it.
+    val liveStripCardWidth = (
+        metrics.screenWidthDp.dp
+            - metrics.horizontalPadding * 2
+            - 12.dp * (metrics.liveGridColumns - 1)
+        ) / metrics.liveGridColumns
+    val liveStripHeight = if (metrics.isCompact) 62.dp else 68.dp
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-Bleed Live Broadcast Video: occupies the ENTIRE screen edge-to-edge. The category
+        // pills and channel strip below float as an overlay on top of the video.
         if (heroChannel != null) {
             val isFav = heroChannel.id in uiState.favoriteChannelIds
             LiveHeroPreviewStage(
@@ -1162,6 +1100,9 @@ private fun LiveLobbyScreen(
                 playerState = playerState,
                 exoPlayer = exoPlayer,
                 isFavorite = isFav,
+                // Keep the hero's metadata + CTAs clear of the floating bottom overlay, but only
+                // just barely — a tight gap makes the CTA row and the filter pills read as one block.
+                contentBottomInset = liveStripHeight + 70.dp,
                 onEnterFullscreen = { viewModel.enterLiveFullscreen(heroChannel) },
                 onSwitchRoute = {
                     val nextIdx = if (heroChannel.routes.isNotEmpty()) {
@@ -1171,17 +1112,32 @@ private fun LiveLobbyScreen(
                     viewModel.showToast("切换至线路 ${nextIdx + 1}/${heroChannel.routes.size}")
                 },
                 onToggleFav = { viewModel.toggleFavorite(heroChannel) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(216.dp + metrics.headerHeight)
+                modifier = Modifier.fillMaxSize()
             )
         } else {
-            Spacer(Modifier.height(metrics.headerHeight + 6.dp))
+            Box(modifier = Modifier.fillMaxSize().background(TvBgDeep))
         }
 
-        Spacer(Modifier.height(8.dp))
+        // Floating bottom overlay: category pills + single-row channel strip.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                // Scrim keeps the pills and cards readable over bright video frames.
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.22f to TvBgDeep.copy(alpha = 0.62f),
+                        0.55f to TvBgDeep.copy(alpha = 0.92f),
+                        1.0f to TvBgDeep
+                    )
+                )
+                .padding(top = 12.dp, bottom = 10.dp)
+        ) {
 
-        // Single-Row Scrollable Category Pills + Sync Refresh Button
+        // Single-Row Scrollable Category Pills
+        // Default (unselected) pills are fully transparent — only the active filter carries a fill,
+        // which keeps the strip quiet and lets the hero stage stay the visual focus.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1192,21 +1148,28 @@ private fun LiveLobbyScreen(
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 items(categories, key = { it }) { cat ->
                     val selected = cat == uiState.selectedCategory
                     TvFocusCard(
                         onClick = { viewModel.selectCategory(cat) },
                         shape = CircleShape,
-                        containerColor = if (selected) Color.White else Color(0x14FFFFFF),
-                        focusedColor = Color.White,
+                        // Default (unselected) pills carry NO fill — only the active filter does.
+                        containerColor = if (selected) Color.White else Color.Transparent,
+                        // Focused-and-selected must still change visibly: a white pill with a white
+                        // focus ring reads as "no focus at all", so it eases to a cool tint instead.
+                        focusedColor = if (selected) Color(0xFFBEE0FF) else Color(0x33FFFFFF),
                         selected = selected,
                         focusScale = 1.045f
                     ) { isFocused ->
                         Text(
                             text = cat,
-                            color = if (isFocused || selected) TvBgDeep else Color(0xCCFFFFFF),
+                            color = when {
+                                selected -> TvBgDeep
+                                isFocused -> Color.White
+                                else -> Color(0xB3FFFFFF)
+                            },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1215,34 +1178,29 @@ private fun LiveLobbyScreen(
                     }
                 }
             }
-
-            TvToolbarPillButton(
-                label = if (uiState.isSyncingLive) "同步中..." else "刷新 (${uiState.channels.size})",
-                icon = Icons.Rounded.Refresh,
-                onClick = { viewModel.syncLiveChannels() }
-            )
         }
 
         Spacer(Modifier.height(4.dp))
 
         if (uiState.isSyncingLive && uiState.channels.isEmpty()) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(metrics.liveGridColumns),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 36.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 3.dp, bottom = 3.dp),
+                modifier = Modifier.fillMaxWidth().height(liveStripHeight + 6.dp)
             ) {
-                items(12) {
+                items(8) {
                     CinemaSkeletonCard(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(98.dp)
+                            .width(liveStripCardWidth)
+                            .fillMaxHeight()
                     )
                 }
             }
         } else if (visibleChannels.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(liveStripHeight),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     text = if (uiState.selectedCategory == "我的收藏") "尚未收藏频道，可点击上方收藏按钮或在全屏菜单中收藏" else "当前分类暂无可用频道",
                     color = TvTextSecondary,
@@ -1250,14 +1208,12 @@ private fun LiveLobbyScreen(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(metrics.liveGridColumns),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 8.dp, bottom = 44.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 3.dp, bottom = 3.dp),
+                modifier = Modifier.fillMaxWidth().height(liveStripHeight + 6.dp)
             ) {
-                gridItems(
+                items(
                     items = visibleChannels,
                     key = { it.id },
                     contentType = { "live_card" }
@@ -1268,6 +1224,7 @@ private fun LiveLobbyScreen(
                         isFavorite = channel.id in uiState.favoriteChannelIds,
                         isLastPlayed = isCurrentlyPreviewing,
                         onFocused = { viewModel.focusPreviewChannel(channel.id) },
+                        onToggleFavorite = { viewModel.toggleFavorite(channel) },
                         onClick = {
                             if (isCurrentlyPreviewing) {
                                 // Clicking the already-live channel enters fullscreen immediately (zero re-buffer!)
@@ -1276,10 +1233,14 @@ private fun LiveLobbyScreen(
                                 // First click switches the top live Hero preview; clicking again enters fullscreen!
                                 viewModel.previewLiveInLobby(channel, 0)
                             }
-                        }
+                        },
+                        modifier = Modifier
+                            .width(liveStripCardWidth)
+                            .fillMaxHeight()
                     )
                 }
             }
+        }
         }
     }
 }
@@ -1294,7 +1255,9 @@ private fun LiveHeroPreviewStage(
     onEnterFullscreen: () -> Unit,
     onSwitchRoute: () -> Unit,
     onToggleFav: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Space reserved at the bottom for the floating pill/card overlay drawn by the caller.
+    contentBottomInset: Dp = 0.dp
 ) {
     val metrics = LocalTvMetrics.current
     val cinemaShadow = androidx.compose.ui.graphics.Shadow(
@@ -1306,42 +1269,42 @@ private fun LiveHeroPreviewStage(
         modifier = modifier
             .background(TvBgDeep)
     ) {
-        // Real 16:9 Live Broadcast SurfaceView (CONTAIN inside exact 16:9 box = zero overflow + crisp TV hardware decode!)
+        // Real Live Broadcast SurfaceView filling the whole immersive hero stage.
         Box(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .aspectRatio(16f / 9f)
+                .fillMaxSize()
                 .clipToBounds()
         ) {
             NativeExoVideoSurface(
                 exoPlayer = exoPlayer,
-                aspectMode = AspectMode.CONTAIN,
+                // COVER (ZOOM) bleeds the live stream edge-to-edge across the tall hero stage
+                // for a true immersive cinema wall; the soft gradient scrims hide the crop.
+                aspectMode = AspectMode.COVER,
                 hideNativeSubtitles = true,
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft left-edge blend melting video seamlessly into TvBgDeep
+            // Soft left-edge blend melting video seamlessly into TvBgDeep behind the metadata column
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             0.0f to TvBgDeep,
-                            0.28f to TvBgDeep.copy(alpha = 0.72f),
-                            0.58f to Color.Transparent
+                            0.22f to TvBgDeep.copy(alpha = 0.86f),
+                            0.44f to TvBgDeep.copy(alpha = 0.30f),
+                            0.62f to Color.Transparent
                         )
                     )
             )
-            // Soft top & bottom fade so header and channel grid blend seamlessly
+            // Soft top fade so the floating transparent header blends into the video.
+            // The bottom fade belongs to the caller's floating overlay, not the video itself.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to TvBgDeep.copy(alpha = 0.65f),
-                            0.22f to Color.Transparent,
-                            0.74f to Color.Transparent,
-                            1.0f to TvBgDeep
+                            0.0f to TvBgDeep.copy(alpha = 0.70f),
+                            0.20f to Color.Transparent
                         )
                     )
             )
@@ -1350,7 +1313,7 @@ private fun LiveHeroPreviewStage(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = metrics.horizontalPadding, bottom = 14.dp)
+                        .padding(end = metrics.horizontalPadding, bottom = contentBottomInset + 14.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1367,17 +1330,19 @@ private fun LiveHeroPreviewStage(
             }
         }
 
-        // Left Foreground Metadata & Modern Icon CTAs
+        // Left Foreground Metadata & Modern Icon CTAs.
+        // Badges stay pinned to the top under the header; title + hint + CTAs form one block
+        // anchored to the bottom, so the title sits tight against the CTA row.
         Column(
-            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth(0.56f)
+                .fillMaxWidth(0.54f)
                 .fillMaxHeight()
                 .padding(
                     start = metrics.horizontalPadding,
                     top = metrics.headerHeight + 6.dp,
-                    bottom = 12.dp
+                    bottom = contentBottomInset + 6.dp
                 )
         ) {
             // Badges Row
@@ -1431,22 +1396,26 @@ private fun LiveHeroPreviewStage(
                 )
             }
 
+            // Pushes the title + CTAs down to the bottom of the hero stage.
+            Spacer(Modifier.weight(1f))
+
             // Channel Title & Hint
             Column {
                 Text(
                     text = channel.name,
                     color = Color.White,
-                    fontSize = 28.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                     style = TextStyle(shadow = cinemaShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    text = "当前正在顶部实时预览（线路 ${activeRouteIdx + 1}/${channel.routes.size.coerceAtLeast(1)}）· 再次点击立即全屏",
+                    // No EPG source is available, so no "now playing" programme line here.
+                    text = "线路 ${activeRouteIdx + 1}/${channel.routes.size.coerceAtLeast(1)} · 再次点击立即全屏",
                     color = Color(0xC8CBD5E1),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     style = TextStyle(shadow = cinemaShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1454,6 +1423,7 @@ private fun LiveHeroPreviewStage(
             }
 
             // Modern Icon Hero CTAs
+            Spacer(Modifier.height(14.dp))
             val entryFocus = LocalContentFocusRequester.current
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1484,88 +1454,153 @@ private fun LiveHeroPreviewStage(
     }
 }
 
+/**
+ * "Live signal" bars shown in the bottom-right of the CURRENTLY ON-AIR channel card.
+ * Non-active cards draw nothing at all — the space stays reserved so card layout is stable, but
+ * the bars only ever exist on the one channel that is actually playing.
+ */
+@Composable
+private fun LiveSignalBars(
+    color: Color,
+    animated: Boolean,
+    modifier: Modifier = Modifier
+) {
+    // Reserve the slot but render nothing: no bars, no placeholder dots.
+    if (!animated) {
+        Spacer(modifier = modifier)
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "live_signal")
+    // Each bar runs the same 0..1 breathing loop with a different phase offset.
+    val phases = listOf(0, 220, 440)
+    val progress = phases.map { delay ->
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(delay)
+            ),
+            label = "bar_$delay"
+        )
+    }
+    Canvas(modifier = modifier) {
+        val barCount = progress.size
+        val gap = size.width * 0.22f
+        val barWidth = (size.width - gap * (barCount - 1)) / barCount
+        progress.forEachIndexed { idx, anim ->
+            // Triangle wave so the bar rises and falls smoothly instead of snapping back.
+            val p = anim.value
+            val wav = if (p <= 0.5f) p * 2f else (1f - p) * 2f
+            val minH = size.height * 0.28f
+            val h = minH + (size.height - minH) * wav
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(idx * (barWidth + gap), size.height - h),
+                size = Size(barWidth, h),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+    }
+}
+
 @Composable
 private fun LiveChannelCard(
     channel: LiveChannel,
     isFavorite: Boolean,
     isLastPlayed: Boolean,
     onFocused: () -> Unit,
-    onClick: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     TvFocusCard(
         onClick = onClick,
         shape = Shape16,
-        containerColor = TvSurface,
+        // Cards float directly over full-bleed video, so they need an opaque base
+        // (TvSurface is only 7% white and let the broadcast picture bleed through).
+        containerColor = Color(0xF2101A2C),
         focusedColor = Color(0xFF1F2D46),
         selected = isLastPlayed,
         focusScale = 1.035f,
         onFocused = onFocused,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(102.dp)
+        modifier = modifier
     ) { isFocused ->
-        Column(
-            verticalArrangement = Arrangement.SpaceBetween,
+        // Compact single-row card body (logo | name + meta | route count) sized for the short strip.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(horizontal = 11.dp, vertical = 8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (channel.logoUrl.isNotBlank()) {
-                        TvPosterImage(
-                            url = channel.logoUrl,
-                            title = channel.name,
-                            contentScale = ContentScale.Fit,
-                            showFallbackText = false,
-                            modifier = Modifier
-                                .size(width = 38.dp, height = 20.dp)
-                                .clip(Shape10)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
+            if (channel.logoUrl.isNotBlank()) {
+                TvPosterImage(
+                    url = channel.logoUrl,
+                    title = channel.name,
+                    contentScale = ContentScale.Fit,
+                    showFallbackText = false,
+                    modifier = Modifier
+                        .size(width = 32.dp, height = 17.dp)
+                        .clip(Shape10)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     Text(
                         text = String.format("%03d", channel.number),
                         color = if (isFocused) TvAccentBlue else TvTextSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isFavorite) {
-                        Text(text = "★", color = TvAccentAmber, fontSize = 12.sp)
-                    }
                     Text(
-                        text = "${channel.routes.size} 线",
-                        color = TvTextSecondary,
-                        fontSize = 11.sp
+                        text = channel.name,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            Column {
-                Text(
-                    text = channel.name,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = channel.category,
                     color = if (isFocused) Color(0xCCFFFFFF) else TvTextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1
+                )
+            }
+
+            // Bottom-right: consistent heart favourite toggle (matches the hero CTA) + live signal bars.
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleFavorite)
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                        tint = if (isFavorite) TvAccentAmber else TvTextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Spacer(Modifier.height(1.dp))
+                LiveSignalBars(
+                    color = if (isFocused) TvAccentBlue else Color(0xFF4ADE80),
+                    animated = isLastPlayed,
+                    modifier = Modifier.size(width = 14.dp, height = 10.dp)
                 )
             }
         }

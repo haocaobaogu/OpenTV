@@ -3,5 +3,7 @@
 build/
 app/build/
 local.properties
+debug.keystore
+.debug/
 *.iml
 .idea/
