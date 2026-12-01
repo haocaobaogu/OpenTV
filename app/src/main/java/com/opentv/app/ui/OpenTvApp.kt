@@ -2398,8 +2398,12 @@ private fun VodLumeHomeScreen(
                 state = gridState,
                 columns = GridCells.Fixed(metrics.vodGridColumns),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                contentPadding = PaddingValues(bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    start = metrics.horizontalPadding,
+                    end = metrics.horizontalPadding,
+                    bottom = 36.dp
+                ),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = metrics.headerHeight)
@@ -2419,25 +2423,21 @@ private fun VodLumeHomeScreen(
                             entryFocus = entryFocus,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (metrics.isCompact) 216.dp else 256.dp)
+                                .height(if (metrics.isCompact) 162.dp else 186.dp)
                         )
                     }
                 }
 
-                // 2. Slim Real Category Strip + Catalog Section Header (keeps 5-col Poster Wall above the fold!)
+                // 2. Slim Real Category Strip + Catalog Section Header (keeps 6-col Poster Wall above the fold!)
                 item(
                     key = "lume_grid_header",
                     span = { GridItemSpan(maxLineSpan) }
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(
-                                start = metrics.horizontalPadding,
-                                end = metrics.horizontalPadding,
-                                top = 2.dp
-                            )
+                            .padding(top = 0.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2513,15 +2513,12 @@ private fun VodLumeHomeScreen(
                     }
                 }
 
-                // 3. Clean 5-Column 2:3 Movie Poster Grid (separated title & source metadata below poster)
+                // 3. Uniform 6-Column Movie Poster Grid (complete poster + title & source metadata above fold)
                 gridItemsIndexed(
                     items = uiState.vodItems,
                     key = { _, item -> item.id },
                     contentType = { _, _ -> "vod_lume_card" }
                 ) { idx, item ->
-                    val col = idx % metrics.vodGridColumns
-                    val startPad = if (col == 0) metrics.horizontalPadding else 0.dp
-                    val endPad = if (col == metrics.vodGridColumns - 1) metrics.horizontalPadding else 0.dp
                     VodLumePosterCard(
                         item = item,
                         badgeText = item.remarks,
@@ -2533,7 +2530,7 @@ private fun VodLumeHomeScreen(
                             }
                         },
                         onClick = { viewModel.openVodItem(item) },
-                        modifier = Modifier.padding(start = startPad, end = endPad)
+                        modifier = Modifier
                     )
                 }
 
@@ -2617,17 +2614,17 @@ private fun VodLumeHeroStage(
             }
         }
 
-        // Seamless Left Reading Scrim (zero harsh boundary)
+        // Seamless Left & Right Reading Scrim (zero harsh boundary inside contentPadding)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
                         0.0f to TvBgDeep,
-                        0.34f to TvBgDeep.copy(alpha = 0.94f),
-                        0.56f to TvBgDeep.copy(alpha = 0.52f),
-                        0.84f to Color.Transparent,
-                        1.0f to TvBgDeep.copy(alpha = 0.28f)
+                        0.32f to TvBgDeep.copy(alpha = 0.94f),
+                        0.55f to TvBgDeep.copy(alpha = 0.50f),
+                        0.82f to Color.Transparent,
+                        1.0f to TvBgDeep.copy(alpha = 0.92f)
                     )
                 )
         )
@@ -2638,9 +2635,9 @@ private fun VodLumeHeroStage(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to TvBgDeep.copy(alpha = 0.38f),
-                        0.24f to Color.Transparent,
-                        0.68f to TvBgDeep.copy(alpha = 0.50f),
+                        0.0f to TvBgDeep.copy(alpha = 0.35f),
+                        0.22f to Color.Transparent,
+                        0.68f to TvBgDeep.copy(alpha = 0.48f),
                         1.0f to TvBgDeep
                     )
                 )
@@ -2652,10 +2649,10 @@ private fun VodLumeHeroStage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = metrics.horizontalPadding,
-                    end = metrics.horizontalPadding,
-                    top = 8.dp,
-                    bottom = 18.dp
+                    start = 0.dp,
+                    end = 0.dp,
+                    top = 4.dp,
+                    bottom = 8.dp
                 )
         ) {
             Column(modifier = Modifier.fillMaxWidth(0.62f)) {
@@ -2666,38 +2663,38 @@ private fun VodLumeHeroStage(
                     Text(
                         text = metaLine,
                         color = Color(0xCCFFFFFF),
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.height(4.dp))
                 }
 
                 Text(
                     text = item.title,
                     color = Color.White,
-                    fontSize = if (metrics.isCompact) 26.sp else 34.sp,
+                    fontSize = if (metrics.isCompact) 22.sp else 27.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(4.dp))
 
                 Text(
                     text = item.summary.ifBlank {
                         if (item.actors.isNotBlank()) "主演：${item.actors}" else "来自 ${item.siteName} · 共 ${item.episodes.size} 集"
                     },
                     color = Color(0xB8E2E8F0),
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.5.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Unified Hero Action Bar (Left: Play & Detail | Right: 2-Step D-Pad Resume Mini-Card)
             Row(
@@ -2835,7 +2832,7 @@ private fun VodLumePosterCard(
             onFocused = onFocused,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.67f)
+                .aspectRatio(0.72f)
                 .onFocusChanged { focused = it.isFocused }
         ) { isFocused ->
             Box(modifier = Modifier.fillMaxSize()) {
@@ -2869,11 +2866,11 @@ private fun VodLumePosterCard(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = item.title,
             color = if (focused) Color.White else Color(0xDCFFFFFF),
-            fontSize = 13.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -2882,7 +2879,7 @@ private fun VodLumePosterCard(
         Text(
             text = subtitleText,
             color = if (focused) Color(0xD8FFFFFF) else Color(0x78CBD5E1),
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
