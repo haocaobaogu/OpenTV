@@ -95,6 +95,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -127,6 +128,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import com.opentv.app.model.NavTab
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.PI
@@ -1885,8 +1887,32 @@ private fun isBlockedPrivateHost(host: String): Boolean {
 }
 
 private object PosterBitmapCache {
-    val cache = LruCache<String, ImageBitmap>(128)
+    private const val MAX_CACHE_KB = 48 * 1024
+    val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int {
+            return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L)
+                .toInt()
+                .coerceAtLeast(1)
+        }
+    }
     val networkSemaphore = Semaphore(6)
+}
+
+private fun decodeScaledPoster(bytes: ByteArray, maxDim: Int = 960): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    if (w <= 0 || h <= 0) return null
+    var sample = 1
+    while ((w / sample) > maxDim || (h / sample) > maxDim) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }
 
 @Composable
@@ -1934,11 +1960,23 @@ fun TvPosterImage(
                                 continue
                             }
                             if (code in 200..299) {
-                                val opts = BitmapFactory.Options().apply {
-                                    inSampleSize = 2
-                                    inPreferredConfig = Bitmap.Config.RGB_565
+                                val maxBytes = 6 * 1024 * 1024
+                                val bytes = conn.inputStream.use { input ->
+                                    val out = ByteArrayOutputStream()
+                                    val buf = ByteArray(8192)
+                                    var total = 0
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n <= 0) break
+                                        total += n
+                                        if (total > maxBytes) return@use null
+                                        out.write(buf, 0, n)
+                                    }
+                                    out.toByteArray()
                                 }
-                                decoded = BitmapFactory.decodeStream(conn.inputStream, null, opts)?.asImageBitmap()
+                                if (bytes != null && bytes.isNotEmpty()) {
+                                    decoded = decodeScaledPoster(bytes)
+                                }
                             }
                             break
                         } finally {
@@ -1968,6 +2006,7 @@ fun TvPosterImage(
                 bitmap = bmp,
                 contentDescription = title,
                 contentScale = contentScale,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(fadeAnim.value)

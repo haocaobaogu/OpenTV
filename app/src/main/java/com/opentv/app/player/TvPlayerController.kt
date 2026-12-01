@@ -20,14 +20,15 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.TrackGroupArray
@@ -59,7 +60,7 @@ private class TvAdaptiveLoadControl : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(15_000, 45_000, 1_500, 3_500)
+        .setBufferDurationsMs(10_000, 30_000, 1_500, 2_500)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -182,8 +183,31 @@ class TvPlayerController(
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnabled: Boolean = true
     private var currentMode: PlaybackMode = PlaybackMode.LIVE
+    private data class PlayRequest(
+        val url: String,
+        val isLive: Boolean,
+        val highestQuality: Boolean,
+        val playbackRate: Float,
+        val startPositionMs: Long,
+        val mode: PlaybackMode,
+        val userAgent: String?
+    )
+
     private var preferredMaxHeight: Int = 0
     private var embeddedTextTrackRefs: List<Pair<Tracks.Group, Int>> = emptyList()
+    private var activeVideoDecoderName: String = "none"
+    @Volatile
+    private var preferSoftwareForLive: Boolean = false
+    @Volatile
+    private var preferSoftwareForVod: Boolean = false
+    private var lastRenderedFrameCount: Int = -1
+    private var lastPlayRequest: PlayRequest? = null
+
+    private fun shouldPreferSoftwareVideo(): Boolean = when (currentMode) {
+        PlaybackMode.LIVE -> preferSoftwareForLive
+        PlaybackMode.VOD -> preferSoftwareForVod
+        PlaybackMode.FM -> false
+    }
 
     val exoPlayer: ExoPlayer
 
@@ -201,6 +225,49 @@ class TvPlayerController(
             TvDiagnostics.log("CDN", "$currentMode stream stalled > ${stallTimeoutMs()}ms, triggering failover")
             _state.update { it.copy(isBuffering = false, errorMessage = "当前线路连接超时") }
             onStreamFatalError("当前线路连接超时")
+        }
+    }
+
+    private val videoFreezeWatchdog = object : Runnable {
+        override fun run() {
+            if (shouldPreferSoftwareVideo() || currentMode == PlaybackMode.FM) return
+            if (exoPlayer.playbackState == Player.STATE_READY &&
+                exoPlayer.isPlaying &&
+                exoPlayer.videoFormat != null
+            ) {
+                val rendered = exoPlayer.videoDecoderCounters?.renderedOutputBufferCount ?: 0
+                if (lastRenderedFrameCount >= 0 && rendered == lastRenderedFrameCount) {
+                    when (currentMode) {
+                        PlaybackMode.LIVE -> preferSoftwareForLive = true
+                        PlaybackMode.VOD -> preferSoftwareForVod = true
+                        PlaybackMode.FM -> Unit
+                    }
+                    TvDiagnostics.log(
+                        "VIDEO",
+                        "Decoder $activeVideoDecoderName stalled at frame $rendered, switching to software decoder"
+                    )
+                    val req = lastPlayRequest
+                    if (req != null) {
+                        val resumePos = if (req.mode == PlaybackMode.VOD) {
+                            exoPlayer.currentPosition.coerceAtLeast(0L)
+                        } else {
+                            0L
+                        }
+                        play(
+                            url = req.url,
+                            isLive = req.isLive,
+                            highestQuality = req.highestQuality,
+                            playbackRate = req.playbackRate,
+                            startPositionMs = resumePos,
+                            mode = req.mode,
+                            userAgent = req.userAgent
+                        )
+                    }
+                    return
+                }
+                lastRenderedFrameCount = rendered
+            }
+            mainHandler.postDelayed(this, 2_500L)
         }
     }
 
@@ -229,17 +296,23 @@ class TvPlayerController(
         val renderersFactory = DefaultRenderersFactory(appCtx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-            .forceEnableMediaCodecAsynchronousQueueing()
+            .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val infos = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType,
+                    requiresSecureDecoder,
+                    requiresTunnelingDecoder
+                )
+                if (shouldPreferSoftwareVideo() && mimeType.startsWith("video/")) {
+                    infos.sortedByDescending { it.softwareOnly }
+                } else {
+                    infos
+                }
+            }
 
         val trackSelector = DefaultTrackSelector(
             appCtx,
             AdaptiveTrackSelection.Factory(6_000, 15_000, 15_000, 0.75f)
         )
-
-        val liveSpeedControl = DefaultLivePlaybackSpeedControl.Builder()
-            .setFallbackMinPlaybackSpeed(1.0f)
-            .setFallbackMaxPlaybackSpeed(1.0f)
-            .build()
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -249,7 +322,6 @@ class TvPlayerController(
         exoPlayer = ExoPlayer.Builder(appCtx, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
-            .setLivePlaybackSpeedControl(liveSpeedControl)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(appCtx)
                     .setDataSourceFactory(httpFactory)
@@ -260,6 +332,18 @@ class TvPlayerController(
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exoPlayer.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+
+        exoPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                activeVideoDecoderName = decoderName
+                TvDiagnostics.log("VDEC", "init=$decoderName")
+            }
+        })
 
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -482,9 +566,21 @@ class TvPlayerController(
         currentMode = mode
         loadControl.mode = mode
         embeddedTextTrackRefs = emptyList()
+        activeVideoDecoderName = "none"
+        lastRenderedFrameCount = -1
+        lastPlayRequest = PlayRequest(
+            url = url,
+            isLive = isLive,
+            highestQuality = highestQuality,
+            playbackRate = playbackRate,
+            startPositionMs = startPositionMs,
+            mode = mode,
+            userAgent = userAgent
+        )
         TvDiagnostics.log("PLAY", "[$mode] ${url.take(120)}")
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
+        mainHandler.removeCallbacks(videoFreezeWatchdog)
 
         val resolvedUa = userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent
         httpFactory.setUserAgent(resolvedUa)
@@ -533,6 +629,9 @@ class TvPlayerController(
         } else {
             mainHandler.postDelayed(progressTicker, 500L)
         }
+        if (mode != PlaybackMode.FM && !shouldPreferSoftwareVideo()) {
+            mainHandler.postDelayed(videoFreezeWatchdog, 2_500L)
+        }
     }
 
     fun togglePlayPause() {
@@ -566,6 +665,8 @@ class TvPlayerController(
     fun stop() {
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
+        mainHandler.removeCallbacks(videoFreezeWatchdog)
+        lastRenderedFrameCount = -1
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         _state.value = PlayerUiState(selectedMaxHeight = preferredMaxHeight)
@@ -574,6 +675,8 @@ class TvPlayerController(
     fun release() {
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
+        mainHandler.removeCallbacks(videoFreezeWatchdog)
+        lastRenderedFrameCount = -1
         runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null
         runCatching { exoPlayer.release() }

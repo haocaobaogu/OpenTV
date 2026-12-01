@@ -10,12 +10,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -174,13 +168,27 @@ fun OpenTvApp(
     val metrics = rememberTvLayoutMetrics()
 
     CompositionLocalProvider(LocalTvMetrics provides metrics) {
+        val showLiveVideoCanvas = !uiState.childLock.isLocked &&
+            !uiState.isFullscreenVod &&
+            uiState.selectedVodItem == null &&
+            (uiState.isFullscreenLive || (uiState.activeTab == NavTab.LIVE && uiState.channels.isNotEmpty()))
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(TvBgDeep)
         ) {
-            if (!uiState.isFullscreenLive && !uiState.isFullscreenVod && !uiState.childLock.isLocked) {
+            if (!showLiveVideoCanvas && !uiState.isFullscreenVod && !uiState.childLock.isLocked) {
                 CinemaAmbientBackdrop(activeTab = uiState.activeTab)
+            }
+
+            if (showLiveVideoCanvas) {
+                NativeExoVideoSurface(
+                    exoPlayer = viewModel.playerController.exoPlayer,
+                    aspectMode = uiState.settings.aspectMode,
+                    hideNativeSubtitles = !uiState.isFullscreenLive,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
             when {
@@ -192,7 +200,6 @@ fun OpenTvApp(
                     FullscreenLivePlayer(
                         uiState = uiState,
                         playerState = playerState,
-                        exoPlayer = viewModel.playerController.exoPlayer,
                         viewModel = viewModel
                     )
                 }
@@ -291,7 +298,6 @@ private fun ObsidianMainShell(
                     NavTab.LIVE -> LiveLobbyScreen(
                         uiState = uiState,
                         playerState = playerState,
-                        exoPlayer = viewModel.playerController.exoPlayer,
                         viewModel = viewModel
                     )
                     NavTab.VOD -> VodScreen(uiState = uiState, viewModel = viewModel)
@@ -1038,7 +1044,6 @@ private fun TvObsidianTopHeader(
 private fun LiveLobbyScreen(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
-    exoPlayer: ExoPlayer,
     viewModel: OpenTvViewModel
 ) {
     val categories = remember(uiState.channels, uiState.favoriteChannelIds) {
@@ -1083,7 +1088,6 @@ private fun LiveLobbyScreen(
                 channel = heroChannel,
                 activeRouteIdx = uiState.activeLiveRouteIdx,
                 playerState = playerState,
-                exoPlayer = exoPlayer,
                 isFavorite = isFav,
 
                 contentBottomInset = liveStripHeight + 70.dp,
@@ -1228,13 +1232,11 @@ private fun LiveHeroPreviewStage(
     channel: LiveChannel,
     activeRouteIdx: Int,
     playerState: PlayerUiState,
-    exoPlayer: ExoPlayer,
     isFavorite: Boolean,
     onEnterFullscreen: () -> Unit,
     onSwitchRoute: () -> Unit,
     onToggleFav: () -> Unit,
     modifier: Modifier = Modifier,
-
     contentBottomInset: Dp = 0.dp
 ) {
     val metrics = LocalTvMetrics.current
@@ -1245,22 +1247,13 @@ private fun LiveHeroPreviewStage(
     )
     Box(
         modifier = modifier
-            .background(TvBgDeep)
+            .background(Color.Transparent)
     ) {
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clipToBounds()
         ) {
-            NativeExoVideoSurface(
-                exoPlayer = exoPlayer,
-
-                aspectMode = AspectMode.COVER,
-                hideNativeSubtitles = true,
-                modifier = Modifier.fillMaxSize()
-            )
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1419,36 +1412,17 @@ private fun LiveSignalBars(
     animated: Boolean,
     modifier: Modifier = Modifier
 ) {
-
     if (!animated) {
         Spacer(modifier = modifier)
         return
     }
-    val transition = rememberInfiniteTransition(label = "live_signal")
-
-    val phases = listOf(0, 220, 440)
-    val progress = phases.map { delay ->
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-                initialStartOffset = StartOffset(delay)
-            ),
-            label = "bar_$delay"
-        )
-    }
+    val ratios = listOf(0.45f, 1.0f, 0.68f)
     Canvas(modifier = modifier) {
-        val barCount = progress.size
+        val barCount = ratios.size
         val gap = size.width * 0.22f
         val barWidth = (size.width - gap * (barCount - 1)) / barCount
-        progress.forEachIndexed { idx, anim ->
-
-            val p = anim.value
-            val wav = if (p <= 0.5f) p * 2f else (1f - p) * 2f
-            val minH = size.height * 0.28f
-            val h = minH + (size.height - minH) * wav
+        ratios.forEachIndexed { idx, ratio ->
+            val h = size.height * ratio
             drawRoundRect(
                 color = color,
                 topLeft = Offset(idx * (barWidth + gap), size.height - h),
@@ -1567,7 +1541,6 @@ private fun LiveChannelCard(
 private fun FullscreenLivePlayer(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
-    exoPlayer: ExoPlayer,
     viewModel: OpenTvViewModel
 ) {
     val activeChannel = uiState.activeLiveChannel
@@ -1583,13 +1556,8 @@ private fun FullscreenLivePlayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color.Transparent)
     ) {
-        NativeExoVideoSurface(
-            exoPlayer = exoPlayer,
-            aspectMode = uiState.settings.aspectMode,
-            modifier = Modifier.fillMaxSize()
-        )
 
         if (uiState.settings.alwaysOnClock && !uiState.showOsd && !uiState.showLiveDrawer && !uiState.showLiveMenu) {
             LiveCornerClock(
