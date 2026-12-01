@@ -20,10 +20,22 @@ android {
 
     signingConfigs {
         create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // Prefer the real release keystore when its env vars are present (CI, or a local build
+            // with dev-env.ps1 sourced). Signing debug with the release cert means a debug APK can
+            // overwrite a release install instead of failing with INSTALL_FAILED_UPDATE_INCOMPATIBLE.
+            // Falls back to the repo's throwaway debug.keystore when the env is not configured.
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+            } else {
+                storeFile = file("${rootDir}/debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
         create("release") {
             val ksPath = System.getenv("KEYSTORE_PATH")

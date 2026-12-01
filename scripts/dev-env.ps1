@@ -20,6 +20,26 @@ $env:MUMU_ADB_SERIAL = "127.0.0.1:7555"
 $env:OPEN_TV_APP_ID  = "com.opentv.app"
 $env:OPEN_TV_ACTIVITY = "com.opentv.app/.MainActivity"
 
+# Release signing. Both debug and release builds use the release keystore when it is present, so a
+# locally built APK always shares the certificate of an installed build (no signature mismatch when
+# installing over an existing one).
+#
+# The credentials deliberately live OUTSIDE the repo: this repository is public, and a tracked
+# keystore password would let anyone sign an APK that silently updates over a real install. Point
+# OPTV_SIGNING_ENV at your own file, or create the default one with these variables:
+#   $env:KEYSTORE_PATH / $env:KEYSTORE_PASSWORD / $env:KEY_ALIAS / $env:KEY_PASSWORD
+$__signingEnv = if ($env:OPTV_SIGNING_ENV) {
+    $env:OPTV_SIGNING_ENV
+} else {
+    "E:\project\opentv-jks\signing.env.ps1"
+}
+if (Test-Path $__signingEnv) {
+    . $__signingEnv
+} elseif (Test-Path "E:\project\opentv-jks\opentv.jks") {
+    Write-Warning "找到签名密钥库但缺少凭据文件 $__signingEnv；将回退到 debug.keystore 签名。"
+}
+Remove-Variable __signingEnv -ErrorAction SilentlyContinue
+
 $global:ApkDebug = "E:\project\OpenTV\app\build\outputs\apk\debug\app-debug.apk"
 $global:RepoRoot = "E:\project\OpenTV"
 

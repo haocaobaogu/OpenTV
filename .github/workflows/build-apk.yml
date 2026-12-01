@@ -30,34 +30,34 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Prepare signing keystore (fixed GitHub Secret preferred; temp fallback if unset)
+      - name: Prepare signing keystore (fixed GitHub Secret required)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "✅ Using persistent signing keystore from GitHub Secrets."
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "${{ runner.temp }}/opentv.keystore"
-            keytool -list -keystore "${{ runner.temp }}/opentv.keystore" -storepass "$KEYSTORE_PASSWORD" | grep -iE 'Keystore type|Alias name|SHA256' || true
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; generating temporary keystore (upgrades will require uninstalling previous APK)."
-            keytool -genkeypair -v \
-              -keystore "${{ runner.temp }}/opentv.keystore" \
-              -alias opentv \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass opentv123 \
-              -keypass opentv123 \
-              -dname "CN=OpenTV, OU=TV, O=OpenTV, L=Beijing, S=Beijing, C=CN"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set."
+            echo "Refusing to build: a temporary keystore would produce an APK that cannot"
+            echo "overwrite an existing install (INSTALL_FAILED_UPDATE_INCOMPATIBLE)."
+            echo "Set ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /"
+            echo "ANDROID_KEY_PASSWORD from opentv-jks/SECRETS-说明.txt, then re-run."
+            exit 1
           fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_PASSWORD secret is not set."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "${{ runner.temp }}/opentv.keystore"
+          echo "Keystore restored, printing certificate fingerprint for the build log:"
+          keytool -list -v -keystore "${{ runner.temp }}/opentv.keystore" -storepass "$KEYSTORE_PASSWORD" \
+            | grep -iE 'Alias name|SHA256:' || true
 
       - name: Build OpenTV Release & Debug APKs
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/opentv.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'opentv' }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || 'opentv123' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease assembleDebug --no-daemon
 
       - name: Read SemVer version from build.gradle.kts
