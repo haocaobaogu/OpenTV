@@ -253,7 +253,17 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        cloudSources.forEach(::addSource)
+        val allowedBuiltinIds = OpenTvRepository.BUILTIN_LIVE_SOURCES.map { it.id }.toSet()
+        val allowedBuiltinUrls = OpenTvRepository.BUILTIN_LIVE_SOURCES
+            .map { it.url.trim().trimEnd('/').lowercase() }
+            .toSet()
+
+        cloudSources
+            .filter { src ->
+                src.id in allowedBuiltinIds ||
+                    src.url.trim().trimEnd('/').lowercase() in allowedBuiltinUrls
+            }
+            .forEach(::addSource)
         OpenTvRepository.BUILTIN_LIVE_SOURCES.forEach(::addSource)
         existingSources.filter { !it.builtin }.forEach(::addSource)
         return result

@@ -315,39 +315,15 @@ const VOD_CANDIDATES = [
   },
 ];
 
-// Curated high-quality Live TV IPTV sources (CCTV / 卫视 / 4K / 地方 / 纪录 / 体育)
+// Curated Live TV IPTV sources (strictly vbskycn/iptv + MyTVB official direct source)
 const LIVE_CANDIDATES = [
   {
-    id: 'guovin-ipv4',
-    name: 'Guovin 每日测速源 (IPv4)',
-    url: 'https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u',
-    description: '每日自动测速筛选的央视 CCTV、各省卫视与地方台高可用 IPv4 直连源',
+    id: 'vbskycn-ipv4',
+    name: 'vbskycn 直播源 (IPv4)',
+    url: 'https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u',
+    description: '来自 github.com/vbskycn/iptv 的高可用 IPv4 直连源，涵盖央视、卫视、电影、地方与纪录频道，自带台标',
     format: 'm3u',
     pinned: true,
-  },
-  {
-    id: 'suxuang-myiptv',
-    name: 'myIPTV 央视卫视全套 (IPv4)',
-    url: 'https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u',
-    description: '高质量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路容灾备份',
-    format: 'm3u',
-    pinned: true,
-  },
-  {
-    id: 'yang-gather',
-    name: 'YanG-1989 央视卫视聚合源',
-    url: 'https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u',
-    description: '长期高口碑维护的央视、卫视与精品综合频道聚合源',
-    format: 'm3u',
-    pinned: false,
-  },
-  {
-    id: 'aptv-hd',
-    name: 'APTV 精品高清直播',
-    url: 'https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u',
-    description: '画质清晰、分类工整的央视、卫视与精选高清直播源',
-    format: 'm3u',
-    pinned: false,
   },
   {
     id: 'mytvb-official',
@@ -355,30 +331,6 @@ const LIVE_CANDIDATES = [
     url: 'https://raw.githubusercontent.com/qianxuntudou-ops/MyTVB/main/app/src/main/assets/tv-web/js/cctv/tv2.json',
     description: '同步 MyTVB 纯直连高清流与高清官方台标（已自动剔除网页链接）',
     format: 'tvbox-json',
-    pinned: false,
-  },
-  {
-    id: 'joevess-iptv',
-    name: 'Joevess 央视卫视精选',
-    url: 'https://raw.githubusercontent.com/joevess/IPTV/main/iptv.m3u8',
-    description: '纯净高画质央视与各省卫视聚合直播源',
-    format: 'm3u',
-    pinned: false,
-  },
-  {
-    id: 'yuechan-live',
-    name: 'YueChan 精品高清 IPTV',
-    url: 'https://raw.githubusercontent.com/YueChan/Live/main/IPTV.m3u',
-    description: '高码率央视、卫视与少儿科教直播备用源',
-    format: 'm3u',
-    pinned: false,
-  },
-  {
-    id: 'featured-global',
-    name: '精选 24h 直连高清台',
-    url: 'builtin://featured',
-    description: '内置 24 小时开放高清公共直播流（CGTN / 纪录 / 体育等纯净台）',
-    format: 'auto',
     pinned: true,
   },
 ];
@@ -525,7 +477,10 @@ function countSafeDirectLiveEntries(rawText) {
       continue;
     }
     if (!t.startsWith('#') && (t.startsWith('http://') || t.startsWith('https://'))) {
-      if (!isUnsafeContent(pendingMeta) && isPlayableDirectStreamUrl(t.split('$')[0])) {
+      const u = t.split('$')[0].trim();
+      const lowerPath = u.toLowerCase().split('?')[0].split('#')[0];
+      const isWeb = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm') || lowerPath.endsWith('.shtml');
+      if (!pendingMeta.includes('更新时间') && !isUnsafeContent(pendingMeta) && !isWeb) {
         count += 1;
       }
       pendingMeta = '';
@@ -533,7 +488,9 @@ function countSafeDirectLiveEntries(rawText) {
       const idx = t.indexOf(',');
       const meta = t.slice(0, idx);
       const u = t.slice(idx + 1).split('$')[0].trim();
-      if (!isUnsafeContent(meta) && isPlayableDirectStreamUrl(u)) {
+      const lowerPath = u.toLowerCase().split('?')[0].split('#')[0];
+      const isWeb = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm') || lowerPath.endsWith('.shtml');
+      if (!meta.includes('更新时间') && !isUnsafeContent(meta) && !isWeb) {
         count += 1;
       }
     }
@@ -659,10 +616,10 @@ async function main() {
     LIVE_CANDIDATES.map((s) => s.url.replace('/refs/heads/', '/').toLowerCase().replace(/\/+$/, ''))
   );
 
-  // Merge upstream 25175/tvyuan candidates while keeping ALL of our own curated sources intact
-  const { extraVod, extraLive } = await fetchUpstreamTvyuanCandidates(existingVodHosts, existingLiveUrls);
+  // Merge upstream 25175/tvyuan VOD candidates while keeping Live TV strictly to our 2 pinned sources
+  const { extraVod } = await fetchUpstreamTvyuanCandidates(existingVodHosts, existingLiveUrls);
   const allVodCandidates = [...VOD_CANDIDATES, ...extraVod];
-  const allLiveCandidates = [...LIVE_CANDIDATES, ...extraLive];
+  const allLiveCandidates = [...LIVE_CANDIDATES];
 
   console.log(`Probing ${allVodCandidates.length} TVBox MacCMS v10 VOD sources (${VOD_CANDIDATES.length} own + ${extraVod.length} tvyuan)...`);
   const probedVod = (await runPool(allVodCandidates, 8, probeVodCandidate))
@@ -671,10 +628,9 @@ async function main() {
     .slice(0, 16)
     .map(({ _score, ...clean }) => clean);
 
-  console.log(`Probing ${allLiveCandidates.length} Live TV sources (${LIVE_CANDIDATES.length} own + ${extraLive.length} tvyuan)...`);
-  const probedLive = (await runPool(allLiveCandidates, 4, probeLiveCandidate))
-    .filter(Boolean)
-    .slice(0, 8);
+  console.log(`Probing ${allLiveCandidates.length} Live TV sources (vbskycn/iptv + MyTVB official)...`);
+  const probedLive = (await runPool(allLiveCandidates, 2, probeLiveCandidate))
+    .filter(Boolean);
 
   // Safety guard: never replace a healthy manifest with an empty list on transient CI network failure,
   // and always re-apply content safety checks when falling back to previous manifest entries.

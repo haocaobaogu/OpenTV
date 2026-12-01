@@ -136,46 +136,16 @@ class OpenTvRepository(context: Context) {
 
         val BUILTIN_LIVE_SOURCES = listOf(
             LiveSource(
-                id = "guovin-ipv4",
-                name = "Guovin 每日测速源 (IPv4)",
-                url = "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
-                description = "每日自动测速筛选的央视 CCTV、各省卫视与地方台高可用 IPv4 高清直连源"
-            ),
-            LiveSource(
-                id = "suxuang-myiptv",
-                name = "myIPTV 央视卫视全套 (IPv4)",
-                url = "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
-                description = "高质量 IPv4 央视 1-17、4K 超清、卫视与地方台多线路容灾备份"
-            ),
-            LiveSource(
-                id = "yang-gather",
-                name = "YanG-1989 央视卫视聚合源",
-                url = "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
-                description = "长期高口碑维护的经典央视、卫视与精品综合频道聚合源"
-            ),
-            LiveSource(
-                id = "aptv-hd",
-                name = "APTV 精品高清直播",
-                url = "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
-                description = "画质清晰、分类工整的央视、卫视与高清精选源"
+                id = "vbskycn-ipv4",
+                name = "vbskycn 直播源 (IPv4)",
+                url = "https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u",
+                description = "来自 github.com/vbskycn/iptv 的高可用 IPv4 直连源，涵盖央视、卫视、电影、地方与纪录频道，自带台标"
             ),
             LiveSource(
                 id = "mytvb-official",
                 name = "MyTVB 官方直连源 (tv2.json)",
                 url = MYTVB_TV2_URL,
                 description = "同步 MyTVB 纯直连高清流与官方台标（已自动过滤网页链接）"
-            ),
-            LiveSource(
-                id = "tvyuan-wwb521",
-                name = "精选高清聚合源 (tvyuan)",
-                url = "https://raw.githubusercontent.com/wwb521/live/main/tv.m3u",
-                description = "聚合 25175/tvyuan 高速纯净央视与卫视直播（自有源兜底备份）"
-            ),
-            LiveSource(
-                id = "featured-global",
-                name = "精选 24h 直连高清台",
-                url = "builtin://featured",
-                description = "内置 24 小时开放高清公共直播流（CGTN / 纪录 / 体育等纯净频道）"
             )
         )
 
@@ -288,13 +258,20 @@ class OpenTvRepository(context: Context) {
                 )
             }
             if (list.isEmpty()) BUILTIN_LIVE_SOURCES else {
-                val safeList = list.filterNot { isUnsafeContent("${it.id} ${it.name} ${it.url}") }
-                val existingIds = safeList.map { it.id }.toSet()
-                val existingUrls = safeList.map { it.url.trimEnd('/') }.toSet()
-                val missingBuiltins = BUILTIN_LIVE_SOURCES.filter { b ->
-                    b.id !in existingIds && b.url.trimEnd('/') !in existingUrls
+                val allowedBuiltinIds = BUILTIN_LIVE_SOURCES.map { it.id }.toSet()
+                val savedById = list
+                    .filterNot { isUnsafeContent("${it.id} ${it.name} ${it.url}") }
+                    .associateBy { it.id }
+                val activeBuiltins = BUILTIN_LIVE_SOURCES.map { b ->
+                    val prev = savedById[b.id]
+                    if (prev != null) b.copy(enabled = prev.enabled) else b
                 }
-                safeList + missingBuiltins
+                val customSources = list.filter { src ->
+                    !src.builtin &&
+                        src.id !in allowedBuiltinIds &&
+                        !isUnsafeContent("${src.id} ${src.name} ${src.url}")
+                }
+                activeBuiltins + customSources
             }
         }.getOrDefault(BUILTIN_LIVE_SOURCES)
     }
@@ -502,6 +479,13 @@ class OpenTvRepository(context: Context) {
     // 1. Live TV Source Sync (MyTVB tv2.json + Official Logos + High-Speed M3U)
     // -------------------------------------------------------------------------
 
+    private data class ParsedLiveEntry(
+        val name: String,
+        val url: String,
+        val category: String,
+        val logoUrl: String = ""
+    )
+
     suspend fun syncLiveSources(sources: List<LiveSource>): Pair<List<LiveChannel>, List<LiveSource>> =
         withContext(Dispatchers.IO) {
             val activeSources = sources.filter { it.enabled }
@@ -509,7 +493,7 @@ class OpenTvRepository(context: Context) {
                 activeSources.map { src ->
                     async {
                         if (src.url == "builtin://featured") {
-                            src to FEATURED_ENTRIES
+                            src to FEATURED_ENTRIES.map { ParsedLiveEntry(it.first, it.second, it.third) }
                         } else {
                             val entries = fetchAndParseLiveSource(src.url)
                             TvDiagnostics.log("SYNC", "${src.name}: ${entries.size} streams")
@@ -528,21 +512,25 @@ class OpenTvRepository(context: Context) {
 
             val merged = LinkedHashMap<String, Pair<String, LinkedHashSet<String>>>()
             val displayNames = LinkedHashMap<String, String>()
+            val parsedLogos = LinkedHashMap<String, String>()
 
             for ((_, entries) in results) {
-                for ((name, url, rawCat) in entries) {
-                    val cleanName = cleanChannelName(name)
-                    if (cleanName.isBlank() || url.isBlank()) continue
+                for (entry in entries) {
+                    val cleanName = cleanChannelName(entry.name)
+                    if (cleanName.isBlank() || entry.url.isBlank()) continue
                     val key = normalizeChannelKey(cleanName)
-                    val category = classifyCategory(cleanName, rawCat)
+                    val category = classifyCategory(cleanName, entry.category)
                     val existing = merged[key]
                     if (existing == null) {
                         displayNames[key] = cleanName
-                        merged[key] = category to linkedSetOf(url)
+                        merged[key] = category to linkedSetOf(entry.url)
                     } else {
                         if (existing.second.size < 10) {
-                            existing.second.add(url)
+                            existing.second.add(entry.url)
                         }
+                    }
+                    if (entry.logoUrl.isNotBlank() && parsedLogos[key].isNullOrBlank()) {
+                        parsedLogos[key] = entry.logoUrl
                     }
                 }
             }
@@ -576,14 +564,14 @@ class OpenTvRepository(context: Context) {
                     category = cat,
                     routes = urls.toList(),
                     number = idx + 1,
-                    logoUrl = resolveMyTvbLogo(display)
+                    logoUrl = resolveMyTvbLogo(display).ifBlank { parsedLogos[key].orEmpty() }
                 )
             }
-            TvDiagnostics.log("SYNC", "Merged ${channels.size} unique live channels (MyTVB + M3U)")
+            TvDiagnostics.log("SYNC", "Merged ${channels.size} unique live channels (vbskycn + MyTVB)")
             channels to updatedSources
         }
 
-    private fun fetchAndParseLiveSource(url: String): List<Triple<String, String, String>> {
+    private fun fetchAndParseLiveSource(url: String): List<ParsedLiveEntry> {
         val candidates = buildGithubMirrors(url)
         for (candidate in candidates) {
             val text = runCatching { httpGetText(candidate, timeoutMs = 8000, maxBytes = 4 * 1024 * 1024) }.getOrNull()
@@ -604,8 +592,8 @@ class OpenTvRepository(context: Context) {
      * Parses qianxuntudou-ops/MyTVB tv2.json and extracts all direct native-playable HLS/stream URLs
      * (including `live.html?url=https://...m3u8` and direct `.m3u8`/`.flv` streams).
      */
-    private fun parseMyTvbTv2Json(raw: String): List<Triple<String, String, String>> {
-        val result = ArrayList<Triple<String, String, String>>(128)
+    private fun parseMyTvbTv2Json(raw: String): List<ParsedLiveEntry> {
+        val result = ArrayList<ParsedLiveEntry>(128)
         runCatching {
             val root = JSONObject(raw)
             val groups = root.optJSONArray("data") ?: return@runCatching
@@ -627,7 +615,7 @@ class OpenTvRepository(context: Context) {
                         grpName == "教育" -> "教育"
                         else -> "地方台"
                     }
-                    result.add(Triple(name, directUrl, mappedGroup))
+                    result.add(ParsedLiveEntry(name, directUrl, mappedGroup))
                 }
             }
         }
@@ -692,29 +680,35 @@ class OpenTvRepository(context: Context) {
         return if (file != null) "$MYTVB_LOGO_BASE$file" else ""
     }
 
-    private fun parsePlaylist(raw: String): List<Triple<String, String, String>> {
-        val result = ArrayList<Triple<String, String, String>>(256)
+    private fun parsePlaylist(raw: String): List<ParsedLiveEntry> {
+        val result = ArrayList<ParsedLiveEntry>(256)
         val lines = raw.replace("\r", "").split("\n")
         if (raw.contains("#EXTINF", ignoreCase = true)) {
             var pendingName = ""
             var pendingGroup = ""
+            var pendingLogo = ""
             val groupRegex = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
+            val logoRegex = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
             for (line in lines) {
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) continue
                 if (trimmed.startsWith("#EXTINF", ignoreCase = true)) {
                     pendingGroup = groupRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
+                    pendingLogo = logoRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
                     pendingName = trimmed.substringAfterLast(",", "").trim()
                 } else if (!trimmed.startsWith("#") && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))) {
                     val streamUrl = trimmed.substringBefore("$").trim()
                     if (pendingName.isNotEmpty() && streamUrl.isNotEmpty() &&
+                        !pendingGroup.contains("更新时间") &&
+                        !pendingName.contains("更新时间") &&
                         !isUnsafeContent(pendingName) && !isUnsafeContent(pendingGroup) &&
                         !streamUrl.lowercase(Locale.US).endsWith(".html") &&
                         !streamUrl.lowercase(Locale.US).endsWith(".htm")
                     ) {
-                        result.add(Triple(pendingName, streamUrl, pendingGroup))
+                        result.add(ParsedLiveEntry(pendingName, streamUrl, pendingGroup, pendingLogo))
                     }
                     pendingName = ""
+                    pendingLogo = ""
                 }
             }
         } else {
@@ -726,10 +720,11 @@ class OpenTvRepository(context: Context) {
                     currentGroup = trimmed.substringBefore(",#genre#").trim()
                     continue
                 }
+                if (currentGroup.contains("更新时间")) continue
                 val comma = trimmed.indexOf(',')
                 if (comma > 0) {
                     val name = trimmed.substring(0, comma).trim()
-                    if (isUnsafeContent(name) || isUnsafeContent(currentGroup)) continue
+                    if (name.contains("更新时间") || isUnsafeContent(name) || isUnsafeContent(currentGroup)) continue
                     val urlsPart = trimmed.substring(comma + 1).trim()
                     for (single in urlsPart.split("#")) {
                         val u = single.substringBefore("$").trim()
@@ -737,7 +732,7 @@ class OpenTvRepository(context: Context) {
                             !u.lowercase(Locale.US).endsWith(".html") &&
                             !u.lowercase(Locale.US).endsWith(".htm")
                         ) {
-                            result.add(Triple(name, u, currentGroup))
+                            result.add(ParsedLiveEntry(name, u, currentGroup))
                         }
                     }
                 }

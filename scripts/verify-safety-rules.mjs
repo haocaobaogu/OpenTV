@@ -98,7 +98,9 @@ async function main() {
   // Manifest integrity checks
   const manifest = JSON.parse(manifestRaw);
   assert.ok(Array.isArray(manifest.vodSites) && manifest.vodSites.length >= 8, 'Manifest should contain >= 8 VOD sites');
-  assert.ok(Array.isArray(manifest.liveSources) && manifest.liveSources.length >= 4, 'Manifest should contain >= 4 Live sources');
+  assert.ok(Array.isArray(manifest.liveSources) && manifest.liveSources.length >= 2, 'Manifest should contain >= 2 Live sources');
+  assert.ok(manifest.liveSources.some((l) => l.id === 'vbskycn-ipv4'), 'Manifest must include vbskycn-ipv4');
+  assert.ok(manifest.liveSources.some((l) => l.id === 'mytvb-official'), 'Manifest must include mytvb-official');
 
   const hasTvyuanVod = manifest.vodSites.some((s) => String(s.id || '').startsWith('tvyuan-'));
   const hasOwnVod = manifest.vodSites.some((s) => !String(s.id || '').startsWith('tvyuan-'));

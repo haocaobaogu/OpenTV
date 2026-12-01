@@ -41,65 +41,17 @@ function isSafeText(text) {
   return !BLOCKED_ADULT_RE.test(s) && !BLOCKED_POLITICAL_RE.test(s);
 }
 
-const FEATURED_CHANNELS = [
-  {
-    id: 'featured-cgtn-en',
-    name: 'CGTN English HD',
-    category: '精选国际',
-    logo: '',
-    routes: [
-      {
-        url: 'https://news.cgtn.com/resource/live/english/cgtn-news.m3u8',
-        sourceName: '精选 24h 直连高清台',
-      },
-    ],
-  },
-  {
-    id: 'featured-cgtn-doc',
-    name: 'CGTN Documentary HD',
-    category: '精选纪录',
-    logo: '',
-    routes: [
-      {
-        url: 'https://news.cgtn.com/resource/live/document/cgtn-doc.m3u8',
-        sourceName: '精选 24h 直连高清台',
-      },
-    ],
-  },
-  {
-    id: 'featured-cgtn-es',
-    name: 'CGTN Español HD',
-    category: '精选国际',
-    logo: '',
-    routes: [
-      {
-        url: 'https://news.cgtn.com/resource/live/espanol/cgtn-e.m3u8',
-        sourceName: '精选 24h 直连高清台',
-      },
-    ],
-  },
-  {
-    id: 'featured-cgtn-fr',
-    name: 'CGTN Français HD',
-    category: '精选国际',
-    logo: '',
-    routes: [
-      {
-        url: 'https://news.cgtn.com/resource/live/french/cgtn-f.m3u8',
-        sourceName: '精选 24h 直连高清台',
-      },
-    ],
-  },
-];
-
-let manifestCache = null;
-let liveChannelsCache = { updatedAt: 0, channels: [] };
+let manifestCache = { mtimeMs: 0, data: null };
+let liveChannelsCache = { updatedAt: 0, manifestMtimeMs: 0, channels: [] };
 
 async function loadManifest() {
-  if (manifestCache) return manifestCache;
+  const st = await fs.stat(MANIFEST_PATH);
+  if (manifestCache.data && manifestCache.mtimeMs === st.mtimeMs) {
+    return manifestCache.data;
+  }
   const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
-  manifestCache = JSON.parse(raw);
-  return manifestCache;
+  manifestCache = { mtimeMs: st.mtimeMs, data: JSON.parse(raw) };
+  return manifestCache.data;
 }
 
 async function fetchWithTimeout(url, timeoutMs = 8000) {
@@ -115,6 +67,78 @@ async function fetchWithTimeout(url, timeoutMs = 8000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function isPlayableDirectStreamUrl(rawUrl) {
+  const u = String(rawUrl || '').trim();
+  const lower = u.toLowerCase();
+  if (!lower.startsWith('http://') && !lower.startsWith('https://')) return false;
+  const pathOnly = lower.split('?')[0].split('#')[0];
+  if (
+    pathOnly.endsWith('.html') ||
+    pathOnly.endsWith('.shtml') ||
+    pathOnly.endsWith('.htm') ||
+    pathOnly.endsWith('/') ||
+    lower.includes('tv.cctv.com/live/')
+  ) {
+    return false;
+  }
+  return (
+    pathOnly.endsWith('.m3u8') ||
+    pathOnly.endsWith('.m3u') ||
+    pathOnly.endsWith('.flv') ||
+    pathOnly.endsWith('.ts') ||
+    pathOnly.endsWith('.mp4') ||
+    pathOnly.endsWith('.mpd') ||
+    lower.includes('.m3u8?') ||
+    lower.includes('.flv?') ||
+    lower.includes('.ts?') ||
+    lower.includes('/hls/') ||
+    lower.includes('type=m3u8') ||
+    lower.includes('format=hls')
+  );
+}
+
+function parseMyTvbJson(content, sourceName) {
+  const items = [];
+  let root;
+  try {
+    root = JSON.parse(content.trim());
+  } catch {
+    return items;
+  }
+  const groups = Array.isArray(root?.data) ? root.data : [];
+  for (const grp of groups) {
+    const grpName = String(grp?.name || '地方台').trim();
+    if (!isSafeText(grpName)) continue;
+    const vods = Array.isArray(grp?.vods) ? grp.vods : [];
+    for (const v of vods) {
+      const name = String(v?.name || '').trim();
+      const rawUrl = String(v?.url || '').trim();
+      if (!name || !rawUrl || !isSafeText(name)) continue;
+      const directUrl = rawUrl.toLowerCase().includes('live.html?url=')
+        ? rawUrl.split('url=')[1].split('&')[0].trim()
+        : rawUrl;
+      if (!isPlayableDirectStreamUrl(directUrl) || !isSafeText(directUrl)) continue;
+      const category = grpName.includes('央视')
+        ? grpName
+        : grpName === '卫视' || name.includes('卫视')
+          ? '卫视频道'
+          : grpName === '少儿'
+            ? '儿童频道'
+            : grpName === '教育'
+              ? '教育频道'
+              : '地方频道';
+      items.push({
+        name,
+        category,
+        logo: '',
+        url: directUrl,
+        sourceName,
+      });
+    }
+  }
+  return items;
 }
 
 function parseM3u(content, sourceName) {
@@ -137,7 +161,13 @@ function parseM3u(content, sourceName) {
     } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
       const meta = pending || { name: '直播频道', category: '综合频道', logo: '' };
       pending = null;
-      if (isSafeText(meta.name) && isSafeText(meta.category) && isSafeText(line)) {
+      if (
+        !meta.category.includes('更新时间') &&
+        !meta.name.includes('更新时间') &&
+        isSafeText(meta.name) &&
+        isSafeText(meta.category) &&
+        isSafeText(line)
+      ) {
         items.push({
           name: meta.name,
           category: meta.category,
@@ -153,27 +183,27 @@ function parseM3u(content, sourceName) {
 
 async function loadLiveChannels() {
   const now = Date.now();
-  if (liveChannelsCache.channels.length > 0 && now - liveChannelsCache.updatedAt < 5 * 60 * 1000) {
+  const manifest = await loadManifest();
+  if (
+    liveChannelsCache.channels.length > 0 &&
+    liveChannelsCache.manifestMtimeMs === manifestCache.mtimeMs &&
+    now - liveChannelsCache.updatedAt < 5 * 60 * 1000
+  ) {
     return liveChannelsCache.channels;
   }
 
-  const manifest = await loadManifest();
   const byName = new Map();
-
-  for (const ch of FEATURED_CHANNELS) {
-    byName.set(ch.name.toLowerCase(), {
-      ...ch,
-      routes: [...ch.routes],
-    });
-  }
-
-  const m3uSources = (manifest.liveSources || [])
-    .filter((s) => s.enabled && s.format === 'm3u' && /^https?:\/\//i.test(s.url))
-    .slice(0, 3);
+  const enabledSources = (manifest.liveSources || []).filter(
+    (s) => s.enabled && /^https?:\/\//i.test(s.url)
+  );
 
   const results = await Promise.allSettled(
-    m3uSources.map(async (src) => {
-      const text = await fetchWithTimeout(src.url, 6000);
+    enabledSources.map(async (src) => {
+      const text = await fetchWithTimeout(src.url, 8000);
+      const trimmed = text.trimStart();
+      if (src.format === 'tvbox-json' || (trimmed.startsWith('{') && trimmed.includes('"vods"'))) {
+        return parseMyTvbJson(trimmed, src.name);
+      }
       return parseM3u(text, src.name);
     })
   );
@@ -188,7 +218,7 @@ async function loadLiveChannels() {
           existing.routes.push({ url: entry.url, sourceName: entry.sourceName });
         }
         if (!existing.logo && entry.logo) existing.logo = entry.logo;
-      } else if (byName.size < 240) {
+      } else if (byName.size < 500) {
         byName.set(key, {
           id: `ch-${byName.size + 1}`,
           name: entry.name,
@@ -201,7 +231,7 @@ async function loadLiveChannels() {
   }
 
   const channels = Array.from(byName.values());
-  liveChannelsCache = { updatedAt: now, channels };
+  liveChannelsCache = { updatedAt: now, manifestMtimeMs: manifestCache.mtimeMs, channels };
   return channels;
 }
 
