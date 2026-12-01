@@ -41,6 +41,75 @@ function isSafeText(text) {
   return !BLOCKED_ADULT_RE.test(s) && !BLOCKED_POLITICAL_RE.test(s);
 }
 
+const FM_CATEGORIES = [
+  '全部',
+  '收藏',
+  '国家电台',
+  '音乐调频',
+  '经典怀旧',
+  '交通都市',
+  '新闻财经',
+  '粤语港澳',
+  '故事曲艺',
+];
+
+const CURATED_FM_STATIONS = [
+  // 国家电台
+  { id: 'cnr-zgzs', name: '中央人民广播电台 中国之声', frequencyLabel: 'FM 106.1', frequencyMhz: 106.1, category: '国家电台', region: '全国', description: '国家权威综合新闻广播 · 全天整点要闻与深度评论', streamUrl: 'https://ngcdn001.cnr.cn/live/zgzs/index.m3u8', fallbackUrls: [] },
+  { id: 'cnr-jjzs', name: '中央人民广播电台 经济之声', frequencyLabel: 'FM 96.6', frequencyMhz: 96.6, category: '国家电台', region: '全国', description: '财经资讯、宏观经济与资本市场实时播报', streamUrl: 'https://ngcdn002.cnr.cn/live/jjzs/index.m3u8', fallbackUrls: [] },
+  { id: 'cnr-yyzs', name: '中央人民广播电台 音乐之声', frequencyLabel: 'FM 90.0', frequencyMhz: 90.0, category: '国家电台', region: '全国', description: 'MusicRadio 华语流行金曲与音乐榜单全天轮播', streamUrl: 'https://ngcdn001.cnr.cn/live/yyzs/index.m3u8', fallbackUrls: [] },
+  { id: 'cri-news', name: 'CRI 环球资讯广播', frequencyLabel: 'FM 90.5', frequencyMhz: 90.5, category: '国家电台', region: '全国', description: '国际热点连线、环球时事与双语文化视角', streamUrl: 'https://sk.cri.cn/905.m3u8', fallbackUrls: [] },
+  { id: 'cri-chinaplus', name: 'China Plus Radio', frequencyLabel: 'AM 846', frequencyMhz: null, category: '国家电台', region: '全国', description: '英文综合资讯与当代生活对话电台', streamUrl: 'https://sk.cri.cn/am846.m3u8', fallbackUrls: [] },
+  { id: 'cctv15-audio', name: 'CCTV-15 音乐频道伴音', frequencyLabel: '央视伴音', frequencyMhz: null, category: '国家电台', region: '全国', description: '央视音乐频道现场演播室与精选音乐伴音', streamUrl: 'https://piccpndali.v.myalicdn.com/audio/cctv15_2.m3u8', fallbackUrls: [] },
+
+  // 音乐调频
+  { id: 'sh-101', name: '上海动感 101', frequencyLabel: 'FM 101.7', frequencyMhz: 101.7, category: '音乐调频', region: '上海', description: '东方风云榜 · 华语与欧美流行热歌人气音乐台', streamUrl: 'https://lhttp-hw.qtfm.cn/live/274/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/274/64k.mp3'] },
+  { id: 'bj-music', name: '北京音乐广播', frequencyLabel: 'FM 97.4', frequencyMhz: 97.4, category: '音乐调频', region: '北京', description: '中国歌曲排行榜与都市流行音乐直播频率', streamUrl: 'https://lhttp.qtfm.cn/live/332/64k.mp3', fallbackUrls: [] },
+  { id: 'sz-971', name: '深圳飞扬 971', frequencyLabel: 'FM 97.1', frequencyMhz: 97.1, category: '音乐调频', region: '深圳', description: '鹏城人气音乐调频 · 新歌推荐与夜色陪伴', streamUrl: 'https://lhttp.qtfm.cn/live/1271/64k.mp3', fallbackUrls: [] },
+  { id: 'zj-music', name: '浙江音乐调频 动听 968', frequencyLabel: 'FM 96.8', frequencyMhz: 96.8, category: '音乐调频', region: '浙江', description: '江南品质好音乐 · 都市轻听觉与华语流行', streamUrl: 'https://lhttp.qtfm.cn/live/4522/64k.mp3', fallbackUrls: [] },
+  { id: 'hn-mango', name: '湖南音乐之声 芒果音乐台', frequencyLabel: 'FM 89.3', frequencyMhz: 89.3, category: '音乐调频', region: '湖南', description: '活力流行热歌、综艺金曲与年轻电台互动', streamUrl: 'https://lhttp-hw.qtfm.cn/live/4979/64k.mp3', fallbackUrls: [] },
+  { id: 'hn-955', name: '湖南金鹰 955', frequencyLabel: 'FM 95.5', frequencyMhz: 95.5, category: '音乐调频', region: '湖南', description: '轻松娱乐音乐与都市生活资讯全天候广播', streamUrl: 'https://rscdn.ajmide.com/r_1700/nglive_1700.m3u8', fallbackUrls: [] },
+
+  // 经典怀旧
+  { id: 'sh-loveradio', name: '上海 Love Radio', frequencyLabel: 'FM 103.7', frequencyMhz: 103.7, category: '经典怀旧', region: '上海', description: '最爱金曲榜 · 经典华语情歌与温暖都市伴随', streamUrl: 'https://lhttp-hw.qtfm.cn/live/273/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/273/64k.mp3'] },
+  { id: 'sh-947', name: '上海经典 947', frequencyLabel: 'FM 94.7', frequencyMhz: 94.7, category: '经典怀旧', region: '上海', description: '国内知名古典音乐频率 · 交响、室内乐与轻古典', streamUrl: 'https://lhttp-hw.qtfm.cn/live/267/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/267/64k.mp3'] },
+  { id: 'js-music', name: '江苏经典流行音乐广播', frequencyLabel: 'FM 97.5', frequencyMhz: 97.5, category: '经典怀旧', region: '江苏', description: '跨越年代的华语怀旧老歌与经典翻唱精选', streamUrl: 'https://lhttp.qtfm.cn/live/4938/64k.mp3', fallbackUrls: [] },
+  { id: 'xmly-895', name: '怀旧音乐广播 89.5', frequencyLabel: 'FM 89.5', frequencyMhz: 89.5, category: '经典怀旧', region: '安徽', description: '80/90 年代国粤语老歌全天循环精选', streamUrl: 'https://live.ximalaya.com/radio-first-page-app/live/2629/64.m3u8', fallbackUrls: [] },
+  { id: 'xmly-80s', name: '80 后音悦台', frequencyLabel: '网络 FM', frequencyMhz: null, category: '经典怀旧', region: '全国', description: '青春记忆里的华语磁带与 CD 时代经典歌单', streamUrl: 'https://live.ximalaya.com/radio-first-page-app/live/2684/64.m3u8?transcode=ts', fallbackUrls: [] },
+  { id: 'asiafm-classic', name: 'AsiaFM 亚洲经典台', frequencyLabel: '网络 FM', frequencyMhz: null, category: '经典怀旧', region: '华语', description: '24 小时不间断华语怀旧经典金曲电台', streamUrl: 'https://lhttp.qingting.fm/live/5021912/64k.mp3', fallbackUrls: [] },
+
+  // 交通都市
+  { id: 'bj-traffic', name: '北京交通广播', frequencyLabel: 'FM 103.9', frequencyMhz: 103.9, category: '交通都市', region: '北京', description: '一路畅通 · 首都实时路况与王牌脱口秀广播', streamUrl: 'https://lhttp.qtfm.cn/live/336/64k.mp3', fallbackUrls: ['https://brtv-radiolive.rbc.cn/alive/fm1039.m3u8'] },
+  { id: 'sh-traffic', name: '上海交通广播', frequencyLabel: 'FM 105.7', frequencyMhz: 105.7, category: '交通都市', region: '上海', description: '申城实时交通路况、汽车生活与城市应急服务', streamUrl: 'https://lhttp-hw.qtfm.cn/live/266/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/266/64k.mp3'] },
+  { id: 'gd-yangcheng', name: '广东羊城交通台', frequencyLabel: 'FM 105.2', frequencyMhz: 105.2, category: '交通都市', region: '广东', description: '大湾区高人气粤语交通与都市资讯广播', streamUrl: 'https://lhttp.qtfm.cn/live/1262/64k.mp3', fallbackUrls: [] },
+  { id: 'sz-traffic', name: '深圳交通频率', frequencyLabel: 'FM 106.2', frequencyMhz: 106.2, category: '交通都市', region: '深圳', description: '快乐 1062 · 深圳实时路况与早晚高峰陪伴', streamUrl: 'https://lhttp.qtfm.cn/live/1272/64k.mp3', fallbackUrls: [] },
+  { id: 'zj-traffic', name: '浙江交通之声', frequencyLabel: 'FM 93.0', frequencyMhz: 93.0, category: '交通都市', region: '浙江', description: 'FM93 浙江高速与城市出行信息实时连线', streamUrl: 'https://lhttp.qtfm.cn/live/4519/64k.mp3', fallbackUrls: ['http://ali-m-l.cztv.com/channels/lantian/fm93/128k.m3u8'] },
+  { id: 'sc-traffic', name: '四川交通广播', frequencyLabel: 'FM 101.7', frequencyMhz: 101.7, category: '交通都市', region: '四川', description: '巴蜀出行指南、四川高速路况与幽默互动节目', streamUrl: 'https://lhttp.qtfm.cn/live/4886/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/4904/64k.mp3'] },
+  { id: 'cd-traffic', name: '成都交通文艺广播', frequencyLabel: 'FM 91.4', frequencyMhz: 91.4, category: '交通都市', region: '成都', description: '蓉城生活、美食地图与轻松文艺伴随广播', streamUrl: 'https://lhttp-hw.qtfm.cn/live/4891/64k.mp3', fallbackUrls: [] },
+  { id: 'hn-traffic', name: '河南交通广播', frequencyLabel: 'FM 104.1', frequencyMhz: 104.1, category: '交通都市', region: '河南', description: '中原出行伴侣 · 实时路况与民生热线直通车', streamUrl: 'https://stream.hndt.com/live/jiaotong/playlist.m3u8', fallbackUrls: [] },
+  { id: 'sx-traffic', name: '陕西交通广播', frequencyLabel: 'FM 91.6', frequencyMhz: 91.6, category: '交通都市', region: '陕西', description: '三秦畅行 916 · 西安都市路况与西北文化漫谈', streamUrl: 'https://lhttp.qtfm.cn/live/1601/64k.mp3', fallbackUrls: [] },
+  { id: 'fj-traffic', name: '福建交通广播', frequencyLabel: 'FM 100.7', frequencyMhz: 100.7, category: '交通都市', region: '福建', description: '八闽路况播报与东南沿海生活服务广播', streamUrl: 'https://lhttp.qtfm.cn/live/1733/64k.mp3', fallbackUrls: [] },
+  { id: 'ah-traffic', name: '安徽交通广播', frequencyLabel: 'FM 90.8', frequencyMhz: 90.8, category: '交通都市', region: '安徽', description: '908 徽常畅通 · 安徽高速与城市生活服务', streamUrl: 'https://lhttp.qtfm.cn/live/1949/64k.mp3', fallbackUrls: [] },
+
+  // 新闻财经
+  { id: 'bj-news', name: '北京新闻广播', frequencyLabel: 'FM 94.5', frequencyMhz: 94.5, category: '新闻财经', region: '北京', description: '京城权威时政民生新闻与深度专题访谈', streamUrl: 'https://lhttp.qtfm.cn/live/339/64k.mp3', fallbackUrls: [] },
+  { id: 'cd-econ', name: '成都经济广播', frequencyLabel: 'FM 105.6', frequencyMhz: 105.6, category: '新闻财经', region: '成都', description: '西部财经资讯、消费理财与商业前沿观察', streamUrl: 'https://lhttp-hw.qtfm.cn/live/1121/64k.mp3', fallbackUrls: [] },
+
+  // 粤语港澳
+  { id: 'gd-music', name: '广东音乐之声', frequencyLabel: 'FM 99.3', frequencyMhz: 99.3, category: '粤语港澳', region: '广东', description: '粤语流行榜、岭南音乐文化与粤港金曲直播', streamUrl: 'https://lhttp.qtfm.cn/live/1260/64k.mp3', fallbackUrls: [] },
+  { id: 'gd-zj', name: '广东珠江经济台', frequencyLabel: 'FM 97.4', frequencyMhz: 97.4, category: '粤语港澳', region: '广东', description: '粤语财经资讯、珠三角民生与经典粤曲节目', streamUrl: 'https://lhttp.qtfm.cn/live/1259/64k.mp3', fallbackUrls: [] },
+  { id: 'rthk-1', name: '香港电台第一台 RTHK 1', frequencyLabel: 'FM 92.6', frequencyMhz: 92.6, category: '粤语港澳', region: '香港', description: '香港电台粤语新闻、时事清谈与城市生活广播', streamUrl: 'https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8', fallbackUrls: [] },
+  { id: 'asiafm-canto', name: 'AsiaFM 亚洲粤语台', frequencyLabel: '网络 FM', frequencyMhz: null, category: '粤语港澳', region: '粤语', description: '24 小时纯正港乐粤语金曲与经典电影原声', streamUrl: 'http://yyt.asiafm.net:8000/asiafm', fallbackUrls: [] },
+
+  // 故事曲艺
+  { id: 'bj-art', name: '北京文艺广播', frequencyLabel: 'FM 87.6', frequencyMhz: 87.6, category: '故事曲艺', region: '北京', description: '相声小品、评书名段与轻松都市文艺夜话', streamUrl: 'https://lhttp.qtfm.cn/live/333/64k.mp3', fallbackUrls: [] },
+  { id: 'sh-story', name: '上海故事广播', frequencyLabel: 'FM 107.2', frequencyMhz: 107.2, category: '故事曲艺', region: '上海', description: '经典长篇小说连播、评话滑稽与睡前好故事', streamUrl: 'https://lhttp-hw.qtfm.cn/live/269/64k.mp3', fallbackUrls: ['https://lhttp.qtfm.cn/live/269/64k.mp3'] },
+  { id: 'ajmd-story', name: '阿基米德故事会', frequencyLabel: '网络 FM', frequencyMhz: null, category: '故事曲艺', region: '全国', description: '精品有声小说、人文传奇与夜间助眠故事电台', streamUrl: 'https://lhttp.qtfm.cn/live/20500182/64k.mp3', fallbackUrls: [] },
+  { id: 'ajmd-803', name: '刑警 803 广播剧', frequencyLabel: '网络 FM', frequencyMhz: null, category: '故事曲艺', region: '上海', description: '国民经典悬疑侦探广播剧 24 小时连播', streamUrl: 'https://rscdn.ajmide.com/r_3827/ng3827.m3u8', fallbackUrls: [] },
+  { id: 'ajmd-history', name: '历史档案电台', frequencyLabel: '网络 FM', frequencyMhz: null, category: '故事曲艺', region: '全国', description: '中外历史风云、档案解密与人文纪实讲述', streamUrl: 'https://rscdn.ajmide.com/r_3179/nglive_3179.m3u8', fallbackUrls: [] },
+  { id: 'jn-story', name: '济南故事广播', frequencyLabel: 'FM 104.3', frequencyMhz: 104.3, category: '故事曲艺', region: '山东', description: '齐鲁书场、评书相声与温情有声剧场', streamUrl: 'https://lhttp.qtfm.cn/live/1672/64k.mp3', fallbackUrls: [] },
+];
+
 let manifestCache = { mtimeMs: 0, data: null };
 let liveChannelsCache = { updatedAt: 0, manifestMtimeMs: 0, channels: [] };
 
@@ -394,168 +463,100 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (pathname === '/api/ktv') {
+    if (pathname === '/api/fm-stations') {
       const q = (reqUrl.searchParams.get('q') || '').trim();
-      const effectiveQ = q || 'Lo-Fi';
-      if (!isSafeText(effectiveQ)) return sendJson(res, 200, { tracks: [] });
-
-      const decodeHtml = (s) =>
-        String(s || '')
-          .replace(/&amp;/g, '&')
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .trim();
-
-      const mapZhQuery = (raw) => {
-        if (/华语|中文|国语/.test(raw)) return 'chinese';
-        if (/粤语|港乐/.test(raw)) return 'cantopop';
-        if (/轻音乐|纯音乐|助眠/.test(raw)) return 'ambient';
-        if (/钢琴/.test(raw)) return 'piano';
-        if (/吉他/.test(raw)) return 'guitar';
-        if (/古典|交响/.test(raw)) return 'classical';
-        if (/爵士/.test(raw)) return 'jazz';
-        if (/摇滚/.test(raw)) return 'rock';
-        if (/流行|热门/.test(raw)) return 'pop';
-        return raw;
-      };
-
-      const mapRadioTag = (raw) => {
-        const l = raw.toLowerCase();
-        if (/粤语|cantopop|beyond/.test(l)) return 'cantopop';
-        if (/华语|中文|国语|cpop|周杰伦|陈奕迅|林俊杰|邓紫棋/.test(l)) return 'cpop';
-        if (/lo-fi|lofi|轻音乐|chill/.test(l)) return 'lofi';
-        if (/钢琴|古典|piano|classical/.test(l)) return 'classical';
-        if (/爵士|jazz/.test(l)) return 'jazz';
-        if (/摇滚|rock/.test(l)) return 'rock';
-        return 'pop';
-      };
-
-      const fetchAudius = async () => {
-        const endpoint =
-          !q || q === '热门'
-            ? 'https://api.audius.co/v1/tracks/trending?limit=18&app_name=OpenTV'
-            : `https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&limit=20&app_name=OpenTV`;
-        const parsed = JSON.parse(await fetchWithTimeout(endpoint, 7500));
-        return (parsed.data || [])
-          .filter(
-            (tr) =>
-              tr.is_streamable &&
-              tr.access?.stream !== false &&
-              Number(tr.duration || 0) >= 45 &&
-              isSafeText(`${tr.title} ${tr.user?.name || ''}`)
-          )
-          .slice(0, 12)
-          .map((tr) => {
-            const direct = tr.stream?.url || '';
-            const gateway = `https://api.audius.co/v1/tracks/${encodeURIComponent(String(tr.id || ''))}/stream?app_name=OpenTV`;
-            return {
-              id: `audius_${tr.id}`,
-              title: decodeHtml(tr.title || 'Unknown Track'),
-              artist: decodeHtml(tr.user?.name || 'Audius Artist'),
-              album: decodeHtml(tr.genre || 'Audius 免费完整曲库'),
-              duration: Number(tr.duration) || 0,
-              artwork: tr.artwork?.['480x480'] || tr.artwork?.['150x150'] || '',
-              streamUrl: direct.startsWith('http') ? direct : gateway,
-              sourceKey: 'audius',
-              source: 'Audius 完整',
-              isLive: false,
-            };
-          });
-      };
-
-      const fetchOpenverse = async (provider, sourceKey, sourceLabel, limit) => {
-        const mapped = mapZhQuery(effectiveQ);
-        const catParam = provider === 'jamendo' ? '&category=music' : '';
-        const url = `https://api.openverse.org/v1/audio/?q=${encodeURIComponent(mapped)}&source=${provider}${catParam}&page_size=18`;
-        const parsed = JSON.parse(await fetchWithTimeout(url, 7500));
-        return (parsed.results || [])
-          .filter((item) => {
-            const durSec = Math.round(Number(item.duration || 0) / 1000);
-            if (!item.url?.startsWith('http') || durSec < 45) return false;
-            if (provider === 'wikimedia_audio' && !/\.(ogg|mp3|flac|wav|m4a)(\?|$)/i.test(item.url)) {
-              return false;
-            }
-            return isSafeText(`${item.title} ${item.creator || ''}`);
-          })
-          .slice(0, limit)
-          .map((item) => ({
-            id: `${sourceKey}_${item.id}`,
-            title: decodeHtml(item.title || 'Open Track'),
-            artist: decodeHtml(item.creator || sourceLabel),
-            album: `${sourceLabel}${item.license ? ` · CC ${String(item.license).toUpperCase()}` : ''}`,
-            duration: Math.round(Number(item.duration || 0) / 1000),
-            artwork: item.thumbnail || '',
-            streamUrl: item.url,
-            sourceKey,
-            source: sourceLabel,
-            isLive: false,
-          }));
-      };
-
-      const fetchRadio = async () => {
-        const tag = mapRadioTag(effectiveQ);
-        const url = `https://de1.api.radio-browser.info/json/stations/bytag/${encodeURIComponent(tag)}?limit=12&order=clickcount&reverse=true&hidebroken=true`;
-        const arr = JSON.parse(await fetchWithTimeout(url, 6500));
-        const seen = new Set();
-        return (Array.isArray(arr) ? arr : [])
-          .filter((s) => {
-            const u = (s.url_resolved || s.url || '').trim();
-            if (!u.startsWith('http') || seen.has(u) || !isSafeText(s.name)) return false;
-            seen.add(u);
-            return true;
-          })
-          .slice(0, 8)
-          .map((s) => ({
-            id: `radio_${s.stationuuid}`,
-            title: decodeHtml(s.name || 'Music Radio').replace(/\s+/g, ' '),
-            artist: [s.country, (s.tags || '').split(',').slice(0, 2).join(' / ')]
-              .filter(Boolean)
-              .join(' · ') || '24h 音乐电台',
-            album: `免登录 24h 电台${s.bitrate ? ` · ${s.bitrate}kbps` : ''}`,
-            duration: 0,
-            artwork: s.favicon || '',
-            streamUrl: (s.url_resolved || s.url || '').trim(),
-            sourceKey: 'radio',
-            source: '24h 电台',
-            isLive: true,
-          }));
-      };
-
-      const [audius, jamendo, wikimedia, radio] = await Promise.allSettled([
-        fetchAudius(),
-        fetchOpenverse('jamendo', 'jamendo', 'Jamendo 完整', 10),
-        fetchOpenverse('wikimedia_audio', 'wikimedia', '公共乐库', 6),
-        fetchRadio(),
-      ]);
-
-      const tracks = [
-        ...(audius.status === 'fulfilled' ? audius.value : []),
-        ...(jamendo.status === 'fulfilled' ? jamendo.value : []),
-        ...(wikimedia.status === 'fulfilled' ? wikimedia.value : []),
-        ...(radio.status === 'fulfilled' ? radio.value : []),
-      ];
-
-      return sendJson(res, 200, { tracks });
-    }
-
-    if (pathname === '/api/lyrics') {
-      const title = (reqUrl.searchParams.get('title') || '').trim();
-      const artist = (reqUrl.searchParams.get('artist') || '').trim();
-      if (!title) return sendJson(res, 200, { syncedLyrics: '', plainLyrics: '' });
-      const lrclibUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}${artist ? `&artist_name=${encodeURIComponent(artist)}` : ''}`;
-      try {
-        const raw = await fetchWithTimeout(lrclibUrl, 6000);
-        const list = JSON.parse(raw);
-        const best = Array.isArray(list) ? list.find((x) => x.syncedLyrics) || list[0] : null;
-        return sendJson(res, 200, {
-          syncedLyrics: best?.syncedLyrics || '',
-          plainLyrics: best?.plainLyrics || '',
-        });
-      } catch {
-        return sendJson(res, 200, { syncedLyrics: '', plainLyrics: '' });
+      const online = reqUrl.searchParams.get('online') === '1';
+      if (q && !isSafeText(q)) {
+        return sendJson(res, 200, { categories: FM_CATEGORIES, stations: [] });
       }
+
+      const cleanQ = q.toLowerCase();
+      const localMatches = cleanQ
+        ? CURATED_FM_STATIONS.filter((st) =>
+            `${st.name} ${st.frequencyLabel} ${st.region} ${st.category} ${st.description}`
+              .toLowerCase()
+              .includes(cleanQ)
+          )
+        : CURATED_FM_STATIONS;
+
+      let onlineMatches = [];
+      if (online && q) {
+        const decodeHtml = (s) =>
+          String(s || '')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .trim();
+        const parseMhz = (text) => {
+          const m = String(text || '').match(/(?:FM\s*|调频\s*)(\d{2,3}(?:\.\d)?)/i);
+          const v = m ? Number(m[1]) : NaN;
+          return Number.isFinite(v) && v >= 87.0 && v <= 108.5 ? v : null;
+        };
+        const classifyCat = (name, tags, region) => {
+          const combo = `${name} ${tags} ${region}`.toLowerCase();
+          if (/中央|cnr|cri/.test(combo)) return '国家电台';
+          if (/粤|香港|广东|珠江/.test(combo)) return '粤语港澳';
+          if (/交通|traffic/.test(combo)) return '交通都市';
+          if (/故事|文艺|评书|相声/.test(combo)) return '故事曲艺';
+          if (/怀旧|经典|oldies|classic/.test(combo)) return '经典怀旧';
+          if (/新闻|财经|经济|news/.test(combo)) return '新闻财经';
+          return '音乐调频';
+        };
+
+        const seenUrls = new Set(
+          CURATED_FM_STATIONS.flatMap((s) => [s.streamUrl, ...(s.fallbackUrls || [])])
+        );
+        const endpoints = [
+          `https://de1.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(q)}&countrycode=CN&limit=18&order=clickcount&reverse=true&hidebroken=true`,
+          `https://de1.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(q)}&countrycode=HK&limit=8&order=clickcount&reverse=true&hidebroken=true`,
+        ];
+
+        const settled = await Promise.allSettled(
+          endpoints.map(async (ep) => JSON.parse(await fetchWithTimeout(ep, 6500)))
+        );
+        for (const item of settled) {
+          if (item.status !== 'fulfilled' || !Array.isArray(item.value)) continue;
+          for (const raw of item.value) {
+            const url = (raw.url_resolved || raw.url || '').trim();
+            if (!/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+            const name = decodeHtml(raw.name || '').replace(/\s+/g, ' ').trim();
+            if (!name || !isSafeText(name)) continue;
+            seenUrls.add(url);
+            const freqMhz = parseMhz(name);
+            const region = (raw.state || '').trim() || (raw.country === 'Hong Kong' ? '香港' : '国内');
+            const tags = String(raw.tags || '')
+              .split(',')
+              .map((t) => t.trim())
+              .filter((t) => t && isSafeText(t))
+              .slice(0, 2)
+              .join(' · ');
+            const desc = [tags, raw.bitrate ? `${raw.bitrate}kbps` : '', '在线检索电台']
+              .filter(Boolean)
+              .join(' · ');
+            onlineMatches.push({
+              id: `rb_${raw.stationuuid || onlineMatches.length}`,
+              name,
+              frequencyLabel: freqMhz ? `FM ${freqMhz.toFixed(1)}` : '网络 FM',
+              frequencyMhz: freqMhz,
+              category: classifyCat(name, tags, region),
+              region,
+              description: desc,
+              streamUrl: url,
+              fallbackUrls: [],
+              isOnlineResult: true,
+            });
+            if (onlineMatches.length >= 16) break;
+          }
+          if (onlineMatches.length >= 16) break;
+        }
+      }
+
+      return sendJson(res, 200, {
+        categories: FM_CATEGORIES,
+        stations: [...localMatches, ...onlineMatches],
+      });
     }
 
     if (pathname === '/api/apk-info') {

@@ -10,8 +10,7 @@ import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
 import com.opentv.app.model.ChildLockState
 import com.opentv.app.model.DeviceDiagnostics
-import com.opentv.app.model.KtvLyricLine
-import com.opentv.app.model.KtvSong
+import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
 import com.opentv.app.model.NavTab
@@ -91,16 +90,18 @@ data class OpenTvUiState(
     val activeExternalSubtitle: SubtitleSearchItem? = null,
     val externalSubtitleCues: List<SubtitleCue> = emptyList(),
     val subtitleOffsetMs: Long = 0L,
-    // Music / Family KTV (YesPlayMusic-Style Multi-Source Online Aggregator)
-    val ktvQuery: String = "",
-    val ktvSourceFilter: String = "all",
-    val ktvSongs: List<KtvSong> = emptyList(),
-    val isSearchingKtv: Boolean = false,
-    val isResolvingKtv: Boolean = false,
-    val ktvErrorMessage: String? = null,
-    val ktvResolvedNote: String = "",
-    val activeKtvSong: KtvSong? = null,
-    val ktvLyrics: List<KtvLyricLine> = emptyList(),
+    // FM Radio (Curated Popular Chinese FM Stations + Online CN/HK Search + Sleep Timer)
+    val fmQuery: String = "",
+    val fmCategory: String = "全部",
+    val fmStations: List<FmStation> = OpenTvRepository.BUILTIN_FM_STATIONS,
+    val fmOnlineStations: List<FmStation> = emptyList(),
+    val fmFavoriteIds: Set<String> = emptySet(),
+    val activeFmStation: FmStation? = null,
+    val activeFmRouteIdx: Int = 0,
+    val isSearchingFm: Boolean = false,
+    val fmErrorMessage: String? = null,
+    val fmSleepMinutes: Int = 0,
+    val fmSleepRemainingSec: Int = 0,
     // Settings (Frameless 2-Column), Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
     val settingsCategory: SettingsCategory = SettingsCategory.PLAYBACK,
     val settings: AppSettings = AppSettings(),
@@ -143,14 +144,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var vodSearchJob: Job? = null
     private var subtitleSearchJob: Job? = null
     private var subtitleDownloadJob: Job? = null
-    private var ktvSearchJob: Job? = null
-    private var ktvResolveJob: Job? = null
+    private var fmSearchJob: Job? = null
+    private var fmSleepJob: Job? = null
     private val backExitGuard = DoubleBackExitGuard(minRepeatIntervalMs = 250L, confirmWindowMs = 3000L)
 
     init {
         val savedSettings = repo.loadSettings()
         val savedSources = repo.loadLiveSources()
         val savedFavs = repo.loadFavorites()
+        val savedFmFavs = repo.loadFmFavorites()
         val savedPin = repo.loadChildLockPin()
         val savedLastCh = repo.loadLastLiveChannelId()
         val savedVodHistory = repo.loadVodHistory()
@@ -180,6 +182,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 activeVodSiteId = initialActiveVodSite.id,
                 cloudSourceUpdatedAt = cachedManifest?.updatedAt ?: "",
                 favoriteChannelIds = savedFavs,
+                fmFavoriteIds = savedFmFavs,
                 lastWatchedChannelId = savedLastCh,
                 vodHistory = savedVodHistory,
                 recentSearches = savedSearchHistory,
@@ -385,7 +388,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         if (prevState.isFullscreenLive || prevState.isFullscreenVod) {
             exitFullscreenPlayer()
         }
-        if (tab != NavTab.LIVE && prevState.activeKtvSong == null) {
+        if (tab != NavTab.LIVE && prevState.activeFmStation == null) {
             loadedLiveUrl = null
             playerController.stop()
         }
@@ -403,8 +406,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (tab == NavTab.SETTINGS) {
             refreshDiagnostics()
-        } else if (tab == NavTab.KTV && _uiState.value.ktvSongs.isEmpty()) {
-            searchKtv("Lo-Fi")
         }
     }
 
@@ -806,26 +807,35 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         selectVodSite(next)
     }
 
-    fun playKtvNextSong() {
-        val list = filteredKtvSongs().ifEmpty { _uiState.value.ktvSongs }
-        if (list.isEmpty()) return
-        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeKtvSong?.id }
-        val next = list[(curIdx + 1) % list.size]
-        playKtvSong(next)
-    }
-
-    fun playKtvPrevSong() {
-        val list = filteredKtvSongs().ifEmpty { _uiState.value.ktvSongs }
-        if (list.isEmpty()) return
-        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeKtvSong?.id }
-        val prevIdx = if (curIdx <= 0) list.lastIndex else curIdx - 1
-        playKtvSong(list[prevIdx])
-    }
-
-    fun filteredKtvSongs(): List<KtvSong> {
+    fun filteredFmStations(): List<FmStation> {
         val st = _uiState.value
-        return if (st.ktvSourceFilter == "all" || st.ktvSourceFilter == "全部") st.ktvSongs
-        else st.ktvSongs.filter { it.source == st.ktvSourceFilter }
+        val combined = if (st.fmOnlineStations.isEmpty()) {
+            st.fmStations
+        } else {
+            st.fmStations + st.fmOnlineStations
+        }
+        return OpenTvRepository.filterFmStations(
+            stations = combined,
+            category = st.fmCategory,
+            query = st.fmQuery,
+            favoriteIds = st.fmFavoriteIds
+        )
+    }
+
+    fun playFmNextStation() {
+        val list = filteredFmStations().ifEmpty { _uiState.value.fmStations }
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeFmStation?.id }
+        val next = list[(curIdx + 1) % list.size]
+        playFmStation(next)
+    }
+
+    fun playFmPrevStation() {
+        val list = filteredFmStations().ifEmpty { _uiState.value.fmStations }
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _uiState.value.activeFmStation?.id }
+        val prevIdx = if (curIdx <= 0) list.lastIndex else curIdx - 1
+        playFmStation(list[prevIdx])
     }
 
     fun toggleFavorite(channel: LiveChannel) {
@@ -1262,101 +1272,164 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // -------------------------------------------------------------------------
-    // Music / Family KTV (YesPlayMusic-Style Free Online Multi-Source Aggregator)
+    // FM Radio (Curated Chinese FM Stations, Favorites, Online Search & Sleep Timer)
     // -------------------------------------------------------------------------
 
-    fun updateKtvQuery(q: String) {
-        _uiState.update { it.copy(ktvQuery = q) }
+    fun updateFmQuery(q: String) {
+        _uiState.update { st ->
+            st.copy(
+                fmQuery = q,
+                fmOnlineStations = if (q.isBlank()) emptyList() else st.fmOnlineStations,
+                fmErrorMessage = null
+            )
+        }
     }
 
-    fun selectKtvSourceFilter(source: String) {
-        _uiState.update { it.copy(ktvSourceFilter = source) }
+    fun clearFmQuery() {
+        fmSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                fmQuery = "",
+                fmOnlineStations = emptyList(),
+                isSearchingFm = false,
+                fmErrorMessage = null
+            )
+        }
     }
 
-    fun clearKtvQuery() {
-        _uiState.update { it.copy(ktvQuery = "") }
+    fun selectFmCategory(category: String) {
+        _uiState.update { it.copy(fmCategory = category, fmErrorMessage = null) }
     }
 
-    fun searchKtv(keyword: String) {
+    fun searchFmOnline(keyword: String) {
         val clean = keyword.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) {
+            clearFmQuery()
+            return
+        }
         if (OpenTvRepository.isUnsafeContent(clean)) {
             showToast("当前关键词受内容安全策略保护")
             return
         }
-        ktvSearchJob?.cancel()
-        ktvSearchJob = viewModelScope.launch {
+        fmSearchJob?.cancel()
+        fmSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    ktvQuery = clean,
-                    ktvSourceFilter = "all",
-                    isSearchingKtv = true
+                    fmQuery = clean,
+                    fmCategory = "全部",
+                    isSearchingFm = true,
+                    fmErrorMessage = null
                 )
             }
-            val songs = repo.searchKtvSongs(clean)
-            _uiState.update { it.copy(ktvSongs = songs, isSearchingKtv = false) }
-            if (songs.isEmpty()) showToast("未搜到「$clean」，请换个关键词试试")
+            val online = repo.searchOnlineChineseFmStations(clean)
+            _uiState.update {
+                it.copy(
+                    fmOnlineStations = online,
+                    isSearchingFm = false
+                )
+            }
+            val totalMatches = filteredFmStations().size
+            if (totalMatches == 0) {
+                showToast("未找到包含「$clean」的电台，请换个城市或频率试试")
+            } else if (online.isNotEmpty()) {
+                showToast("已为你匹配到 $totalMatches 个相关电台")
+            }
         }
     }
 
-    fun playKtvSong(song: KtvSong) {
+    fun playFmStation(station: FmStation, routeIdx: Int = 0) {
+        val routes = station.allRoutes
+        if (routes.isEmpty()) {
+            showToast("「${station.name}」暂无可用广播流")
+            return
+        }
+        val safeIdx = routeIdx.coerceIn(0, routes.lastIndex)
         loadedLiveUrl = null
-        ktvResolveJob?.cancel()
-        ktvResolveJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isResolvingKtv = true,
-                    ktvErrorMessage = null,
-                    ktvResolvedNote = ""
-                )
-            }
-            showToast("正在加载《${song.title}》...")
-            val resolved = repo.resolveKtvTrack(song)
-            val audioUrl = resolved.audioUrl
-            if (audioUrl == null) {
-                val errMsg = "《${song.title}》当前在线源暂不可用，请点击「下一首」或切换其他音源"
-                _uiState.update {
-                    it.copy(
-                        isResolvingKtv = false,
-                        ktvErrorMessage = errMsg,
-                        ktvResolvedNote = ""
-                    )
-                }
-                showToast(errMsg)
-                return@launch
-            }
-            _uiState.update {
-                it.copy(
-                    isResolvingKtv = false,
-                    ktvErrorMessage = null,
-                    ktvResolvedNote = resolved.resolvedSourceNote,
-                    activeKtvSong = song,
-                    ktvLyrics = resolved.lyrics
-                )
-            }
-            if (resolved.resolvedSourceNote.isNotBlank()) {
-                showToast(resolved.resolvedSourceNote)
-            }
-            playerController.play(
-                url = audioUrl,
-                isLive = song.isLiveStream,
-                highestQuality = true,
-                playbackRate = 1.0f
+        repo.saveLastFmStationId(station.id)
+        _uiState.update {
+            it.copy(
+                activeFmStation = station,
+                activeFmRouteIdx = safeIdx,
+                fmErrorMessage = null
             )
         }
+        playerController.play(
+            url = routes[safeIdx],
+            isLive = true,
+            highestQuality = true,
+            playbackRate = 1.0f
+        )
     }
 
-    fun stopKtv() {
-        ktvResolveJob?.cancel()
+    fun toggleFmPlayPause() {
+        val st = _uiState.value
+        val active = st.activeFmStation
+        if (active == null) {
+            val lastId = repo.loadLastFmStationId()
+            val candidate = st.fmStations.firstOrNull { it.id == lastId }
+                ?: filteredFmStations().firstOrNull()
+                ?: st.fmStations.firstOrNull()
+            if (candidate != null) playFmStation(candidate)
+            return
+        }
+        if (playerState.value.isPlaying) {
+            playerController.pause()
+        } else {
+            val routes = active.allRoutes
+            val url = routes.getOrNull(st.activeFmRouteIdx) ?: routes.firstOrNull()
+            if (url != null) {
+                playerController.play(url = url, isLive = true, highestQuality = true, playbackRate = 1.0f)
+            }
+        }
+    }
+
+    fun stopFm() {
+        fmSleepJob?.cancel()
         playerController.stop()
         _uiState.update {
             it.copy(
-                isResolvingKtv = false,
-                ktvErrorMessage = null,
-                ktvResolvedNote = "",
-                activeKtvSong = null,
-                ktvLyrics = emptyList()
+                activeFmStation = null,
+                activeFmRouteIdx = 0,
+                fmErrorMessage = null,
+                fmSleepMinutes = 0,
+                fmSleepRemainingSec = 0
             )
+        }
+    }
+
+    fun toggleFmFavorite(station: FmStation) {
+        val next = _uiState.value.fmFavoriteIds.toMutableSet()
+        val added = if (station.id in next) {
+            next.remove(station.id)
+            false
+        } else {
+            next.add(station.id)
+            true
+        }
+        repo.saveFmFavorites(next)
+        _uiState.update { it.copy(fmFavoriteIds = next) }
+        showToast(if (added) "已收藏 ${station.name}" else "已取消收藏 ${station.name}")
+    }
+
+    fun setFmSleepTimer(minutes: Int) {
+        fmSleepJob?.cancel()
+        if (minutes <= 0) {
+            _uiState.update { it.copy(fmSleepMinutes = 0, fmSleepRemainingSec = 0) }
+            showToast("已关闭 FM 定时助眠")
+            return
+        }
+        val totalSec = minutes * 60
+        _uiState.update { it.copy(fmSleepMinutes = minutes, fmSleepRemainingSec = totalSec) }
+        showToast("已开启 FM 定时关机：${minutes} 分钟后自动停止")
+        fmSleepJob = viewModelScope.launch {
+            var remaining = totalSec
+            while (remaining > 0) {
+                delay(1000L)
+                remaining -= 1
+                _uiState.update { it.copy(fmSleepRemainingSec = remaining) }
+            }
+            stopFm()
+            showToast("定时助眠时间到，已自动关闭 FM 电台")
         }
     }
 
@@ -1583,7 +1656,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
      * Layered TV Remote Back Key handling:
      * ChildLock -> ExitConfirmDialog (Back CANCELS dialog, never exits!) -> ChildLockModal ->
      * LiveMenu -> LiveDrawer/VodPanels -> VOD OSD -> FullscreenPlayer (Double-Press Back Confirm!) ->
-     * KTV -> VodDetail -> Active VOD Search -> Main-Tab Left Nav Rail.
+     * FM Radio -> VodDetail -> Active VOD Search -> Main-Tab Left Nav Rail.
      * Returns true if consumed internally; false if Activity should finish().
      */
     fun handleBackPress(): Boolean {
@@ -1629,8 +1702,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
             return true
         }
-        if (st.activeKtvSong != null) {
-            stopKtv()
+        if (st.activeFmStation != null && st.activeTab == NavTab.FM) {
+            stopFm()
             return true
         }
         if (st.selectedVodItem != null) {
@@ -1657,6 +1730,19 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 return
             }
         }
+        if (st.activeFmStation != null && st.activeTab == NavTab.FM) {
+            val station = st.activeFmStation
+            val routes = station.allRoutes
+            if (routes.size > 1 && st.activeFmRouteIdx < routes.lastIndex) {
+                val nextIdx = st.activeFmRouteIdx + 1
+                showToast("${station.name} 正在切换备用线路 (${nextIdx + 1}/${routes.size})")
+                playFmStation(station, nextIdx)
+                return
+            }
+            _uiState.update {
+                it.copy(fmErrorMessage = "「${station.name}」当前电台流暂不可用，请切换其他频率")
+            }
+        }
         TvDiagnostics.log("UI", "Playback stopped with error: $reason")
     }
 
@@ -1669,8 +1755,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 showToast("自动连播：${item.episodes[nextEp].name}")
                 playVodEpisode(item, nextEp)
             }
-        } else if (st.activeKtvSong != null && st.ktvSongs.size > 1) {
-            playKtvNextSong()
         }
     }
 

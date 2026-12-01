@@ -6,7 +6,7 @@
     <title>OpenTV — 大屏影音与电视直播</title>
     <meta
       name="description"
-      content="OpenTV 原生 Android TV 客户端与网页预览：高清电视直播、多源影视点播、在线音乐歌词与家庭护眼童锁。"
+      content="OpenTV 原生 Android TV 客户端与网页预览：高清电视直播、多源影视点播、全国热门 FM 在线电台与家庭护眼童锁。"
     />
     <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js" defer></script>
     <style>
@@ -431,67 +431,387 @@
         margin-top: 4px;
       }
 
-      /* KTV / Music layout */
-      .ktv-layout {
+      /* FM Radio Tuner Layout */
+      .fm-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
-        gap: 20px;
+        grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.35fr);
+        gap: 22px;
+        align-items: start;
       }
 
-      @media (max-width: 900px) {
-        .ktv-layout {
+      @media (max-width: 960px) {
+        .fm-layout {
           grid-template-columns: 1fr;
         }
       }
 
-      .track-list {
+      .fm-tuner-console {
+        background: radial-gradient(circle at 50% 18%, rgba(245, 158, 11, 0.14), transparent 62%), #0c0f15;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 18px;
+        padding: 22px 22px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        position: sticky;
+        top: 16px;
+      }
+
+      .fm-tuner-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        letter-spacing: 0.06em;
+      }
+
+      .fm-tuner-status {
+        font-weight: 600;
+        color: var(--accent-amber);
+      }
+
+      .fm-tuner-status.idle {
+        color: var(--text-secondary);
+      }
+
+      .fm-sleep-readout {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        color: var(--accent-amber);
+        font-weight: 600;
+      }
+
+      .fm-freq-hero {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 8px;
+        padding: 2px 0;
+      }
+
+      .fm-freq-value {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 52px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: var(--text-primary);
+      }
+
+      .fm-freq-unit {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--accent-amber);
+      }
+
+      .fm-dial-well {
+        background: #07090d;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 12px 14px 9px;
+      }
+
+      .fm-dial-track {
+        position: relative;
+        height: 44px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        padding-bottom: 1px;
+      }
+
+      .fm-dial-tick {
+        width: 1px;
+        height: 14px;
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 1px;
+      }
+
+      .fm-dial-tick.major {
+        width: 1.5px;
+        height: 26px;
+        background: rgba(255, 255, 255, 0.62);
+      }
+
+      .fm-dial-needle {
+        position: absolute;
+        top: 0;
+        bottom: -4px;
+        width: 2.5px;
+        background: var(--accent-amber);
+        border-radius: 2px;
+        box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
+        transform: translateX(-50%);
+        transition: left 360ms cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+      }
+
+      .fm-dial-needle::after {
+        content: '';
+        position: absolute;
+        bottom: -2px;
+        left: 50%;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent-amber);
+        transform: translateX(-50%);
+      }
+
+      .fm-dial-scale {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        color: rgba(154, 168, 188, 0.72);
+      }
+
+      .fm-station-meta {
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .fm-station-heading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .fm-eq-bars {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2.5px;
+        height: 15px;
+        opacity: 0;
+        transition: opacity 200ms ease;
+      }
+
+      .fm-eq-bars.playing {
+        opacity: 1;
+      }
+
+      .fm-eq-bars span {
+        width: 2.5px;
+        height: 5px;
+        border-radius: 2px;
+        background: var(--accent-amber);
+      }
+
+      .fm-eq-bars.playing span:nth-child(1) { animation: fmEq 0.75s ease-in-out infinite alternate; }
+      .fm-eq-bars.playing span:nth-child(2) { animation: fmEq 0.55s ease-in-out 0.15s infinite alternate; }
+      .fm-eq-bars.playing span:nth-child(3) { animation: fmEq 0.90s ease-in-out 0.05s infinite alternate; }
+      .fm-eq-bars.playing span:nth-child(4) { animation: fmEq 0.62s ease-in-out 0.25s infinite alternate; }
+
+      @keyframes fmEq {
+        from { height: 4px; }
+        to { height: 15px; }
+      }
+
+      .fm-station-title {
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .fm-station-sub {
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+
+      .fm-station-desc {
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: rgba(154, 168, 188, 0.82);
+        min-height: 36px;
+      }
+
+      .fm-transport {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .fm-ctrl-btn {
+        height: 42px;
+        min-width: 42px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-primary);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+      }
+
+      .fm-ctrl-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      .fm-ctrl-btn.primary {
+        height: 48px;
+        padding: 0 24px;
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+        border-color: transparent;
+        color: #0b0d12;
+        font-weight: 700;
+      }
+
+      .fm-ctrl-btn.primary:hover {
+        filter: brightness(1.08);
+      }
+
+      .fm-ctrl-btn.fav-on {
+        border-color: rgba(251, 191, 36, 0.5);
+        color: var(--accent-amber);
+        background: rgba(245, 158, 11, 0.14);
+      }
+
+      .fm-sleep-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .fm-sleep-label {
+        font-size: 12px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .fm-sleep-btns {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .fm-sleep-btn {
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text-secondary);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .fm-sleep-btn.active {
+        border-color: rgba(251, 191, 36, 0.45);
+        background: rgba(245, 158, 11, 0.18);
+        color: var(--accent-amber);
+      }
+
+      .fm-directory {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .fm-station-list {
         display: flex;
         flex-direction: column;
         gap: 8px;
+        max-height: 68vh;
+        overflow-y: auto;
+        padding-right: 4px;
       }
 
-      .track-card {
-        display: flex;
+      .fm-station-row {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) auto;
         align-items: center;
         gap: 12px;
-        padding: 10px 12px;
+        padding: 11px 14px;
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 12px;
         cursor: pointer;
+        transition: background 140ms ease, border-color 140ms ease;
       }
 
-      .track-card.active {
-        border-color: var(--accent-emerald);
-        background: rgba(52, 211, 153, 0.12);
+      .fm-station-row:hover {
+        background: var(--surface-raised);
       }
 
-      .track-art {
-        width: 48px;
-        height: 48px;
-        border-radius: 8px;
-        object-fit: cover;
-        background: #111827;
-        flex-shrink: 0;
+      .fm-station-row.active {
+        border-color: rgba(251, 191, 36, 0.52);
+        background: rgba(245, 158, 11, 0.12);
       }
 
-      .lyrics-box {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
+      .fm-row-freq {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        font-weight: 700;
+        color: #fde68a;
+        white-space: nowrap;
       }
 
-      .lyrics-scroll {
-        white-space: pre-wrap;
-        color: var(--text-secondary);
+      .fm-row-body {
+        min-width: 0;
+      }
+
+      .fm-row-name {
         font-size: 14px;
-        line-height: 1.9;
-        max-height: 52vh;
-        overflow-y: auto;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fm-row-meta {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fm-row-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .fm-onair-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--accent-amber);
+        letter-spacing: 0.04em;
+      }
+
+      .fm-fav-icon {
+        background: transparent;
+        border: none;
+        color: rgba(154, 168, 188, 0.65);
+        font-size: 16px;
+        cursor: pointer;
+        padding: 2px 4px;
+        line-height: 1;
+      }
+
+      .fm-fav-icon.on {
+        color: var(--accent-amber);
       }
 
       /* Settings cards */
@@ -585,7 +905,7 @@
         <nav class="nav-tabs" aria-label="主导航">
           <button class="nav-tab active" data-tab="live">电视直播</button>
           <button class="nav-tab" data-tab="vod">影视点播</button>
-          <button class="nav-tab" data-tab="ktv">在线音乐</button>
+          <button class="nav-tab" data-tab="fm">FM 电台</button>
           <button class="nav-tab" data-tab="settings">设置与 APK</button>
         </nav>
 
@@ -647,30 +967,81 @@
           <div class="vod-grid" id="vod-grid"></div>
         </section>
 
-        <!-- KTV / MUSIC TAB -->
-        <section class="tab-panel" id="tab-ktv">
-          <div class="toolbar">
-            <input
-              type="search"
-              id="ktv-search-input"
-              class="search-input"
-              placeholder="搜索歌名、曲风或电台（Audius · Jamendo · 公共乐库 · 24h 电台，全部免登录完整版）..."
-            />
-            <button class="btn btn-primary" id="ktv-search-btn">搜索音乐</button>
-          </div>
-          <div class="category-row" id="ktv-quick-tags" style="margin-bottom: 10px"></div>
-          <div class="category-row" id="ktv-source-filters" style="margin-bottom: 14px"></div>
-          <div class="ktv-layout">
-            <div class="track-list" id="ktv-track-list">
-              <div class="status-note">加载免登录完整版曲库中...</div>
-            </div>
-            <div class="lyrics-box">
-              <div>
-                <div class="player-title" id="ktv-now-title">未在播放</div>
-                <div class="player-sub" id="ktv-now-artist">点击左侧完整歌曲或 24h 电台开始播放</div>
+        <!-- FM RADIO TAB -->
+        <section class="tab-panel" id="tab-fm">
+          <div class="fm-layout">
+            <!-- Left: Analog-Digital FM Tuner Console -->
+            <div class="fm-tuner-console">
+              <div class="fm-tuner-top">
+                <span class="fm-tuner-status idle" id="fm-tuner-status">FM STEREO · 待机调谐</span>
+                <span class="fm-sleep-readout" id="fm-sleep-readout"></span>
               </div>
-              <audio id="ktv-audio" controls style="width: 100%"></audio>
-              <div class="lyrics-scroll" id="ktv-lyrics">暂无歌词</div>
+
+              <div class="fm-freq-hero">
+                <span class="fm-freq-value" id="fm-freq-value">101.7</span>
+                <span class="fm-freq-unit" id="fm-freq-unit">MHz</span>
+              </div>
+
+              <div class="fm-dial-well">
+                <div class="fm-dial-track" id="fm-dial-track">
+                  <div class="fm-dial-needle" id="fm-dial-needle" style="left: 69%"></div>
+                </div>
+                <div class="fm-dial-scale">
+                  <span>88</span>
+                  <span>93</span>
+                  <span>98</span>
+                  <span>103</span>
+                  <span>108</span>
+                </div>
+              </div>
+
+              <div class="fm-station-meta">
+                <div class="fm-station-heading">
+                  <div class="fm-eq-bars" id="fm-eq-bars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                  </div>
+                  <div class="fm-station-title" id="fm-now-title">上海动感 101</div>
+                </div>
+                <div class="fm-station-sub" id="fm-now-meta">上海 · 音乐调频 · 24h 实时广播</div>
+                <div class="fm-station-desc" id="fm-now-desc">点击播放或右侧挑选全国热门电台即刻调频收听</div>
+              </div>
+
+              <div class="fm-transport">
+                <button class="fm-ctrl-btn" id="fm-prev-btn" title="上一台">上一台</button>
+                <button class="fm-ctrl-btn primary" id="fm-play-btn">播放</button>
+                <button class="fm-ctrl-btn" id="fm-next-btn" title="下一台">下一台</button>
+                <button class="fm-ctrl-btn" id="fm-fav-btn" title="收藏电台">☆ 收藏</button>
+              </div>
+
+              <audio id="fm-audio" controls style="width: 100%; height: 36px"></audio>
+
+              <div class="fm-sleep-row">
+                <span class="fm-sleep-label">助眠定时关机</span>
+                <div class="fm-sleep-btns" id="fm-sleep-btns">
+                  <button class="fm-sleep-btn active" data-fm-sleep="0">关闭</button>
+                  <button class="fm-sleep-btn" data-fm-sleep="15">15 分钟</button>
+                  <button class="fm-sleep-btn" data-fm-sleep="30">30 分钟</button>
+                  <button class="fm-sleep-btn" data-fm-sleep="60">60 分钟</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Chinese FM Directory -->
+            <div class="fm-directory">
+              <div class="toolbar" style="margin-bottom: 0">
+                <input
+                  type="search"
+                  id="fm-search-input"
+                  class="search-input"
+                  placeholder="搜索城市、电台名或频率（如 上海 / 103.9 / 交通 / 粤语 / 故事）..."
+                />
+                <button class="btn btn-primary" id="fm-search-btn">全网搜台</button>
+                <button class="btn" id="fm-clear-btn">重置</button>
+              </div>
+              <div class="category-row" id="fm-categories" style="margin-bottom: 0"></div>
+              <div class="fm-station-list" id="fm-station-list">
+                <div class="status-note">正在加载国内热门 FM 电台...</div>
+              </div>
             </div>
           </div>
         </section>
@@ -744,9 +1115,10 @@
         vodSiteId: '',
         vodCategoryId: '',
         vodLoaded: false,
-        ktvLoaded: false,
+        fmLoaded: false,
         liveHls: null,
         vodHls: null,
+        fmHls: null,
         lockTimerId: null,
         lockRemainingSec: 0,
       };
@@ -797,9 +1169,9 @@
             state.vodLoaded = true;
             loadVodCatalog();
           }
-          if (tab === 'ktv' && !state.ktvLoaded) {
-            state.ktvLoaded = true;
-            loadKtvTracks('');
+          if (tab === 'fm' && !state.fmLoaded) {
+            state.fmLoaded = true;
+            loadFmStations('', false);
           }
         });
       });
@@ -1052,169 +1424,413 @@
         loadVodCatalog(document.getElementById('vod-search-input').value.trim());
       });
 
-      // KTV / Music (4 login-free full-track sources: Audius, Jamendo CC, Wikimedia, Radio Browser 24h)
-      const KTV_QUICK_TAGS = ['Lo-Fi', '华语流行', '粤语经典', 'Piano', 'Chill', 'Jazz', 'Classical', 'Rock'];
-      const KTV_SOURCES = [
-        ['all', '全部源'],
-        ['audius', 'Audius 完整'],
-        ['jamendo', 'Jamendo 完整'],
-        ['wikimedia', '公共乐库'],
-        ['radio', '24h 电台'],
-      ];
-      state.ktvTracks = [];
-      state.ktvSourceFilter = 'all';
+      // FM Radio Tuner (Curated Popular Chinese FM Stations + Online CN/HK Search + Sleep Timer)
+      state.fmCategories = ['全部', '收藏', '国家电台', '音乐调频', '经典怀旧', '交通都市', '新闻财经', '粤语港澳', '故事曲艺'];
+      state.fmStations = [];
+      state.fmOnlineStations = [];
+      state.fmCategory = '全部';
+      state.fmQuery = '';
+      state.fmActiveStation = null;
+      state.fmRouteIdx = 0;
+      state.fmSleepTimerId = null;
+      state.fmSleepRemainingSec = 0;
+      state.fmFavorites = new Set(
+        (() => {
+          try {
+            return JSON.parse(localStorage.getItem('opentv_fm_favs_v1') || '[]');
+          } catch {
+            return [];
+          }
+        })()
+      );
 
-      function formatSec(sec, isLive) {
-        if (isLive) return '24h LIVE';
-        if (!sec || sec <= 0) return '--:--';
-        const m = Math.floor(sec / 60);
-        const s = sec % 60;
-        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      function saveFmFavorites() {
+        try {
+          localStorage.setItem('opentv_fm_favs_v1', JSON.stringify([...state.fmFavorites]));
+        } catch {}
       }
 
-      function renderKtvQuickTags(activeQuery) {
-        const el = document.getElementById('ktv-quick-tags');
+      // Build graduated 41-tick FM dial once
+      (function buildFmDialTicks() {
+        const track = document.getElementById('fm-dial-track');
+        if (!track) return;
+        const needle = document.getElementById('fm-dial-needle');
+        for (let i = 0; i <= 40; i += 1) {
+          const tick = document.createElement('span');
+          tick.className = `fm-dial-tick${i % 5 === 0 ? ' major' : ''}`;
+          track.insertBefore(tick, needle);
+        }
+      })();
+
+      function getFilteredFmStations() {
+        const combined = [...state.fmStations, ...state.fmOnlineStations];
+        const q = state.fmQuery.trim().toLowerCase();
+        return combined.filter((st) => {
+          if (state.fmCategory === '收藏' && !state.fmFavorites.has(st.id)) return false;
+          if (state.fmCategory !== '全部' && state.fmCategory !== '收藏' && st.category !== state.fmCategory) {
+            return false;
+          }
+          if (!q) return true;
+          return `${st.name} ${st.frequencyLabel} ${st.region} ${st.category} ${st.description}`
+            .toLowerCase()
+            .includes(q);
+        });
+      }
+
+      function updateFmTunerDisplay(station, statusText, isPlaying) {
+        const st = station || state.fmActiveStation || getFilteredFmStations()[0] || state.fmStations[0];
+        if (!st) return;
+
+        const freqValEl = document.getElementById('fm-freq-value');
+        const freqUnitEl = document.getElementById('fm-freq-unit');
+        const needleEl = document.getElementById('fm-dial-needle');
+        const titleEl = document.getElementById('fm-now-title');
+        const metaEl = document.getElementById('fm-now-meta');
+        const descEl = document.getElementById('fm-now-desc');
+        const statusEl = document.getElementById('fm-tuner-status');
+        const eqEl = document.getElementById('fm-eq-bars');
+        const playBtn = document.getElementById('fm-play-btn');
+        const favBtn = document.getElementById('fm-fav-btn');
+
+        if (typeof st.frequencyMhz === 'number' && Number.isFinite(st.frequencyMhz)) {
+          freqValEl.textContent = st.frequencyMhz.toFixed(1);
+          freqUnitEl.textContent = 'MHz';
+          const norm = Math.max(0.02, Math.min(0.98, (st.frequencyMhz - 87.5) / (108.0 - 87.5)));
+          needleEl.style.left = `${(norm * 100).toFixed(1)}%`;
+        } else {
+          freqValEl.textContent = st.frequencyLabel || '网络 FM';
+          freqUnitEl.textContent = 'ONLINE';
+          needleEl.style.left = '50%';
+        }
+
+        titleEl.textContent = st.name;
+        metaEl.textContent = `${st.region} · ${st.category} · 24h 实时广播`;
+        descEl.textContent = st.description || '免登录 24 小时实时在线广播';
+
+        if (statusText) {
+          statusEl.textContent = statusText;
+        }
+        statusEl.classList.toggle('idle', !isPlaying);
+        eqEl.classList.toggle('playing', Boolean(isPlaying));
+        playBtn.textContent = isPlaying ? '暂停' : '播放';
+
+        const isFav = state.fmFavorites.has(st.id);
+        favBtn.textContent = isFav ? '★ 已收藏' : '☆ 收藏';
+        favBtn.classList.toggle('fav-on', isFav);
+      }
+
+      function renderFmCategories() {
+        const el = document.getElementById('fm-categories');
         clearChildren(el);
-        KTV_QUICK_TAGS.forEach((tag) => {
+        state.fmCategories.forEach((cat) => {
           const b = document.createElement('button');
-          b.className = `chip${activeQuery.toLowerCase() === tag.toLowerCase() ? ' active' : ''}`;
-          b.textContent = tag;
+          b.className = `chip${state.fmCategory === cat ? ' active' : ''}`;
+          b.textContent = cat === '收藏' && state.fmFavorites.size > 0 ? `收藏 (${state.fmFavorites.size})` : cat;
           b.addEventListener('click', () => {
-            document.getElementById('ktv-search-input').value = tag;
-            loadKtvTracks(tag);
+            state.fmCategory = cat;
+            renderFmCategories();
+            renderFmStationList();
           });
           el.appendChild(b);
         });
       }
 
-      function renderKtvSourceFilters() {
-        const el = document.getElementById('ktv-source-filters');
-        clearChildren(el);
-        const counts = {};
-        state.ktvTracks.forEach((tr) => {
-          counts[tr.sourceKey] = (counts[tr.sourceKey] || 0) + 1;
-        });
-        KTV_SOURCES.forEach(([key, label]) => {
-          const count = key === 'all' ? state.ktvTracks.length : (counts[key] || 0);
-          const b = document.createElement('button');
-          b.className = `chip${state.ktvSourceFilter === key ? ' active' : ''}`;
-          b.textContent = `${label} (${count})`;
-          b.addEventListener('click', () => {
-            state.ktvSourceFilter = key;
-            renderKtvSourceFilters();
-            renderKtvTrackList();
-          });
-          el.appendChild(b);
-        });
-      }
-
-      function renderKtvTrackList() {
-        const listEl = document.getElementById('ktv-track-list');
+      function renderFmStationList() {
+        const listEl = document.getElementById('fm-station-list');
         clearChildren(listEl);
-        const filtered =
-          state.ktvSourceFilter === 'all'
-            ? state.ktvTracks
-            : state.ktvTracks.filter((tr) => tr.sourceKey === state.ktvSourceFilter);
+        const filtered = getFilteredFmStations();
 
         if (filtered.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'status-note';
-          empty.textContent = '当前筛选下暂无曲目，请切换「全部源」或搜索其他关键词';
+          empty.textContent =
+            state.fmCategory === '收藏'
+              ? '还没有收藏电台，点击电台右侧星标即可加入收藏'
+              : '未找到匹配电台，可点击「全网搜台」检索更多国内地方频率';
           listEl.appendChild(empty);
           return;
         }
 
-        filtered.forEach((tr) => {
-          const card = document.createElement('div');
-          card.className = 'track-card';
-          const img = document.createElement('img');
-          img.className = 'track-art';
-          if (tr.artwork) img.src = tr.artwork;
-          img.alt = tr.title;
+        const fmAudio = document.getElementById('fm-audio');
+        filtered.forEach((st) => {
+          const isActive = state.fmActiveStation && state.fmActiveStation.id === st.id;
+          const isFav = state.fmFavorites.has(st.id);
 
-          const info = document.createElement('div');
-          info.style.minWidth = '0';
-          info.style.flex = '1';
-          const t = document.createElement('div');
-          t.className = 'channel-name';
-          t.textContent = tr.title;
-          const a = document.createElement('div');
-          a.className = 'vod-meta';
-          a.textContent = `${tr.artist} · ${tr.source}`;
+          const row = document.createElement('div');
+          row.className = `fm-station-row${isActive ? ' active' : ''}`;
 
-          const dur = document.createElement('span');
-          dur.className = 'channel-badge';
-          dur.textContent = formatSec(tr.duration, tr.isLive);
+          const freq = document.createElement('div');
+          freq.className = 'fm-row-freq';
+          freq.textContent = st.frequencyLabel;
 
-          info.appendChild(t);
-          info.appendChild(a);
-          card.appendChild(img);
-          card.appendChild(info);
-          card.appendChild(dur);
-          card.addEventListener('click', () => playKtvTrack(tr, card));
-          listEl.appendChild(card);
+          const body = document.createElement('div');
+          body.className = 'fm-row-body';
+          const name = document.createElement('div');
+          name.className = 'fm-row-name';
+          name.textContent = st.name;
+          const meta = document.createElement('div');
+          meta.className = 'fm-row-meta';
+          meta.textContent = `${st.region} · ${st.category} · ${st.description}`;
+          body.appendChild(name);
+          body.appendChild(meta);
+
+          const actions = document.createElement('div');
+          actions.className = 'fm-row-actions';
+          if (isActive) {
+            const onair = document.createElement('span');
+            onair.className = 'fm-onair-text';
+            onair.textContent = !fmAudio.paused ? 'ON AIR' : 'PAUSED';
+            actions.appendChild(onair);
+          }
+
+          const favBtn = document.createElement('button');
+          favBtn.className = `fm-fav-icon${isFav ? ' on' : ''}`;
+          favBtn.textContent = isFav ? '★' : '☆';
+          favBtn.title = isFav ? '取消收藏' : '收藏电台';
+          favBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleFmFavorite(st);
+          });
+          actions.appendChild(favBtn);
+
+          row.appendChild(freq);
+          row.appendChild(body);
+          row.appendChild(actions);
+          row.addEventListener('click', () => playFmStation(st, 0));
+          listEl.appendChild(row);
         });
       }
 
-      async function loadKtvTracks(q) {
-        renderKtvQuickTags(q || 'Lo-Fi');
-        const listEl = document.getElementById('ktv-track-list');
-        clearChildren(listEl);
-        const loading = document.createElement('div');
-        loading.className = 'status-note';
-        loading.textContent = q ? `正在并发聚合「${q}」免登录完整曲库...` : '正在并发聚合免登录完整曲库...';
-        listEl.appendChild(loading);
+      function toggleFmFavorite(station) {
+        if (!station) return;
+        if (state.fmFavorites.has(station.id)) {
+          state.fmFavorites.delete(station.id);
+        } else {
+          state.fmFavorites.add(station.id);
+        }
+        saveFmFavorites();
+        renderFmCategories();
+        renderFmStationList();
+        const audio = document.getElementById('fm-audio');
+        updateFmTunerDisplay(state.fmActiveStation || station, null, Boolean(state.fmActiveStation && !audio.paused));
+      }
 
+      function playFmStation(station, routeIdx = 0) {
+        if (!station) return;
+        const routes = [station.streamUrl, ...(station.fallbackUrls || [])].filter(Boolean);
+        if (routes.length === 0) return;
+        const safeIdx = Math.max(0, Math.min(routeIdx, routes.length - 1));
+        state.fmActiveStation = station;
+        state.fmRouteIdx = safeIdx;
         try {
-          const res = await fetch(`/api/ktv?q=${encodeURIComponent(q)}`);
+          localStorage.setItem('opentv_last_fm_id', station.id);
+        } catch {}
+
+        const audioEl = document.getElementById('fm-audio');
+        const url = routes[safeIdx];
+        updateFmTunerDisplay(station, 'FM STEREO · 正在连接电台...', false);
+        renderFmStationList();
+
+        if (state.fmHls) {
+          state.fmHls.destroy();
+          state.fmHls = null;
+        }
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+
+        const tryFallback = () => {
+          if (state.fmActiveStation?.id === station.id && safeIdx + 1 < routes.length) {
+            playFmStation(station, safeIdx + 1);
+          } else if (state.fmActiveStation?.id === station.id) {
+            updateFmTunerDisplay(station, 'FM STEREO · 当前流暂不可用或受跨域限制，请切换电台', false);
+          }
+        };
+
+        if (window.Hls && window.Hls.isSupported() && /\.m3u8(\?|$)/i.test(url)) {
+          const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+          state.fmHls = hls;
+          hls.loadSource(url);
+          hls.attachMedia(audioEl);
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            audioEl.play().catch(() => {});
+          });
+          hls.on(window.Hls.Events.ERROR, (_, data) => {
+            if (data.fatal) tryFallback();
+          });
+        } else {
+          audioEl.src = url;
+          audioEl.onerror = () => tryFallback();
+          audioEl.play().catch(() => {});
+        }
+      }
+
+      async function loadFmStations(q, online) {
+        const listEl = document.getElementById('fm-station-list');
+        if (online) {
+          clearChildren(listEl);
+          const loading = document.createElement('div');
+          loading.className = 'status-note';
+          loading.textContent = `正在全网检索「${q}」相关中文 FM 电台...`;
+          listEl.appendChild(loading);
+        }
+        try {
+          const url = online
+            ? `/api/fm-stations?q=${encodeURIComponent(q)}&online=1`
+            : '/api/fm-stations';
+          const res = await fetch(url);
           const data = await res.json();
-          state.ktvTracks = data.tracks || [];
-          state.ktvSourceFilter = 'all';
-          renderKtvSourceFilters();
-          renderKtvTrackList();
+          if (Array.isArray(data.categories) && data.categories.length > 0) {
+            state.fmCategories = data.categories;
+          }
+          if (online) {
+            const existingIds = new Set(state.fmStations.map((s) => s.id));
+            state.fmOnlineStations = (data.stations || []).filter((s) => !existingIds.has(s.id));
+          } else {
+            state.fmStations = data.stations || [];
+            state.fmOnlineStations = [];
+          }
+          renderFmCategories();
+          renderFmStationList();
+          if (!state.fmActiveStation && state.fmStations.length > 0) {
+            let initial = state.fmStations[0];
+            try {
+              const savedId = localStorage.getItem('opentv_last_fm_id');
+              const found = state.fmStations.find((s) => s.id === savedId);
+              if (found) initial = found;
+            } catch {}
+            updateFmTunerDisplay(initial, 'FM STEREO · 待机调谐', false);
+          }
         } catch {
           clearChildren(listEl);
           const errEl = document.createElement('div');
           errEl.className = 'status-note';
-          errEl.textContent = '音乐接口暂不可用，请稍后重试。';
+          errEl.textContent = 'FM 电台列表加载失败，请稍后重试。';
           listEl.appendChild(errEl);
         }
       }
 
-      async function playKtvTrack(tr, cardEl) {
-        document.querySelectorAll('.track-card').forEach((c) => c.classList.remove('active'));
-        cardEl.classList.add('active');
-        document.getElementById('ktv-now-title').textContent = tr.title;
-        document.getElementById('ktv-now-artist').textContent = `${tr.artist} · ${tr.source} · ${formatSec(tr.duration, tr.isLive)}`;
-        const audio = document.getElementById('ktv-audio');
-        audio.src = tr.streamUrl;
-        audio.play().catch(() => {});
+      const fmAudioEl = document.getElementById('fm-audio');
+      fmAudioEl.addEventListener('playing', () => {
+        if (state.fmActiveStation) {
+          updateFmTunerDisplay(state.fmActiveStation, 'FM STEREO · 正在直播', true);
+          renderFmStationList();
+        }
+      });
+      fmAudioEl.addEventListener('pause', () => {
+        if (state.fmActiveStation) {
+          updateFmTunerDisplay(state.fmActiveStation, 'FM STEREO · 已暂停', false);
+          renderFmStationList();
+        }
+      });
 
-        const lyricsEl = document.getElementById('ktv-lyrics');
-        if (tr.isLive) {
-          lyricsEl.textContent = '正在收听 24 小时免费在线音乐电台（免登录不中断）';
+      document.getElementById('fm-play-btn').addEventListener('click', () => {
+        if (!state.fmActiveStation) {
+          const list = getFilteredFmStations();
+          if (list.length > 0) playFmStation(list[0], 0);
           return;
         }
-        lyricsEl.textContent = '正在匹配 LRCLIB 歌词...';
-        try {
-          const res = await fetch(
-            `/api/lyrics?title=${encodeURIComponent(tr.title)}&artist=${encodeURIComponent(tr.artist)}`
-          );
-          const data = await res.json();
-          const text = (data.syncedLyrics || data.plainLyrics || '')
-            .replace(/\[\d{2}:\d{2}(?:\.\d{1,3})?\]/g, '')
-            .trim();
-          lyricsEl.textContent = text || '暂无匹配歌词（纯音乐或独立发行曲目）';
-        } catch {
-          lyricsEl.textContent = '歌词加载失败';
+        if (fmAudioEl.paused) {
+          playFmStation(state.fmActiveStation, state.fmRouteIdx);
+        } else {
+          fmAudioEl.pause();
         }
-      }
-
-      document.getElementById('ktv-search-btn').addEventListener('click', () => {
-        loadKtvTracks(document.getElementById('ktv-search-input').value.trim());
       });
-      document.getElementById('ktv-search-input').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') loadKtvTracks(e.target.value.trim());
+
+      document.getElementById('fm-prev-btn').addEventListener('click', () => {
+        const list = getFilteredFmStations();
+        if (list.length === 0) return;
+        const idx = list.findIndex((s) => s.id === state.fmActiveStation?.id);
+        const prev = list[idx <= 0 ? list.length - 1 : idx - 1];
+        playFmStation(prev, 0);
+      });
+
+      document.getElementById('fm-next-btn').addEventListener('click', () => {
+        const list = getFilteredFmStations();
+        if (list.length === 0) return;
+        const idx = list.findIndex((s) => s.id === state.fmActiveStation?.id);
+        const next = list[(idx + 1) % list.length];
+        playFmStation(next, 0);
+      });
+
+      document.getElementById('fm-fav-btn').addEventListener('click', () => {
+        const target = state.fmActiveStation || getFilteredFmStations()[0] || state.fmStations[0];
+        if (target) toggleFmFavorite(target);
+      });
+
+      document.getElementById('fm-search-input').addEventListener('input', (e) => {
+        state.fmQuery = e.target.value;
+        if (!state.fmQuery.trim()) state.fmOnlineStations = [];
+        renderFmStationList();
+      });
+
+      document.getElementById('fm-search-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const q = e.target.value.trim();
+          state.fmQuery = q;
+          if (q) {
+            state.fmCategory = '全部';
+            renderFmCategories();
+            loadFmStations(q, true);
+          }
+        }
+      });
+
+      document.getElementById('fm-search-btn').addEventListener('click', () => {
+        const q = document.getElementById('fm-search-input').value.trim();
+        state.fmQuery = q;
+        if (q) {
+          state.fmCategory = '全部';
+          renderFmCategories();
+          loadFmStations(q, true);
+        }
+      });
+
+      document.getElementById('fm-clear-btn').addEventListener('click', () => {
+        document.getElementById('fm-search-input').value = '';
+        state.fmQuery = '';
+        state.fmOnlineStations = [];
+        state.fmCategory = '全部';
+        renderFmCategories();
+        renderFmStationList();
+      });
+
+      // FM Sleep Timer
+      document.querySelectorAll('[data-fm-sleep]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = Number(btn.dataset.fmSleep) || 0;
+          document.querySelectorAll('[data-fm-sleep]').forEach((b) => b.classList.toggle('active', b === btn));
+          if (state.fmSleepTimerId) {
+            clearInterval(state.fmSleepTimerId);
+            state.fmSleepTimerId = null;
+          }
+          const readout = document.getElementById('fm-sleep-readout');
+          if (mins <= 0) {
+            state.fmSleepRemainingSec = 0;
+            readout.textContent = '';
+            return;
+          }
+          state.fmSleepRemainingSec = mins * 60;
+          const renderTick = () => {
+            const m = Math.floor(state.fmSleepRemainingSec / 60);
+            const s = state.fmSleepRemainingSec % 60;
+            readout.textContent = `定时关机 ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+          };
+          renderTick();
+          state.fmSleepTimerId = setInterval(() => {
+            state.fmSleepRemainingSec = Math.max(0, state.fmSleepRemainingSec - 1);
+            renderTick();
+            if (state.fmSleepRemainingSec === 0) {
+              clearInterval(state.fmSleepTimerId);
+              state.fmSleepTimerId = null;
+              fmAudioEl.pause();
+              readout.textContent = '定时助眠已关闭电台';
+              document.querySelectorAll('[data-fm-sleep]').forEach((b) =>
+                b.classList.toggle('active', b.dataset.fmSleep === '0')
+              );
+            }
+          }, 1000);
+        });
       });
 
       // Child lock timer
@@ -1245,7 +1861,7 @@
               clearInterval(state.lockTimerId);
               document.getElementById('live-video').pause();
               document.getElementById('vod-video').pause();
-              document.getElementById('ktv-audio').pause();
+              document.getElementById('fm-audio').pause();
               el.textContent = '护眼定时已到，已暂停所有播放';
             }
           }, 1000);

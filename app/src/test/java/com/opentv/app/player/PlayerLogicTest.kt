@@ -1,9 +1,9 @@
 package com.opentv.app.player
 
 import com.opentv.app.data.OpenTvRepository
-import com.opentv.app.model.KtvSong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -97,53 +97,39 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun `lrc parser handles multi-timestamp lines and sorts chronologically`() {
-        val raw = """
-            [ti:晴天]
-            [00:28.50][01:12.3]刮风这天我试过握着你手
-            [00:15.05]故事的小黄花
-            [00:20.00]
-        """.trimIndent()
-        val lines = OpenTvRepository.parseLrc(raw)
-        assertEquals(3, lines.size)
-        assertEquals(15_050L, lines[0].timeMs)
-        assertEquals("故事的小黄花", lines[0].text)
-        assertEquals(28_500L, lines[1].timeMs)
-        assertEquals("刮风这天我试过握着你手", lines[1].text)
-        assertEquals(72_300L, lines[2].timeMs)
-        assertEquals("刮风这天我试过握着你手", lines[2].text)
+    fun `fm frequency parser extracts valid MHz frequencies and ignores out of band values`() {
+        assertEquals(101.7f, OpenTvRepository.parseFmFrequencyMhz("上海动感101 FM101.7")!!, 0.01f)
+        assertEquals(97.4f, OpenTvRepository.parseFmFrequencyMhz("北京音乐广播 FM 97.4")!!, 0.01f)
+        assertEquals(106.1f, OpenTvRepository.parseFmFrequencyMhz("调频106.1 中国之声")!!, 0.01f)
+        assertNull(OpenTvRepository.parseFmFrequencyMhz("China Plus Radio AM 846"))
+        assertNull(OpenTvRepository.parseFmFrequencyMhz("阿基米德故事会"))
     }
 
     @Test
-    fun `ktv song source labels map login-free full-track music sources cleanly`() {
-        val sample = KtvSong(
-            id = "1",
-            source = "audius",
-            title = "T",
-            artist = "A",
-            album = "Al",
-            urlId = "u",
-            lyricId = "l"
-        )
-        assertEquals("Audius 完整", sample.copy(source = "audius").sourceLabel)
-        assertEquals("Jamendo 完整", sample.copy(source = "jamendo").sourceLabel)
-        assertEquals("公共乐库", sample.copy(source = "wikimedia").sourceLabel)
-        assertEquals("24h 电台", sample.copy(source = "radio").sourceLabel)
+    fun `builtin chinese fm catalog is non-empty, unique, safe, and uses valid stream urls`() {
+        val stations = OpenTvRepository.BUILTIN_FM_STATIONS
+        assertTrue(stations.size >= 35)
+        assertEquals(stations.size, stations.map { it.id }.toSet().size)
+        for (st in stations) {
+            assertTrue("Station ${st.id} must have http/https streamUrl", st.streamUrl.startsWith("http://") || st.streamUrl.startsWith("https://"))
+            assertFalse("Station ${st.id} must pass safety filter", OpenTvRepository.isUnsafeContent("${st.name} ${st.description}"))
+            assertTrue("Station ${st.id} category ${st.category} must exist in FM_CATEGORIES", st.category in OpenTvRepository.FM_CATEGORIES)
+        }
     }
 
     @Test
-    fun `mergeAndDedupKtvSongs deduplicates within source and preserves cross-source ordering`() {
-        val a1 = KtvSong("a1", "audius", "Sunset Lo-Fi", "Artist A", "Lo-Fi", "https://a/1", "", durationSec = 180)
-        val aDup = KtvSong("a2", "audius", "Sunset Lo-Fi", "Artist A", "Lo-Fi", "https://a/2", "", durationSec = 180)
-        val j1 = KtvSong("j1", "jamendo", "Sunset Lo-Fi", "Artist A", "Jamendo", "https://j/1", "", durationSec = 210)
-        val w1 = KtvSong("w1", "wikimedia", "Moonlight Sonata", "Beethoven", "Classical", "https://w/1", "", durationSec = 360)
-        val r1 = KtvSong("r1", "radio", "C-Pop 24h", "China", "320kbps", "https://r/1", "", isLiveStream = true)
-        val merged = OpenTvRepository.mergeAndDedupKtvSongs(
-            audius = listOf(a1, aDup),
-            jamendo = listOf(j1),
-            wikimedia = listOf(w1),
-            radio = listOf(r1)
-        )
-        assertEquals(listOf("a1", "j1", "w1", "r1"), merged.map { it.id })
+    fun `filterFmStations filters cleanly by category, favorites, and search keyword`() {
+        val stations = OpenTvRepository.BUILTIN_FM_STATIONS
+        val favorites = setOf("sh-101", "bj-traffic")
+
+        val favOnly = OpenTvRepository.filterFmStations(stations, "收藏", "", favorites)
+        assertEquals(listOf("sh-101", "bj-traffic"), favOnly.map { it.id })
+
+        val shanghai = OpenTvRepository.filterFmStations(stations, "全部", "上海", favorites)
+        assertTrue(shanghai.any { it.id == "sh-101" })
+        assertTrue(shanghai.any { it.id == "sh-loveradio" })
+
+        val traffic = OpenTvRepository.filterFmStations(stations, "交通都市", "103.9", favorites)
+        assertEquals(listOf("bj-traffic"), traffic.map { it.id })
     }
 }

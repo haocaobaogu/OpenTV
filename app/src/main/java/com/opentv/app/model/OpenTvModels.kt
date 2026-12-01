@@ -3,11 +3,11 @@ package com.opentv.app.model
 enum class NavTab(val label: String, val subtitle: String) {
     LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
     VOD("影视点播", "GitHub 云端每日优选片源 · 融合全网秒搜与高清秒播"),
-    KTV("家庭 KTV", "客厅沉浸大屏歌词 · 海量曲库实时同步"),
+    FM("FM 电台", "全国热门广播电台 · 调频刻度与定时助眠"),
     SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新");
 
     companion object {
-        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, KTV, SETTINGS)
+        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, FM, SETTINGS)
     }
 }
 
@@ -160,31 +160,25 @@ data class VodWatchRecord(
     val updatedAt: Long
 )
 
-data class KtvLyricLine(
-    val timeMs: Long,
-    val text: String
-)
-
-data class KtvSong(
+data class FmStation(
     val id: String,
-    val source: String,       // "audius" | "jamendo" | "wikimedia" | "radio"
-    val title: String,
-    val artist: String,
-    val album: String,
-    val urlId: String,        // direct full-track audio or 24h radio stream URL
-    val lyricId: String,      // optional direct LRC URL (LRCLIB is queried automatically)
-    val picUrl: String = "",
-    val durationSec: Int = 0,
+    val name: String,
+    val frequencyLabel: String,
+    val frequencyMhz: Float? = null,
+    val category: String,
+    val region: String,
+    val description: String,
+    val streamUrl: String,
     val fallbackUrls: List<String> = emptyList(),
-    val isLiveStream: Boolean = false
+    val logoUrl: String = "",
+    val isOnlineResult: Boolean = false
 ) {
-    val sourceLabel: String
-        get() = when (source) {
-            "audius" -> "Audius 完整"
-            "jamendo" -> "Jamendo 完整"
-            "wikimedia" -> "公共乐库"
-            "radio" -> "24h 电台"
-            else -> source.uppercase()
+    val allRoutes: List<String>
+        get() = buildList {
+            if (streamUrl.isNotBlank()) add(streamUrl)
+            fallbackUrls.forEach { url ->
+                if (url.isNotBlank() && url != streamUrl) add(url)
+            }
         }
 }
 

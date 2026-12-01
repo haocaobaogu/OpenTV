@@ -269,10 +269,10 @@ private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
         secondaryOrb = Color(0xFF0284C7),
         horizonWash = Color(0xFF130F21)
     )
-    NavTab.KTV -> CinemaBackdropPalette(
-        primaryOrb = Color(0xFF7C3AED),
-        secondaryOrb = Color(0xFFEC4899),
-        horizonWash = Color(0xFF160E24)
+    NavTab.FM -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFFD97706),
+        secondaryOrb = Color(0xFF0EA5E9),
+        horizonWash = Color(0xFF14110D)
     )
     NavTab.SETTINGS -> CinemaBackdropPalette(
         primaryOrb = Color(0xFF6366F1),

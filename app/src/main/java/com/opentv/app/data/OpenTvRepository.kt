@@ -4,8 +4,7 @@ import android.content.Context
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
 import com.opentv.app.model.CloudSourceManifest
-import com.opentv.app.model.KtvLyricLine
-import com.opentv.app.model.KtvSong
+import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
 import com.opentv.app.model.SubtitleSearchItem
@@ -39,9 +38,9 @@ import java.util.zip.GZIPInputStream
  * - MyTVB-inspired Live TV source sync (integrates MyTVB tv2.json direct HLS + official channel logos
  *   alongside high-speed China IPv4/IPv6 M3U sources for reliable hardware playback)
  * - TVBox MacCMS v10 JSON VOD with category discovery & infinite-scroll pagination
- * - Family KTV search, audio resolve & synced LRC lyric parsing
+ * - Popular Chinese FM Radio catalog (national, music, traffic, news, Cantonese, stories) & online CN/HK search
  * - China-accelerated version.json update check with GitHub Releases fallback
- * - SharedPreferences persistence for last watched live channel, favorites, sources & settings
+ * - SharedPreferences persistence for last watched live channel, FM favorites, sources & settings
  */
 class OpenTvRepository(context: Context) {
 
@@ -49,49 +48,480 @@ class OpenTvRepository(context: Context) {
     private val prefs = appContext.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
 
     companion object {
-        fun parseLrc(raw: String): List<KtvLyricLine> {
-            if (raw.isBlank()) return emptyList()
-            val lines = mutableListOf<KtvLyricLine>()
-            val tagRegex = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]""")
-            for (rawLine in raw.split("\n")) {
-                val matches = tagRegex.findAll(rawLine).toList()
-                if (matches.isEmpty()) continue
-                val text = rawLine.replace(tagRegex, "").trim()
-                if (text.isEmpty()) continue
-                for (m in matches) {
-                    val min = m.groupValues[1].toLongOrNull() ?: 0L
-                    val sec = m.groupValues[2].toLongOrNull() ?: 0L
-                    val msRaw = m.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-                    lines.add(KtvLyricLine((min * 60 + sec) * 1000 + msRaw, text))
-                }
-            }
-            return lines.sortedBy { it.timeMs }
+        val FM_CATEGORIES: List<String> = listOf(
+            "全部",
+            "收藏",
+            "国家电台",
+            "音乐调频",
+            "经典怀旧",
+            "交通都市",
+            "新闻财经",
+            "粤语港澳",
+            "故事曲艺"
+        )
+
+        val BUILTIN_FM_STATIONS: List<FmStation> = listOf(
+            // 国家电台
+            FmStation(
+                id = "cnr-zgzs",
+                name = "中央人民广播电台 中国之声",
+                frequencyLabel = "FM 106.1",
+                frequencyMhz = 106.1f,
+                category = "国家电台",
+                region = "全国",
+                description = "国家权威综合新闻广播 · 全天整点要闻与深度评论",
+                streamUrl = "https://ngcdn001.cnr.cn/live/zgzs/index.m3u8"
+            ),
+            FmStation(
+                id = "cnr-jjzs",
+                name = "中央人民广播电台 经济之声",
+                frequencyLabel = "FM 96.6",
+                frequencyMhz = 96.6f,
+                category = "国家电台",
+                region = "全国",
+                description = "财经资讯、宏观经济与资本市场实时播报",
+                streamUrl = "https://ngcdn002.cnr.cn/live/jjzs/index.m3u8"
+            ),
+            FmStation(
+                id = "cnr-yyzs",
+                name = "中央人民广播电台 音乐之声",
+                frequencyLabel = "FM 90.0",
+                frequencyMhz = 90.0f,
+                category = "国家电台",
+                region = "全国",
+                description = "MusicRadio 华语流行金曲与音乐榜单全天轮播",
+                streamUrl = "https://ngcdn001.cnr.cn/live/yyzs/index.m3u8"
+            ),
+            FmStation(
+                id = "cri-news",
+                name = "CRI 环球资讯广播",
+                frequencyLabel = "FM 90.5",
+                frequencyMhz = 90.5f,
+                category = "国家电台",
+                region = "全国",
+                description = "国际热点连线、环球时事与双语文化视角",
+                streamUrl = "https://sk.cri.cn/905.m3u8"
+            ),
+            FmStation(
+                id = "cri-chinaplus",
+                name = "China Plus Radio",
+                frequencyLabel = "AM 846",
+                frequencyMhz = null,
+                category = "国家电台",
+                region = "全国",
+                description = "英文综合资讯与当代生活对话电台",
+                streamUrl = "https://sk.cri.cn/am846.m3u8"
+            ),
+            FmStation(
+                id = "cctv15-audio",
+                name = "CCTV-15 音乐频道伴音",
+                frequencyLabel = "央视伴音",
+                frequencyMhz = null,
+                category = "国家电台",
+                region = "全国",
+                description = "央视音乐频道现场演播室与精选音乐伴音",
+                streamUrl = "https://piccpndali.v.myalicdn.com/audio/cctv15_2.m3u8"
+            ),
+
+            // 音乐调频
+            FmStation(
+                id = "sh-101",
+                name = "上海动感 101",
+                frequencyLabel = "FM 101.7",
+                frequencyMhz = 101.7f,
+                category = "音乐调频",
+                region = "上海",
+                description = "东方风云榜 · 华语与欧美流行热歌人气音乐台",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/274/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/274/64k.mp3")
+            ),
+            FmStation(
+                id = "bj-music",
+                name = "北京音乐广播",
+                frequencyLabel = "FM 97.4",
+                frequencyMhz = 97.4f,
+                category = "音乐调频",
+                region = "北京",
+                description = "中国歌曲排行榜与都市流行音乐直播频率",
+                streamUrl = "https://lhttp.qtfm.cn/live/332/64k.mp3"
+            ),
+            FmStation(
+                id = "sz-971",
+                name = "深圳飞扬 971",
+                frequencyLabel = "FM 97.1",
+                frequencyMhz = 97.1f,
+                category = "音乐调频",
+                region = "深圳",
+                description = "鹏城人气音乐调频 · 新歌推荐与夜色陪伴",
+                streamUrl = "https://lhttp.qtfm.cn/live/1271/64k.mp3"
+            ),
+            FmStation(
+                id = "zj-music",
+                name = "浙江音乐调频 动听 968",
+                frequencyLabel = "FM 96.8",
+                frequencyMhz = 96.8f,
+                category = "音乐调频",
+                region = "浙江",
+                description = "江南品质好音乐 · 都市轻听觉与华语流行",
+                streamUrl = "https://lhttp.qtfm.cn/live/4522/64k.mp3"
+            ),
+            FmStation(
+                id = "hn-mango",
+                name = "湖南音乐之声 芒果音乐台",
+                frequencyLabel = "FM 89.3",
+                frequencyMhz = 89.3f,
+                category = "音乐调频",
+                region = "湖南",
+                description = "活力流行热歌、综艺金曲与年轻电台互动",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/4979/64k.mp3"
+            ),
+            FmStation(
+                id = "hn-955",
+                name = "湖南金鹰 955",
+                frequencyLabel = "FM 95.5",
+                frequencyMhz = 95.5f,
+                category = "音乐调频",
+                region = "湖南",
+                description = "轻松娱乐音乐与都市生活资讯全天候广播",
+                streamUrl = "https://rscdn.ajmide.com/r_1700/nglive_1700.m3u8"
+            ),
+
+            // 经典怀旧
+            FmStation(
+                id = "sh-loveradio",
+                name = "上海 Love Radio",
+                frequencyLabel = "FM 103.7",
+                frequencyMhz = 103.7f,
+                category = "经典怀旧",
+                region = "上海",
+                description = "最爱金曲榜 · 经典华语情歌与温暖都市伴随",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/273/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/273/64k.mp3")
+            ),
+            FmStation(
+                id = "sh-947",
+                name = "上海经典 947",
+                frequencyLabel = "FM 94.7",
+                frequencyMhz = 94.7f,
+                category = "经典怀旧",
+                region = "上海",
+                description = "国内知名古典音乐频率 · 交响、室内乐与轻古典",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/267/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/267/64k.mp3")
+            ),
+            FmStation(
+                id = "js-music",
+                name = "江苏经典流行音乐广播",
+                frequencyLabel = "FM 97.5",
+                frequencyMhz = 97.5f,
+                category = "经典怀旧",
+                region = "江苏",
+                description = "跨越年代的华语怀旧老歌与经典翻唱精选",
+                streamUrl = "https://lhttp.qtfm.cn/live/4938/64k.mp3"
+            ),
+            FmStation(
+                id = "xmly-895",
+                name = "怀旧音乐广播 89.5",
+                frequencyLabel = "FM 89.5",
+                frequencyMhz = 89.5f,
+                category = "经典怀旧",
+                region = "安徽",
+                description = "80/90 年代国粤语老歌全天循环精选",
+                streamUrl = "https://live.ximalaya.com/radio-first-page-app/live/2629/64.m3u8"
+            ),
+            FmStation(
+                id = "xmly-80s",
+                name = "80 后音悦台",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "经典怀旧",
+                region = "全国",
+                description = "青春记忆里的华语磁带与 CD 时代经典歌单",
+                streamUrl = "https://live.ximalaya.com/radio-first-page-app/live/2684/64.m3u8?transcode=ts"
+            ),
+            FmStation(
+                id = "asiafm-classic",
+                name = "AsiaFM 亚洲经典台",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "经典怀旧",
+                region = "华语",
+                description = "24 小时不间断华语怀旧经典金曲电台",
+                streamUrl = "https://lhttp.qingting.fm/live/5021912/64k.mp3"
+            ),
+
+            // 交通都市
+            FmStation(
+                id = "bj-traffic",
+                name = "北京交通广播",
+                frequencyLabel = "FM 103.9",
+                frequencyMhz = 103.9f,
+                category = "交通都市",
+                region = "北京",
+                description = "一路畅通 · 首都实时路况与王牌脱口秀广播",
+                streamUrl = "https://lhttp.qtfm.cn/live/336/64k.mp3",
+                fallbackUrls = listOf("https://brtv-radiolive.rbc.cn/alive/fm1039.m3u8")
+            ),
+            FmStation(
+                id = "sh-traffic",
+                name = "上海交通广播",
+                frequencyLabel = "FM 105.7",
+                frequencyMhz = 105.7f,
+                category = "交通都市",
+                region = "上海",
+                description = "申城实时交通路况、汽车生活与城市应急服务",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/266/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/266/64k.mp3")
+            ),
+            FmStation(
+                id = "gd-yangcheng",
+                name = "广东羊城交通台",
+                frequencyLabel = "FM 105.2",
+                frequencyMhz = 105.2f,
+                category = "交通都市",
+                region = "广东",
+                description = "大湾区高人气粤语交通与都市资讯广播",
+                streamUrl = "https://lhttp.qtfm.cn/live/1262/64k.mp3"
+            ),
+            FmStation(
+                id = "sz-traffic",
+                name = "深圳交通频率",
+                frequencyLabel = "FM 106.2",
+                frequencyMhz = 106.2f,
+                category = "交通都市",
+                region = "深圳",
+                description = "快乐 1062 · 深圳实时路况与早晚高峰陪伴",
+                streamUrl = "https://lhttp.qtfm.cn/live/1272/64k.mp3"
+            ),
+            FmStation(
+                id = "zj-traffic",
+                name = "浙江交通之声",
+                frequencyLabel = "FM 93.0",
+                frequencyMhz = 93.0f,
+                category = "交通都市",
+                region = "浙江",
+                description = "FM93 浙江高速与城市出行信息实时连线",
+                streamUrl = "https://lhttp.qtfm.cn/live/4519/64k.mp3",
+                fallbackUrls = listOf("http://ali-m-l.cztv.com/channels/lantian/fm93/128k.m3u8")
+            ),
+            FmStation(
+                id = "sc-traffic",
+                name = "四川交通广播",
+                frequencyLabel = "FM 101.7",
+                frequencyMhz = 101.7f,
+                category = "交通都市",
+                region = "四川",
+                description = "巴蜀出行指南、四川高速路况与幽默互动节目",
+                streamUrl = "https://lhttp.qtfm.cn/live/4886/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/4904/64k.mp3")
+            ),
+            FmStation(
+                id = "cd-traffic",
+                name = "成都交通文艺广播",
+                frequencyLabel = "FM 91.4",
+                frequencyMhz = 91.4f,
+                category = "交通都市",
+                region = "成都",
+                description = "蓉城生活、美食地图与轻松文艺伴随广播",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/4891/64k.mp3"
+            ),
+            FmStation(
+                id = "hn-traffic",
+                name = "河南交通广播",
+                frequencyLabel = "FM 104.1",
+                frequencyMhz = 104.1f,
+                category = "交通都市",
+                region = "河南",
+                description = "中原出行伴侣 · 实时路况与民生热线直通车",
+                streamUrl = "https://stream.hndt.com/live/jiaotong/playlist.m3u8"
+            ),
+            FmStation(
+                id = "sx-traffic",
+                name = "陕西交通广播",
+                frequencyLabel = "FM 91.6",
+                frequencyMhz = 91.6f,
+                category = "交通都市",
+                region = "陕西",
+                description = "三秦畅行 916 · 西安都市路况与西北文化漫谈",
+                streamUrl = "https://lhttp.qtfm.cn/live/1601/64k.mp3"
+            ),
+            FmStation(
+                id = "fj-traffic",
+                name = "福建交通广播",
+                frequencyLabel = "FM 100.7",
+                frequencyMhz = 100.7f,
+                category = "交通都市",
+                region = "福建",
+                description = "八闽路况播报与东南沿海生活服务广播",
+                streamUrl = "https://lhttp.qtfm.cn/live/1733/64k.mp3"
+            ),
+            FmStation(
+                id = "ah-traffic",
+                name = "安徽交通广播",
+                frequencyLabel = "FM 90.8",
+                frequencyMhz = 90.8f,
+                category = "交通都市",
+                region = "安徽",
+                description = "908 徽常畅通 · 安徽高速与城市生活服务",
+                streamUrl = "https://lhttp.qtfm.cn/live/1949/64k.mp3"
+            ),
+
+            // 新闻财经
+            FmStation(
+                id = "bj-news",
+                name = "北京新闻广播",
+                frequencyLabel = "FM 94.5",
+                frequencyMhz = 94.5f,
+                category = "新闻财经",
+                region = "北京",
+                description = "京城权威时政民生新闻与深度专题访谈",
+                streamUrl = "https://lhttp.qtfm.cn/live/339/64k.mp3"
+            ),
+            FmStation(
+                id = "cd-econ",
+                name = "成都经济广播",
+                frequencyLabel = "FM 105.6",
+                frequencyMhz = 105.6f,
+                category = "新闻财经",
+                region = "成都",
+                description = "西部财经资讯、消费理财与商业前沿观察",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/1121/64k.mp3"
+            ),
+
+            // 粤语港澳
+            FmStation(
+                id = "gd-music",
+                name = "广东音乐之声",
+                frequencyLabel = "FM 99.3",
+                frequencyMhz = 99.3f,
+                category = "粤语港澳",
+                region = "广东",
+                description = "粤语流行榜、岭南音乐文化与粤港金曲直播",
+                streamUrl = "https://lhttp.qtfm.cn/live/1260/64k.mp3"
+            ),
+            FmStation(
+                id = "gd-zj",
+                name = "广东珠江经济台",
+                frequencyLabel = "FM 97.4",
+                frequencyMhz = 97.4f,
+                category = "粤语港澳",
+                region = "广东",
+                description = "粤语财经资讯、珠三角民生与经典粤曲节目",
+                streamUrl = "https://lhttp.qtfm.cn/live/1259/64k.mp3"
+            ),
+            FmStation(
+                id = "rthk-1",
+                name = "香港电台第一台 RTHK 1",
+                frequencyLabel = "FM 92.6",
+                frequencyMhz = 92.6f,
+                category = "粤语港澳",
+                region = "香港",
+                description = "香港电台粤语新闻、时事清谈与城市生活广播",
+                streamUrl = "https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8"
+            ),
+            FmStation(
+                id = "asiafm-canto",
+                name = "AsiaFM 亚洲粤语台",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "粤语港澳",
+                region = "粤语",
+                description = "24 小时纯正港乐粤语金曲与经典电影原声",
+                streamUrl = "http://yyt.asiafm.net:8000/asiafm"
+            ),
+
+            // 故事曲艺
+            FmStation(
+                id = "bj-art",
+                name = "北京文艺广播",
+                frequencyLabel = "FM 87.6",
+                frequencyMhz = 87.6f,
+                category = "故事曲艺",
+                region = "北京",
+                description = "相声小品、评书名段与轻松都市文艺夜话",
+                streamUrl = "https://lhttp.qtfm.cn/live/333/64k.mp3"
+            ),
+            FmStation(
+                id = "sh-story",
+                name = "上海故事广播",
+                frequencyLabel = "FM 107.2",
+                frequencyMhz = 107.2f,
+                category = "故事曲艺",
+                region = "上海",
+                description = "经典长篇小说连播、评话滑稽与睡前好故事",
+                streamUrl = "https://lhttp-hw.qtfm.cn/live/269/64k.mp3",
+                fallbackUrls = listOf("https://lhttp.qtfm.cn/live/269/64k.mp3")
+            ),
+            FmStation(
+                id = "ajmd-story",
+                name = "阿基米德故事会",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "故事曲艺",
+                region = "全国",
+                description = "精品有声小说、人文传奇与夜间助眠故事电台",
+                streamUrl = "https://lhttp.qtfm.cn/live/20500182/64k.mp3"
+            ),
+            FmStation(
+                id = "ajmd-803",
+                name = "刑警 803 广播剧",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "故事曲艺",
+                region = "上海",
+                description = "国民经典悬疑侦探广播剧 24 小时连播",
+                streamUrl = "https://rscdn.ajmide.com/r_3827/ng3827.m3u8"
+            ),
+            FmStation(
+                id = "ajmd-history",
+                name = "历史档案电台",
+                frequencyLabel = "网络 FM",
+                frequencyMhz = null,
+                category = "故事曲艺",
+                region = "全国",
+                description = "中外历史风云、档案解密与人文纪实讲述",
+                streamUrl = "https://rscdn.ajmide.com/r_3179/nglive_3179.m3u8"
+            ),
+            FmStation(
+                id = "jn-story",
+                name = "济南故事广播",
+                frequencyLabel = "FM 104.3",
+                frequencyMhz = 104.3f,
+                category = "故事曲艺",
+                region = "山东",
+                description = "齐鲁书场、评书相声与温情有声剧场",
+                streamUrl = "https://lhttp.qtfm.cn/live/1672/64k.mp3"
+            )
+        )
+
+        fun parseFmFrequencyMhz(text: String): Float? {
+            val fmMatch = Regex("""(?i)(?:FM\s*|调频\s*)(\d{2,3}(?:\.\d)?)""").find(text)
+            val raw = fmMatch?.groupValues?.getOrNull(1)?.toFloatOrNull()
+            if (raw != null && raw in 87.0f..108.5f) return raw
+            return null
         }
 
-        fun mergeAndDedupKtvSongs(
-            audius: List<KtvSong>,
-            jamendo: List<KtvSong>,
-            wikimedia: List<KtvSong>,
-            radio: List<KtvSong>
-        ): List<KtvSong> {
-            val merged = mutableListOf<KtvSong>()
-            val seenKeys = HashSet<String>()
-            fun addUnique(list: List<KtvSong>, maxTake: Int) {
-                var added = 0
-                for (s in list) {
-                    if (added >= maxTake) break
-                    val dedupKey = "${s.source}|${s.title.trim().lowercase()}|${s.artist.trim().lowercase()}"
-                    if (seenKeys.add(dedupKey)) {
-                        merged.add(s)
-                        added++
-                    }
+        fun filterFmStations(
+            stations: List<FmStation>,
+            category: String,
+            query: String,
+            favoriteIds: Set<String>
+        ): List<FmStation> {
+            val cleanQ = query.trim().lowercase(Locale.US)
+            return stations.filter { st ->
+                val catOk = when (category) {
+                    "全部", "" -> true
+                    "收藏" -> st.id in favoriteIds
+                    else -> st.category == category
                 }
+                if (!catOk) return@filter false
+                if (cleanQ.isEmpty()) return@filter true
+                st.name.lowercase(Locale.US).contains(cleanQ) ||
+                    st.frequencyLabel.lowercase(Locale.US).contains(cleanQ) ||
+                    st.region.lowercase(Locale.US).contains(cleanQ) ||
+                    st.category.lowercase(Locale.US).contains(cleanQ) ||
+                    st.description.lowercase(Locale.US).contains(cleanQ)
             }
-            addUnique(audius, 12)
-            addUnique(jamendo, 12)
-            addUnique(wikimedia, 8)
-            addUnique(radio, 10)
-            return merged
         }
 
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
@@ -388,6 +818,19 @@ class OpenTvRepository(context: Context) {
 
     fun saveDisabledVodSiteIds(ids: Set<String>) {
         prefs.edit().putStringSet("disabled_vod_sites", ids).apply()
+    }
+
+    fun loadFmFavorites(): Set<String> =
+        prefs.getStringSet("fm_favorites_v1", emptySet())?.toSet() ?: emptySet()
+
+    fun saveFmFavorites(ids: Set<String>) {
+        prefs.edit().putStringSet("fm_favorites_v1", ids).apply()
+    }
+
+    fun loadLastFmStationId(): String? = prefs.getString("last_fm_station_id", null)
+
+    fun saveLastFmStationId(id: String) {
+        prefs.edit().putString("last_fm_station_id", id).apply()
     }
 
     // -------------------------------------------------------------------------
@@ -1059,35 +1502,8 @@ class OpenTvRepository(context: Context) {
     }
 
     // -------------------------------------------------------------------------
-    // 3. Free Online Multi-Source Music Aggregator (Meting + Audius + iTunes + LRCLIB)
-    //    Zero self-hosting required; automatic playable-stream probing & lyrics failover
+    // 3. Popular Chinese FM Radio Online Discovery (Curated Builtin + Radio Browser CN/HK)
     // -------------------------------------------------------------------------
-
-    data class ResolvedMusicTrack(
-        val audioUrl: String?,
-        val lyrics: List<KtvLyricLine>,
-        val resolvedSourceNote: String = ""
-    )
-
-    suspend fun searchKtvSongs(keyword: String): List<KtvSong> = withContext(Dispatchers.IO) {
-        val clean = keyword.trim()
-        if (clean.isEmpty() || isUnsafeContent(clean)) return@withContext emptyList()
-        val encoded = URLEncoder.encode(clean, "UTF-8")
-
-        coroutineScope {
-            val audiusDeferred = async { searchAudiusSongs(clean, encoded) }
-            val jamendoDeferred = async { searchOpenverseAudio(clean, encoded, source = "jamendo", maxTake = 12) }
-            val wikimediaDeferred = async { searchOpenverseAudio(clean, encoded, source = "wikimedia_audio", maxTake = 8) }
-            val radioDeferred = async { searchRadioBrowserStations(clean) }
-
-            mergeAndDedupKtvSongs(
-                audius = audiusDeferred.await(),
-                jamendo = jamendoDeferred.await(),
-                wikimedia = wikimediaDeferred.await(),
-                radio = radioDeferred.await()
-            )
-        }
-    }
 
     private fun decodeHtmlEntities(raw: String): String = raw
         .replace("&amp;", "&")
@@ -1097,347 +1513,85 @@ class OpenTvRepository(context: Context) {
         .replace("&gt;", ">")
         .trim()
 
-    private fun buildAudiusMirrorUrls(streamUrl: String, mirrorsArr: JSONArray?): List<String> {
-        val parsed = runCatching { URL(streamUrl) }.getOrNull() ?: return emptyList()
-        val suffix = buildString {
-            append(parsed.path.orEmpty())
-            if (!parsed.query.isNullOrBlank()) append("?${parsed.query}")
-        }
-        if (suffix.isBlank()) return emptyList()
-        val list = mutableListOf<String>()
-        if (mirrorsArr != null) {
-            for (i in 0 until mirrorsArr.length().coerceAtMost(4)) {
-                val origin = mirrorsArr.optString(i, "").trim().trimEnd('/')
-                if (origin.startsWith("http://") || origin.startsWith("https://")) {
-                    val candidate = "$origin$suffix"
-                    if (candidate != streamUrl) list.add(candidate)
-                }
-            }
-        }
-        return list
-    }
-
-    private fun searchAudiusSongs(rawQuery: String, encodedQuery: String): List<KtvSong> = runCatching {
-        val useTrending = rawQuery == "热门" || rawQuery.equals("trending", ignoreCase = true)
-        val url = if (useTrending) {
-            "https://api.audius.co/v1/tracks/trending?limit=24&app_name=OpenTV"
-        } else {
-            "https://api.audius.co/v1/tracks/search?query=$encodedQuery&limit=24&app_name=OpenTV"
-        }
-        val text = httpGetText(url, timeoutMs = 7500, maxBytes = 1024 * 1024)
-        val root = JSONObject(text.trim())
-        val data = root.optJSONArray("data") ?: return@runCatching emptyList()
-        val list = mutableListOf<KtvSong>()
-        for (i in 0 until data.length().coerceAtMost(24)) {
-            val o = data.optJSONObject(i) ?: continue
-            // Strictly require full-length (>=45s) streamable tracks with free public access
-            if (!o.optBoolean("is_streamable", false)) continue
-            val accessObj = o.optJSONObject("access")
-            if (accessObj != null && !accessObj.optBoolean("stream", true)) continue
-            val duration = o.optInt("duration", 0).coerceAtLeast(0)
-            if (duration < 45) continue
-
-            val trackId = o.optString("id", "").trim()
-            val title = decodeHtmlEntities(o.optString("title", ""))
-            val userObj = o.optJSONObject("user")
-            val artist = decodeHtmlEntities(userObj?.optString("name", "").orEmpty()).ifBlank { "Audius Artist" }
-            val genre = decodeHtmlEntities(o.optString("genre", ""))
-            val artObj = o.optJSONObject("artwork")
-            val pic = artObj?.optString("480x480", "")?.trim().orEmpty()
-                .ifBlank { artObj?.optString("150x150", "")?.trim().orEmpty() }
-            if (trackId.isEmpty() || title.isEmpty()) continue
-            if (isUnsafeContent("$title $artist")) continue
-
-            val streamObj = o.optJSONObject("stream")
-            val directStream = streamObj?.optString("url", "")?.trim().orEmpty()
-            val gatewayStream = "https://api.audius.co/v1/tracks/${URLEncoder.encode(trackId, "UTF-8")}/stream?app_name=OpenTV"
-            val primaryUrl = if (directStream.startsWith("http")) directStream else gatewayStream
-            val fallbacks = buildList {
-                if (directStream.startsWith("http")) {
-                    addAll(buildAudiusMirrorUrls(directStream, streamObj?.optJSONArray("mirrors")))
-                    add(gatewayStream)
-                }
-            }
-
-            list.add(
-                KtvSong(
-                    id = "audius_$trackId",
-                    source = "audius",
-                    title = title,
-                    artist = artist,
-                    album = genre.ifBlank { "Audius 免费完整曲库" },
-                    urlId = primaryUrl,
-                    lyricId = "",
-                    picUrl = pic,
-                    durationSec = duration,
-                    fallbackUrls = fallbacks
-                )
-            )
-            if (list.size >= 12) break
-        }
-        list
-    }.onFailure { err ->
-        if (err is CancellationException) throw err
-        TvDiagnostics.log("MUSIC", "Audius search failed: ${err.message}")
-    }.getOrDefault(emptyList())
-
-    private fun mapChineseMusicKeyword(rawQuery: String): String {
-        val q = rawQuery.trim()
-        return when {
-            q.contains("华语") || q.contains("中文") || q.contains("国语") -> "chinese"
-            q.contains("粤语") || q.contains("港乐") -> "cantopop"
-            q.contains("轻音乐") || q.contains("纯音乐") || q.contains("助眠") -> "ambient"
-            q.contains("钢琴") -> "piano"
-            q.contains("吉他") -> "guitar"
-            q.contains("古典") || q.contains("交响") -> "classical"
-            q.contains("爵士") -> "jazz"
-            q.contains("摇滚") -> "rock"
-            q.contains("流行") || q.contains("热门") -> "pop"
-            q.contains("电子") -> "electronic"
-            else -> q
-        }
-    }
-
-    private fun searchOpenverseAudio(
-        rawQuery: String,
-        encodedQuery: String,
-        source: String,
-        maxTake: Int
-    ): List<KtvSong> = runCatching {
-        val mapped = mapChineseMusicKeyword(rawQuery)
-        val qEnc = if (mapped == rawQuery) encodedQuery else URLEncoder.encode(mapped, "UTF-8")
-        val catParam = if (source == "jamendo") "&category=music" else ""
-        val url = "https://api.openverse.org/v1/audio/?q=$qEnc&source=$source$catParam&page_size=20"
-        val text = httpGetText(url, timeoutMs = 7500, maxBytes = 1024 * 1024)
-        val root = JSONObject(text.trim())
-        val results = root.optJSONArray("results") ?: return@runCatching emptyList()
-        val list = mutableListOf<KtvSong>()
-        val sourceKey = if (source == "jamendo") "jamendo" else "wikimedia"
-        for (i in 0 until results.length()) {
-            val o = results.optJSONObject(i) ?: continue
-            val audioUrl = o.optString("url", "").trim()
-            if (!audioUrl.startsWith("http")) continue
-            val durationMs = o.optLong("duration", 0L)
-            val durationSec = (durationMs / 1000L).toInt().coerceAtLeast(0)
-            // Strictly reject short clips/previews (< 45s)
-            if (durationSec < 45) continue
-
-            if (sourceKey == "wikimedia") {
-                val lowerUrl = audioUrl.lowercase()
-                val isPlayableAudio = lowerUrl.endsWith(".ogg") ||
-                    lowerUrl.endsWith(".mp3") ||
-                    lowerUrl.endsWith(".flac") ||
-                    lowerUrl.endsWith(".wav") ||
-                    lowerUrl.endsWith(".m4a")
-                if (!isPlayableAudio) continue
-            }
-
-            val id = o.optString("id", "").trim().ifBlank { "${sourceKey}_$i" }
-            val title = decodeHtmlEntities(o.optString("title", ""))
-            val artist = decodeHtmlEntities(o.optString("creator", "")).ifBlank {
-                if (sourceKey == "jamendo") "Jamendo CC" else "Wikimedia Commons"
-            }
-            val license = o.optString("license", "").uppercase().let { if (it.isNotBlank()) "CC $it" else "" }
-            val album = if (sourceKey == "jamendo") {
-                listOf("Jamendo 免费完整版", license).filter { it.isNotBlank() }.joinToString(" · ")
-            } else {
-                listOf("公共领域完整乐库", license).filter { it.isNotBlank() }.joinToString(" · ")
-            }
-            val thumb = o.optString("thumbnail", "").trim()
-            if (title.isEmpty() || isUnsafeContent("$title $artist")) continue
-
-            list.add(
-                KtvSong(
-                    id = "${sourceKey}_$id",
-                    source = sourceKey,
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    urlId = audioUrl,
-                    lyricId = "",
-                    picUrl = thumb,
-                    durationSec = durationSec
-                )
-            )
-            if (list.size >= maxTake) break
-        }
-        list
-    }.onFailure { err ->
-        if (err is CancellationException) throw err
-        TvDiagnostics.log("MUSIC", "Openverse($source) search failed: ${err.message}")
-    }.getOrDefault(emptyList())
-
-    private fun mapRadioTag(rawQuery: String): String {
-        val q = rawQuery.trim().lowercase()
-        return when {
-            q.contains("粤语") || q.contains("cantopop") || q.contains("beyond") -> "cantopop"
-            q.contains("华语") || q.contains("中文") || q.contains("国语") || q.contains("cpop") ||
-                q.contains("周杰伦") || q.contains("陈奕迅") || q.contains("林俊杰") || q.contains("邓紫棋") -> "cpop"
-            q.contains("lo-fi") || q.contains("lofi") || q.contains("轻音乐") || q.contains("chill") -> "lofi"
-            q.contains("钢琴") || q.contains("古典") || q.contains("piano") || q.contains("classical") -> "classical"
-            q.contains("爵士") || q.contains("jazz") -> "jazz"
-            q.contains("摇滚") || q.contains("rock") -> "rock"
-            else -> "pop"
-        }
-    }
-
-    private fun searchRadioBrowserStations(rawQuery: String): List<KtvSong> = runCatching {
-        val tag = mapRadioTag(rawQuery)
+    suspend fun searchOnlineChineseFmStations(keyword: String): List<FmStation> = withContext(Dispatchers.IO) {
+        val clean = keyword.trim()
+        if (clean.isEmpty() || isUnsafeContent(clean)) return@withContext emptyList()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
         val endpoints = listOf(
-            "https://de1.api.radio-browser.info/json/stations/bytag/${URLEncoder.encode(tag, "UTF-8")}?limit=12&order=clickcount&reverse=true&hidebroken=true",
-            "https://de1.api.radio-browser.info/json/stations/search?name=${URLEncoder.encode(rawQuery, "UTF-8")}&limit=8&order=clickcount&reverse=true&hidebroken=true"
+            "https://de1.api.radio-browser.info/json/stations/search?name=$encoded&countrycode=CN&limit=18&order=clickcount&reverse=true&hidebroken=true",
+            "https://de1.api.radio-browser.info/json/stations/search?name=$encoded&countrycode=HK&limit=8&order=clickcount&reverse=true&hidebroken=true"
         )
-        val seenUrls = HashSet<String>()
-        val list = mutableListOf<KtvSong>()
+        val builtinUrls = BUILTIN_FM_STATIONS.flatMap { it.allRoutes }.toHashSet()
+        val seenUrls = HashSet<String>(builtinUrls)
+        val out = mutableListOf<FmStation>()
+
         for (ep in endpoints) {
             val arr = runCatching {
                 JSONArray(httpGetText(ep, timeoutMs = 6500, maxBytes = 512 * 1024).trim())
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                TvDiagnostics.log("FM", "RadioBrowser search failed: ${err.message}")
             }.getOrNull() ?: continue
+
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val streamUrl = o.optString("url_resolved", "").trim()
                     .ifBlank { o.optString("url", "").trim() }
-                if (!streamUrl.startsWith("http") || !seenUrls.add(streamUrl)) continue
+                if (!streamUrl.startsWith("http://") && !streamUrl.startsWith("https://")) continue
+                if (!seenUrls.add(streamUrl)) continue
                 val name = decodeHtmlEntities(o.optString("name", "")).replace(Regex("\\s+"), " ").trim()
                 if (name.isEmpty() || isUnsafeContent(name)) continue
-                val bitrate = o.optInt("bitrate", 0)
+                val state = o.optString("state", "").trim()
                 val country = o.optString("country", "").trim()
-                val tags = o.optString("tags", "").split(",").map { it.trim() }.filter { it.isNotBlank() }.take(2).joinToString(" / ")
-                val favicon = o.optString("favicon", "").trim()
+                val tags = o.optString("tags", "")
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() && !isUnsafeContent(it) }
+                    .take(2)
+                    .joinToString(" · ")
+                val bitrate = o.optInt("bitrate", 0)
+                val freqMhz = parseFmFrequencyMhz(name)
+                val freqLabel = if (freqMhz != null) String.format(Locale.US, "FM %.1f", freqMhz) else "网络 FM"
+                val region = state.ifBlank { if (country.equals("Hong Kong", true)) "香港" else "国内" }
+                val desc = buildList {
+                    if (tags.isNotBlank()) add(tags)
+                    if (bitrate > 0) add("${bitrate}kbps")
+                    add("在线检索电台")
+                }.joinToString(" · ")
                 val uuid = o.optString("stationuuid", "").trim().ifBlank { "${name.hashCode()}_$i" }
-                val bitrateLabel = if (bitrate > 0) "${bitrate}kbps" else "24h 直播"
-                list.add(
-                    KtvSong(
-                        id = "radio_$uuid",
-                        source = "radio",
-                        title = name,
-                        artist = listOf(country, tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "24h 在线音乐电台" },
-                        album = "免登录免费电台 · $bitrateLabel",
-                        urlId = streamUrl,
-                        lyricId = "",
-                        picUrl = favicon,
-                        durationSec = 0,
-                        isLiveStream = true
+                out.add(
+                    FmStation(
+                        id = "rb_$uuid",
+                        name = name,
+                        frequencyLabel = freqLabel,
+                        frequencyMhz = freqMhz,
+                        category = classifyOnlineFmCategory(name, tags, region),
+                        region = region,
+                        description = desc,
+                        streamUrl = streamUrl,
+                        logoUrl = o.optString("favicon", "").trim(),
+                        isOnlineResult = true
                     )
                 )
-                if (list.size >= 10) break
+                if (out.size >= 16) break
             }
-            if (list.size >= 10) break
+            if (out.size >= 16) break
         }
-        list
-    }.onFailure { err ->
-        if (err is CancellationException) throw err
-        TvDiagnostics.log("MUSIC", "RadioBrowser search failed: ${err.message}")
-    }.getOrDefault(emptyList())
-
-    suspend fun resolveKtvTrack(song: KtvSong): ResolvedMusicTrack = withContext(Dispatchers.IO) {
-        coroutineScope {
-            val lyricsDeferred = async {
-                if (song.isLiveStream) emptyList() else fetchSyncedLyrics(song)
-            }
-            val audioDeferred = async { resolvePlayableAudio(song) }
-            val (audioUrl, note) = audioDeferred.await()
-            val lyrics = lyricsDeferred.await()
-            if (audioUrl == null) {
-                TvDiagnostics.log("MUSIC_ERR", "Free audio stream unavailable for ${song.title} (${song.source})")
-            }
-            ResolvedMusicTrack(audioUrl = audioUrl, lyrics = lyrics, resolvedSourceNote = note)
-        }
+        out
     }
 
-    private fun resolvePlayableAudio(song: KtvSong): Pair<String?, String> {
-        val candidates = buildList {
-            if (song.urlId.startsWith("http")) add(song.urlId)
-            addAll(song.fallbackUrls.filter { it.startsWith("http") })
-        }.distinct()
-
-        val label = when (song.source) {
-            "audius" -> "Audius 免登录完整版"
-            "jamendo" -> "Jamendo CC 完整版"
-            "wikimedia" -> "公共乐库完整版"
-            "radio" -> "24h 免费音乐电台"
-            else -> "${song.sourceLabel} 完整音源"
+    private fun classifyOnlineFmCategory(name: String, tags: String, region: String): String {
+        val combo = "$name $tags $region".lowercase(Locale.US)
+        return when {
+            combo.contains("中央") || combo.contains("cnr") || combo.contains("cri") -> "国家电台"
+            combo.contains("粤") || combo.contains("香港") || combo.contains("广东") || combo.contains("珠江") -> "粤语港澳"
+            combo.contains("交通") || combo.contains("traffic") -> "交通都市"
+            combo.contains("故事") || combo.contains("文艺") || combo.contains("评书") || combo.contains("相声") -> "故事曲艺"
+            combo.contains("怀旧") || combo.contains("经典") || combo.contains("oldies") || combo.contains("classic") -> "经典怀旧"
+            combo.contains("新闻") || combo.contains("财经") || combo.contains("经济") || combo.contains("news") -> "新闻财经"
+            else -> "音乐调频"
         }
-
-        for (candidate in candidates) {
-            val probed = probePlayableAudioUrl(candidate)
-            if (probed != null) return probed to label
-        }
-
-        return null to ""
     }
-
-    private fun fetchSyncedLyrics(song: KtvSong): List<KtvLyricLine> {
-        // Official free keyless LRCLIB API (synced LRC + plain lyrics fallback)
-        return runCatching {
-            val q = URLEncoder.encode("${song.title} ${song.artist.substringBefore("/")}".trim(), "UTF-8")
-            val text = httpGetText("https://lrclib.net/api/search?q=$q", timeoutMs = 6000, maxBytes = 512 * 1024)
-            val arr = JSONArray(text.trim())
-            var plainFallback: String? = null
-            for (i in 0 until arr.length().coerceAtMost(6)) {
-                val o = arr.optJSONObject(i) ?: continue
-                val synced = o.optString("syncedLyrics", "").trim()
-                if (synced.isNotEmpty()) {
-                    val parsed = parseLrc(synced)
-                    if (parsed.isNotEmpty()) return@runCatching parsed
-                }
-                if (plainFallback == null) {
-                    val plain = o.optString("plainLyrics", "").trim()
-                    if (plain.isNotEmpty()) plainFallback = plain
-                }
-            }
-            if (!plainFallback.isNullOrBlank()) {
-                plainFallback.lines()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .mapIndexed { idx, line -> KtvLyricLine(idx * 4000L, line) }
-            } else {
-                emptyList()
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    private fun probePlayableAudioUrl(urlStr: String): String? = runCatching {
-        var current = urlStr
-        for (hop in 0..4) {
-            val parsed = URL(current)
-            val proto = parsed.protocol.lowercase()
-            if (proto != "http" && proto != "https") return@runCatching null
-            val host = parsed.host
-            if (host.isNullOrBlank() || isBlockedPrivateHost(host)) return@runCatching null
-            val conn = (parsed.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5500
-                readTimeout = 6000
-                instanceFollowRedirects = false
-                setRequestProperty("Range", "bytes=0-511")
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")?.trim()
-                    if (!loc.isNullOrBlank()) {
-                        current = URL(parsed, loc).toString()
-                        continue
-                    }
-                    return@runCatching null
-                }
-                val contentType = conn.contentType?.lowercase().orEmpty()
-                val looksAudio = contentType.contains("audio") ||
-                    contentType.contains("mpeg") ||
-                    contentType.contains("mp4") ||
-                    contentType.contains("octet-stream") ||
-                    contentType.isEmpty()
-                return@runCatching if (code in listOf(200, 206) && looksAudio) current else null
-            } finally {
-                conn.disconnect()
-            }
-        }
-        null
-    }.getOrNull()
-
-    fun parseLrc(raw: String): List<KtvLyricLine> = Companion.parseLrc(raw)
 
     // -------------------------------------------------------------------------
     // 4. China-Accelerated version.json Update Checker

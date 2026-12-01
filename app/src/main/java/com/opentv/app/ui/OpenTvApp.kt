@@ -8,6 +8,8 @@ import android.view.inputmethod.InputMethodManager
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -126,9 +128,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.opentv.app.data.OpenTvRepository
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.model.AspectMode
-import com.opentv.app.model.KtvSong
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.NavTab
 import com.opentv.app.model.PlayerUiState
@@ -285,7 +287,7 @@ private fun ObsidianMainShell(
                         viewModel = viewModel
                     )
                     NavTab.VOD -> VodScreen(uiState = uiState, viewModel = viewModel)
-                    NavTab.KTV -> KtvScreen(
+                    NavTab.FM -> FmRadioScreen(
                         uiState = uiState,
                         playerState = playerState,
                         viewModel = viewModel
@@ -643,32 +645,34 @@ private fun NavTabIcon(
                 }
                 drawPath(playPath, color = tint)
             }
-            NavTab.KTV -> {
-                // Modern studio condenser mic with duotone capsule + precision stand
+            NavTab.FM -> {
+                // Precision modern FM broadcast radio receiver + wave arc icon
                 drawRoundRect(
                     color = tint.copy(alpha = 0.18f),
-                    topLeft = Offset(w * 0.36f, h * 0.10f),
-                    size = Size(w * 0.28f, h * 0.44f),
+                    topLeft = Offset(w * 0.12f, h * 0.34f),
+                    size = Size(w * 0.76f, h * 0.52f),
                     cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
                 )
                 drawRoundRect(
                     color = tint,
-                    topLeft = Offset(w * 0.36f, h * 0.10f),
-                    size = Size(w * 0.28f, h * 0.44f),
+                    topLeft = Offset(w * 0.12f, h * 0.34f),
+                    size = Size(w * 0.76f, h * 0.52f),
                     cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
                     style = stroke
                 )
-                drawArc(
+                // Diagonal whip antenna
+                drawLine(tint, Offset(w * 0.28f, h * 0.34f), Offset(w * 0.68f, h * 0.12f), sw, StrokeCap.Round)
+                // Tuning dial circle on left
+                drawCircle(
                     color = tint,
-                    startAngle = 0f,
-                    sweepAngle = 180f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.22f, h * 0.28f),
-                    size = Size(w * 0.56f, h * 0.42f),
+                    radius = w * 0.11f,
+                    center = Offset(w * 0.34f, h * 0.60f),
                     style = stroke
                 )
-                drawLine(tint, Offset(w * 0.50f, h * 0.70f), Offset(w * 0.50f, h * 0.88f), sw, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.34f, h * 0.88f), Offset(w * 0.66f, h * 0.88f), sw, StrokeCap.Round)
+                // Speaker grille lines on right
+                drawLine(tint, Offset(w * 0.56f, h * 0.50f), Offset(w * 0.74f, h * 0.50f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.56f, h * 0.62f), Offset(w * 0.74f, h * 0.62f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.56f, h * 0.74f), Offset(w * 0.70f, h * 0.74f), sw, StrokeCap.Round)
             }
             NavTab.SETTINGS -> {
                 // Precision modern 6-tooth gear/cog icon (SF Symbols / Lucide aesthetic)
@@ -4667,61 +4671,64 @@ private fun ExitConfirmDialog(
 }
 
 // =============================================================================
-// Tab 3: YesPlayMusic-Inspired Free Online Aggregated Music & Synced Lyrics Stage
+// Tab 3: Hi-Fi Analog-Digital FM Radio Tuner (Curated Chinese FM Stations)
 // =============================================================================
 
 @Composable
-private fun KtvScreen(
+private fun FmRadioScreen(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
     viewModel: OpenTvViewModel
 ) {
-    val quickArtists = remember {
-        listOf("Lo-Fi", "华语流行", "粤语经典", "Piano", "Chill", "Jazz", "Classical", "Rock")
+    val metrics = LocalTvMetrics.current
+    val fmEntryFocus = LocalContentFocusRequester.current
+    val fmAmber = Color(0xFFF59E0B)
+    val fmAmberSoft = Color(0xFFFBBF24)
+    val fmCopper = Color(0xFFD97706)
+    val fmDialSurface = Color(0xD9111319)
+
+    val categories = OpenTvRepository.FM_CATEGORIES
+    val sleepOptions = remember { listOf(0 to "关闭", 15 to "15分", 30 to "30分", 60 to "60分") }
+    val filteredStations = remember(
+        uiState.fmStations,
+        uiState.fmOnlineStations,
+        uiState.fmCategory,
+        uiState.fmQuery,
+        uiState.fmFavoriteIds
+    ) {
+        viewModel.filteredFmStations()
     }
-    val sourceFilters = remember {
-        listOf(
-            "all" to "全部源",
-            "audius" to "Audius 完整",
-            "jamendo" to "Jamendo 完整",
-            "wikimedia" to "公共乐库",
-            "radio" to "24h 电台"
-        )
-    }
-    val ypmBlue = Color(0xFF4F8BFF)
-    val ypmSurface = Color(0xB80E1424)
-    val filteredSongs = remember(uiState.ktvSongs, uiState.ktvSourceFilter) {
-        viewModel.filteredKtvSongs()
-    }
-    val sourceCounts = remember(uiState.ktvSongs) {
-        uiState.ktvSongs.groupingBy { it.source }.eachCount()
-    }
-    val activeLyricIndex = remember(uiState.ktvLyrics, playerState.currentPositionMs) {
-        if (uiState.ktvLyrics.isEmpty()) -1
-        else {
-            var idx = 0
-            for (i in uiState.ktvLyrics.indices) {
-                if (uiState.ktvLyrics[i].timeMs <= playerState.currentPositionMs + 250L) {
-                    idx = i
-                } else break
-            }
-            idx
+    val activeStation = uiState.activeFmStation
+    val displayStation = activeStation ?: filteredStations.firstOrNull() ?: uiState.fmStations.firstOrNull()
+    val isFavActive = activeStation != null && activeStation.id in uiState.fmFavoriteIds
+    val isLivePlaying = activeStation != null && playerState.isPlaying
+
+    // Smoothly glide the FM tuner needle across 87.5 - 108.0 MHz
+    val targetNeedleNorm = remember(displayStation) {
+        val mhz = displayStation?.frequencyMhz
+        if (mhz != null) {
+            ((mhz - 87.5f) / (108.0f - 87.5f)).coerceIn(0.02f, 0.98f)
+        } else {
+            0.5f
         }
     }
-    val metrics = LocalTvMetrics.current
-    val activeSong = uiState.activeKtvSong
-    val ktvEntryFocus = LocalContentFocusRequester.current
+    val animatedNeedle by animateFloatAsState(
+        targetValue = targetNeedleNorm,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+        label = "fmNeedle"
+    )
 
-    fun sourceAccent(source: String): Color = when (source) {
-        "audius" -> TvAccentEmerald
-        "jamendo" -> TvAccentBlue
-        "wikimedia" -> Color(0xFFA78BFA)
-        "radio" -> TvAccentAmber
-        else -> TvTextSecondary
+    // Subtle audio spectrum phase when actively playing
+    var eqTick by remember { mutableStateOf(0f) }
+    LaunchedEffect(isLivePlaying) {
+        if (!isLivePlaying) return@LaunchedEffect
+        while (true) {
+            delay(90L)
+            eqTick += 0.45f
+        }
     }
 
-    fun formatTrackSec(sec: Int): String {
-        if (sec <= 0) return "--:--"
+    fun formatSleepCountdown(sec: Int): String {
         val m = sec / 60
         val s = sec % 60
         return String.format("%02d:%02d", m, s)
@@ -4738,31 +4745,34 @@ private fun KtvScreen(
                 bottom = 18.dp
             )
     ) {
-        // Left 42%: Borderless Immersive YesPlayMusic Stage (Adaptive BoxWithConstraints — zero clipping on 540dp TVs!)
+        // Left 42%: Tactile Dark Hi-Fi FM Tuner Console
         BoxWithConstraints(
             modifier = Modifier
                 .weight(0.42f)
                 .fillMaxHeight()
+                .clip(Shape18)
+                .background(fmDialSurface)
+                .border(1.dp, Color(0x1EFFFFFF), Shape18)
         ) {
-            val coverSize = (maxHeight * 0.36f).coerceIn(124.dp, 184.dp)
-            val coverShape = RoundedCornerShape(22.dp)
-            val primaryBtnSize = if (maxHeight < 420.dp) 58.dp else 64.dp
-            val sideBtnSize = if (maxHeight < 420.dp) 46.dp else 52.dp
+            val isShort = maxHeight < 430.dp
+            val dialHeight = if (isShort) 62.dp else 74.dp
+            val primaryBtnSize = if (isShort) 54.dp else 62.dp
+            val sideBtnSize = if (isShort) 44.dp else 50.dp
 
-            // Soft ambient spotlight behind album cover (zero card border — pure cinema immersion!)
+            // Warm subtle broadcast glow behind frequency readout
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val glowCenter = Offset(size.width * 0.5f, size.height * 0.25f)
+                val glowCenter = Offset(size.width * 0.5f, size.height * 0.24f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x40335EEA),
-                            Color(0x1838BDF8),
+                            Color(0x2CF59E0B),
+                            Color(0x0CD97706),
                             Color.Transparent
                         ),
                         center = glowCenter,
-                        radius = size.minDimension * 0.68f
+                        radius = size.minDimension * 0.65f
                     ),
-                    radius = size.minDimension * 0.68f,
+                    radius = size.minDimension * 0.65f,
                     center = glowCenter
                 )
             }
@@ -4771,369 +4781,386 @@ private fun KtvScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = 20.dp, vertical = if (isShort) 12.dp else 18.dp)
             ) {
-                // Hero Album Cover Art (Large borderless floating artwork)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(coverSize)
-                        .shadow(24.dp, coverShape, ambientColor = ypmBlue, spotColor = Color(0x88335EEA))
-                        .clip(coverShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF1A2542), Color(0xFF335EEA).copy(alpha = 0.65f))
-                            )
-                        )
-                ) {
-                    if (activeSong != null && activeSong.picUrl.isNotBlank()) {
-                        TvPosterImage(
-                            url = activeSong.picUrl,
-                            title = activeSong.title,
-                            modifier = Modifier.fillMaxSize(),
-                            showFallbackText = false
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "♫",
-                                color = Color.White.copy(alpha = 0.90f),
-                                fontSize = 54.sp,
-                                fontWeight = FontWeight.Light
-                            )
-                            Text(
-                                text = "OpenTV Music",
-                                color = Color(0xBCCBD5E1),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.1.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Song Title, Artist & Source Pill
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                // Top Header Strip: Tuner band + Sleep countdown (clean unboxed text)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = activeSong?.title ?: "免费全网音乐聚合",
+                        text = when {
+                            activeStation == null -> "FM STEREO · 待机调谐"
+                            playerState.isBuffering -> "FM STEREO · 正在连接电台..."
+                            playerState.isPlaying -> "FM STEREO · 正在直播"
+                            else -> "FM STEREO · 已暂停"
+                        },
+                        color = if (isLivePlaying) fmAmberSoft else Color(0x99CBD5E1),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    if (uiState.fmSleepRemainingSec > 0) {
+                        Text(
+                            text = "定时关机 ${formatSleepCountdown(uiState.fmSleepRemainingSec)}",
+                            color = fmAmberSoft,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else if (activeStation != null && activeStation.allRoutes.size > 1) {
+                        Text(
+                            text = "线路 ${uiState.activeFmRouteIdx + 1}/${activeStation.allRoutes.size}",
+                            color = Color(0x88CBD5E1),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(if (isShort) 8.dp else 12.dp))
+
+                // Hero Frequency Readout (Monospace tabular numbers)
+                val freqMainText = remember(displayStation) {
+                    val mhz = displayStation?.frequencyMhz
+                    if (mhz != null) String.format(java.util.Locale.US, "%.1f", mhz)
+                    else displayStation?.frequencyLabel ?: "101.7"
+                }
+                val freqUnitText = remember(displayStation) {
+                    if (displayStation?.frequencyMhz != null) "MHz" else "ONLINE"
+                }
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = freqMainText,
                         color = Color.White,
-                        fontSize = if (metrics.isCompact) 19.sp else 21.sp,
+                        fontSize = if (isShort) 42.sp else 52.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = (-1).sp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = freqUnitText,
+                        color = fmAmberSoft,
+                        fontSize = if (isShort) 14.sp else 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(bottom = if (isShort) 7.dp else 9.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(if (isShort) 6.dp else 10.dp))
+
+                // Graduated Analog-Digital FM Tuning Scale (87.5 - 108.0 MHz)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(dialHeight)
+                        .clip(Shape12)
+                        .background(Color(0xFF0A0C10))
+                        .border(1.dp, Color(0x1AFFFFFF), Shape12)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val tickCount = 41 // 87.5 .. 108.0 every 0.5 MHz
+                        for (i in 0..tickCount) {
+                            val x = w * (i.toFloat() / tickCount.toFloat())
+                            val isMajor = i % 5 == 0
+                            val tickTop = if (isMajor) h * 0.14f else h * 0.32f
+                            val tickBottom = h * 0.66f
+                            drawLine(
+                                color = if (isMajor) Color(0xAAFFFFFF) else Color(0x3DFFFFFF),
+                                start = Offset(x, tickTop),
+                                end = Offset(x, tickBottom),
+                                strokeWidth = if (isMajor) 2f else 1.2f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        // Baseline rail
+                        drawLine(
+                            color = Color(0x28FFFFFF),
+                            start = Offset(0f, h * 0.66f),
+                            end = Offset(w, h * 0.66f),
+                            strokeWidth = 1.2f
+                        )
+                        // Animated Amber Tuning Needle + Subtle Halo
+                        val needleX = w * animatedNeedle
+                        drawLine(
+                            color = fmAmber.copy(alpha = 0.28f),
+                            start = Offset(needleX, 0f),
+                            end = Offset(needleX, h * 0.72f),
+                            strokeWidth = 8f,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = fmAmberSoft,
+                            start = Offset(needleX, 0f),
+                            end = Offset(needleX, h * 0.72f),
+                            strokeWidth = 2.6f,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = fmAmberSoft,
+                            radius = 4f,
+                            center = Offset(needleX, h * 0.72f)
+                        )
+                    }
+                    // Scale Legend Row at bottom of dial
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                    ) {
+                        listOf("88", "93", "98", "103", "108").forEach { mark ->
+                            Text(
+                                text = mark,
+                                color = Color(0x78CBD5E1),
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(if (isShort) 10.dp else 14.dp))
+
+                // Active Station Title, Clean Unboxed Metadata & Description
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Subtle 5-bar live broadcast equalizer when playing
+                        if (isLivePlaying) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier
+                                    .height(16.dp)
+                                    .padding(end = 10.dp)
+                            ) {
+                                listOf(0.0f, 1.1f, 2.3f, 0.7f, 1.8f).forEach { phase ->
+                                    val hFrac = (0.30f + 0.68f * kotlin.math.abs(kotlin.math.sin((eqTick + phase).toDouble())).toFloat())
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.5.dp)
+                                            .fillMaxHeight(hFrac)
+                                            .clip(CircleShape)
+                                            .background(fmAmberSoft)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = displayStation?.name ?: "选择电台开始收听",
+                            color = Color.White,
+                            fontSize = if (isShort) 18.sp else 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.height(5.dp))
+
+                    Text(
+                        text = if (displayStation != null) {
+                            "${displayStation.region} · ${displayStation.category} · 24h 实时广播"
+                        } else {
+                            "国内热门广播 · 免登录即点即听"
+                        },
+                        color = Color(0xB8CBD5E1),
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (activeSong != null) {
-                                buildString {
-                                    append(activeSong.artist)
-                                    if (activeSong.album.isNotBlank()) append(" · ${activeSong.album}")
-                                }
-                            } else {
-                                "Audius · Jamendo · 公共乐库 · 24h 电台（免登录完整版）"
-                            },
-                            color = Color(0xC8CBD5E1),
-                            fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (activeSong != null) {
-                            val badgeColor = sourceAccent(activeSong.source)
-                            val note = uiState.ktvResolvedNote.takeIf { it.isNotBlank() } ?: activeSong.sourceLabel
-                            Text(
-                                text = note,
-                                color = badgeColor,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(badgeColor.copy(alpha = 0.16f))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Text(
+                        text = uiState.fmErrorMessage ?: (displayStation?.description ?: "右侧挑选任意电台即刻调频收听"),
+                        color = if (uiState.fmErrorMessage != null) fmAmberSoft else Color(0x88CBD5E1),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 }
 
-                // Immersive Synced LRC Lyrics Stage (Flexible weight(1f) so transport controls NEVER clip!)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    if (uiState.isResolvingKtv) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CinemaFluidSpinner(size = 20.dp, accentColor = ypmBlue)
-                            Text(text = "正在解析音源与同步歌词...", color = TvAccentBlue, fontSize = 13.5.sp)
-                        }
-                    } else if (uiState.ktvErrorMessage != null) {
-                        Text(
-                            text = uiState.ktvErrorMessage,
-                            color = TvAccentAmber,
-                            fontSize = 12.5.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else if (activeSong == null) {
-                        Text(
-                            text = "右侧搜索或点击任意歌曲即刻开启沉浸听歌",
-                            color = Color(0xBBCBD5E1),
-                            fontSize = 13.5.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    } else if (uiState.ktvLyrics.isEmpty()) {
-                        Text(
-                            text = "正在高清播放中（纯音乐或暂无同步歌词）",
-                            color = Color(0xAACBD5E1),
-                            fontSize = 13.5.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        val safeIdx = activeLyricIndex.coerceAtLeast(0)
-                        val offsets = listOf(-1, 0, 1)
-                        offsets.forEach { delta ->
-                            val line = uiState.ktvLyrics.getOrNull(safeIdx + delta)?.text.orEmpty()
-                            val isCurrent = delta == 0
-                            Text(
-                                text = if (isCurrent) line.ifBlank { "♪ ♪ ♪" } else line.ifBlank { " " },
-                                color = if (isCurrent) Color.White else Color(0x8CCBD5E1),
-                                fontSize = if (isCurrent) 19.sp else 13.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                style = if (isCurrent) {
-                                    TextStyle(
-                                        shadow = androidx.compose.ui.graphics.Shadow(
-                                            color = Color(0x9938BDF8),
-                                            offset = Offset(0f, 1.5f),
-                                            blurRadius = 12f
-                                        )
-                                    )
-                                } else TextStyle.Default,
-                                textAlign = TextAlign.Center,
-                                maxLines = if (isCurrent) 2 else 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                // Slim Progress Bar + Timestamps
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    val durMs = playerState.durationMs.coerceAtLeast(1L)
-                    val posMs = playerState.currentPositionMs.coerceIn(0L, durMs)
-                    val progress = if (activeSong != null && playerState.durationMs > 0L) {
-                        (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x24FFFFFF))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(progress)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(listOf(ypmBlue, TvAccentBlue))
-                                )
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (activeSong != null) formatDurationMs(playerState.currentPositionMs) else "00:00",
-                            color = Color(0x99CBD5E1),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = if (activeSong != null && playerState.durationMs > 0L) {
-                                formatDurationMs(playerState.durationMs)
-                            } else {
-                                formatTrackSec(activeSong?.durationSec ?: 0)
-                            },
-                            color = Color(0x99CBD5E1),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                // Large, Sleek Circular Vector Transport Controls (Prev / Big Play-Pause / Next / Stop)
+                // Sleep Timer Strip (Interactive buttons: 关 / 15分 / 30分 / 60分)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "助眠定时",
+                        color = Color(0x88CBD5E1),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                    sleepOptions.forEach { (mins, label) ->
+                        val active = uiState.fmSleepMinutes == mins
+                        TvFocusCard(
+                            onClick = { viewModel.setFmSleepTimer(mins) },
+                            shape = Shape10,
+                            containerColor = if (active) fmCopper.copy(alpha = 0.28f) else Color(0x10FFFFFF),
+                            focusedColor = Color.White,
+                            selected = active,
+                            focusScale = 1.05f
+                        ) { isFocused ->
+                            Text(
+                                text = label,
+                                color = if (isFocused) TvBgDeep else if (active) fmAmberSoft else Color(0xB8CBD5E1),
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(if (isShort) 10.dp else 14.dp))
+
+                // Tactile Transport Controls: Prev / Play-Pause / Next / Favorite / Stop
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     TvMusicIconButton(
                         icon = TvMusicIconType.PREV,
                         size = sideBtnSize,
-                        onClick = { viewModel.playKtvPrevSong() }
+                        onClick = { viewModel.playFmPrevStation() }
                     )
                     TvMusicIconButton(
-                        icon = if (playerState.isPlaying) TvMusicIconType.PAUSE else TvMusicIconType.PLAY,
+                        icon = if (isLivePlaying) TvMusicIconType.PAUSE else TvMusicIconType.PLAY,
                         size = primaryBtnSize,
                         primary = true,
-                        onClick = {
-                            if (activeSong == null && filteredSongs.isNotEmpty()) {
-                                viewModel.playKtvSong(filteredSongs.first())
-                            } else {
-                                viewModel.playerController.togglePlayPause()
-                            }
-                        },
-                        modifier = if (ktvEntryFocus != null) Modifier.focusRequester(ktvEntryFocus) else Modifier
+                        onClick = { viewModel.toggleFmPlayPause() },
+                        modifier = if (fmEntryFocus != null) Modifier.focusRequester(fmEntryFocus) else Modifier
                     )
                     TvMusicIconButton(
                         icon = TvMusicIconType.NEXT,
                         size = sideBtnSize,
-                        onClick = { viewModel.playKtvNextSong() }
+                        onClick = { viewModel.playFmNextStation() }
                     )
-                    if (activeSong != null) {
+                    if (displayStation != null) {
+                        TvFocusCard(
+                            onClick = { viewModel.toggleFmFavorite(displayStation) },
+                            shape = CircleShape,
+                            containerColor = if (isFavActive) fmCopper.copy(alpha = 0.26f) else Color(0x18FFFFFF),
+                            focusedColor = Color.White,
+                            selected = isFavActive,
+                            focusScale = 1.08f
+                        ) { isFocused ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Text(
+                                    text = if (isFavActive) "★" else "☆",
+                                    color = if (isFocused) TvBgDeep else if (isFavActive) fmAmberSoft else Color.White,
+                                    fontSize = 18.sp
+                                )
+                            }
+                        }
+                    }
+                    if (activeStation != null) {
                         TvMusicIconButton(
                             icon = TvMusicIconType.STOP,
                             size = 44.dp,
-                            onClick = { viewModel.stopKtv() }
+                            onClick = { viewModel.stopFm() }
                         )
                     }
                 }
             }
         }
 
-        // Right 58%: YesPlayMusic Search Bar + Artist Pills + Source Filter + Track List
+        // Right 58%: Search Bar + Category Filter Bar + High-Density Station Directory
         Column(
             modifier = Modifier
                 .weight(0.58f)
                 .fillMaxHeight()
         ) {
-            // Unified TV Search Input Bar (with ⌫, 清空 & reliable TV IME)
             TvSearchInputBar(
-                query = uiState.ktvQuery,
-                onQueryChange = { viewModel.updateKtvQuery(it) },
-                onSearch = { viewModel.searchKtv(it) },
-                onClear = { viewModel.clearKtvQuery() },
-                placeholder = "搜索歌名、歌手、专辑（免费多源聚合）...",
-                actionLabel = "搜索",
-                isSearching = uiState.isSearchingKtv,
-                accentColor = ypmBlue,
+                query = uiState.fmQuery,
+                onQueryChange = { viewModel.updateFmQuery(it) },
+                onSearch = { viewModel.searchFmOnline(it) },
+                onClear = { viewModel.clearFmQuery() },
+                placeholder = "搜索城市、电台名或频率（如 上海 / 103.9 / 交通 / 粤语）...",
+                actionLabel = "全网搜台",
+                isSearching = uiState.isSearchingFm,
+                accentColor = fmAmber,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(10.dp))
 
-            // Quick Artist / Vibe Discovery Strip
+            // Interactive Category Tabs
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(quickArtists, key = { "artist_$it" }) { artist ->
-                    val active = uiState.ktvQuery.equals(artist, ignoreCase = true)
+                items(categories, key = { "fm_cat_$it" }) { cat ->
+                    val selected = uiState.fmCategory == cat
+                    val label = if (cat == "收藏" && uiState.fmFavoriteIds.isNotEmpty()) {
+                        "收藏 (${uiState.fmFavoriteIds.size})"
+                    } else cat
                     TvFocusCard(
-                        onClick = { viewModel.searchKtv(artist) },
-                        shape = CircleShape,
-                        containerColor = if (active) Color.White else Color(0x14FFFFFF),
-                        focusedColor = Color.White,
-                        selected = active,
-                        focusScale = 1.04f
-                    ) { isFocused ->
-                        Text(
-                            text = artist,
-                            color = if (isFocused || active) TvBgDeep else Color(0xDDFFFFFF),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Source Filter Pills (全部 / Audius 完整 / Jamendo 完整 / 公共乐库 / 24h 电台)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                contentPadding = PaddingValues(vertical = 2.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(sourceFilters, key = { "src_${it.first}" }) { (srcKey, srcLabel) ->
-                    val count = if (srcKey == "all") uiState.ktvSongs.size else (sourceCounts[srcKey] ?: 0)
-                    val selected = uiState.ktvSourceFilter == srcKey
-                    val dotColor = if (srcKey == "all") ypmBlue else sourceAccent(srcKey)
-                    TvFocusCard(
-                        onClick = { viewModel.selectKtvSourceFilter(srcKey) },
+                        onClick = { viewModel.selectFmCategory(cat) },
                         shape = Shape10,
-                        containerColor = if (selected) dotColor.copy(alpha = 0.24f) else Color(0x10FFFFFF),
+                        containerColor = if (selected) fmCopper.copy(alpha = 0.28f) else Color(0x12FFFFFF),
                         focusedColor = Color.White,
                         selected = selected,
                         focusScale = 1.04f
                     ) { isFocused ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isFocused) TvBgDeep else dotColor)
-                            )
-                            Text(
-                                text = "$srcLabel ($count)",
-                                color = if (isFocused) TvBgDeep else if (selected) Color.White else Color(0xB8CBD5E1),
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
+                        Text(
+                            text = label,
+                            color = if (isFocused) TvBgDeep else if (selected) fmAmberSoft else Color(0xCCCBD5E1),
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            if (uiState.isSearchingKtv) {
+            if (uiState.isSearchingFm) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CinemaFluidSpinner(size = 38.dp, accentColor = ypmBlue)
+                        CinemaFluidSpinner(size = 36.dp, accentColor = fmAmber)
                         Spacer(Modifier.height(10.dp))
-                        Text("正在并发聚合全网免费曲库...", color = TvTextSecondary, fontSize = 13.sp)
+                        Text("正在检索更多国内在线广播电台...", color = TvTextSecondary, fontSize = 13.sp)
                     }
                 }
-            } else if (filteredSongs.isEmpty()) {
+            } else if (filteredStations.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = uiState.ktvErrorMessage ?: "当前筛选下暂无歌曲，试试切换「全部源」或搜索其他歌名",
+                        text = if (uiState.fmCategory == "收藏") {
+                            "还没有收藏电台，收听时点击左侧星标即可加入收藏"
+                        } else {
+                            "未找到匹配电台，可点击「全网搜台」检索更多地方频率"
+                        },
                         color = TvTextSecondary,
                         fontSize = 13.5.sp,
                         textAlign = TextAlign.Center
@@ -5145,16 +5172,16 @@ private fun KtvScreen(
                     contentPadding = PaddingValues(top = 2.dp, bottom = 36.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
-                    itemsIndexed(filteredSongs, key = { _, s -> s.id }) { idx, song ->
-                        val active = activeSong?.id == song.id
-                        val badgeColor = sourceAccent(song.source)
+                    items(filteredStations, key = { it.id }) { station ->
+                        val isCurrent = activeStation?.id == station.id
+                        val isFav = station.id in uiState.fmFavoriteIds
                         TvFocusCard(
-                            onClick = { viewModel.playKtvSong(song) },
-                            shape = Shape14,
-                            containerColor = if (active) Color(0x30335EEA) else Color(0x99121828),
+                            onClick = { viewModel.playFmStation(station) },
+                            shape = Shape12,
+                            containerColor = if (isCurrent) Color(0x2EF59E0B) else Color(0x9911141C),
                             focusedColor = Color.White,
-                            selected = active,
-                            focusScale = 1.02f,
+                            selected = isCurrent,
+                            focusScale = 1.015f,
                             modifier = Modifier.fillMaxWidth()
                         ) { isFocused ->
                             Row(
@@ -5162,60 +5189,28 @@ private fun KtvScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
-                                // Track index or live playing indicator
+                                // Aligned Monospace Frequency Column
                                 Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.width(24.dp)
+                                    contentAlignment = Alignment.CenterStart,
+                                    modifier = Modifier.width(76.dp)
                                 ) {
-                                    if (active) {
-                                        Text(
-                                            text = if (playerState.isPlaying) "♫" else "❚❚",
-                                            color = if (isFocused) ypmBlue else TvAccentEmerald,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    } else {
-                                        Text(
-                                            text = String.format("%02d", idx + 1),
-                                            color = if (isFocused) Color(0xFF475569) else Color(0x8894A3B8),
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    Text(
+                                        text = station.frequencyLabel,
+                                        color = if (isFocused) TvBgDeep else if (isCurrent) fmAmberSoft else Color(0xDDFDE68A),
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
 
-                                // Album Cover Thumbnail (YesPlayMusic 42dp rounded square)
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(Shape10)
-                                        .background(Color(0xFF1E293B))
-                                ) {
-                                    if (song.picUrl.isNotBlank()) {
-                                        TvPosterImage(
-                                            url = song.picUrl,
-                                            title = song.title,
-                                            modifier = Modifier.fillMaxSize(),
-                                            showFallbackText = false
-                                        )
-                                    } else {
-                                        Text(
-                                            text = "♪",
-                                            color = Color(0x88CBD5E1),
-                                            fontSize = 16.sp
-                                        )
-                                    }
-                                }
-
-                                // Track Title & Artist · Album
+                                // Station Title & Clean Metadata Line
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = song.title,
-                                        color = if (isFocused) TvBgDeep else if (active) Color(0xFF93C5FD) else Color.White,
+                                        text = station.name,
+                                        color = if (isFocused) TvBgDeep else if (isCurrent) Color.White else Color(0xF0F8FAFC),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -5223,38 +5218,36 @@ private fun KtvScreen(
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = buildString {
-                                            append(song.artist)
-                                            if (song.album.isNotBlank()) append(" · ${song.album}")
-                                        },
-                                        color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
+                                        text = "${station.region} · ${station.category} · ${station.description}",
+                                        color = if (isFocused) Color(0xFF334155) else Color(0x99CBD5E1),
                                         fontSize = 11.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                // Source Badge Pill
-                                Text(
-                                    text = song.sourceLabel,
-                                    color = if (isFocused) TvBgDeep else badgeColor,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isFocused) Color(0x18000000) else badgeColor.copy(alpha = 0.16f)
+                                // Right Status Indicators (Favorite Star & On-Air Marker)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (isFav) {
+                                        Text(
+                                            text = "★",
+                                            color = if (isFocused) fmCopper else fmAmberSoft,
+                                            fontSize = 13.sp
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-
-                                // Duration / Live badge
-                                Text(
-                                    text = if (song.isLiveStream) "LIVE" else formatTrackSec(song.durationSec),
-                                    color = if (isFocused) Color(0xFF475569) else Color(0x9994A3B8),
-                                    fontSize = 11.5.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                                    }
+                                    if (isCurrent) {
+                                        Text(
+                                            text = if (playerState.isPlaying) "ON AIR" else "PAUSED",
+                                            color = if (isFocused) TvBgDeep else fmAmberSoft,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
