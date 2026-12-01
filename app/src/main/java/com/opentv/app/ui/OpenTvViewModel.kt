@@ -26,6 +26,7 @@ import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.DoubleBackExitGuard
+import com.opentv.app.player.PlaybackMode
 import com.opentv.app.player.SubtitleParser
 import com.opentv.app.player.TvPlayerController
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,7 @@ data class OpenTvUiState(
     val isNavRailOpen: Boolean = false,
     val focusedRailTab: NavTab = NavTab.LIVE,
     val contentFocusRequestToken: Int = 0,
-    // Live TV (Obsidian Hero Stage + Adaptive Grid + Channel Drawer + Right-Side Source/Resolution Menu)
+
     val liveSources: List<LiveSource> = emptyList(),
     val channels: List<LiveChannel> = emptyList(),
     val selectedCategory: String = "全部",
@@ -60,7 +61,7 @@ data class OpenTvUiState(
     val showLiveDrawer: Boolean = false,
     val showLiveMenu: Boolean = false,
     val showOsd: Boolean = false,
-    // VOD (Fused Inline Multi-Source Search + Focused Movie Hero + Genre/Cloud Source Toolbar + Poster Grid)
+
     val vodSites: List<VodSite> = emptyList(),
     val activeVodSiteId: String = "",
     val vodCategories: List<VodCategory> = emptyList(),
@@ -71,14 +72,15 @@ data class OpenTvUiState(
     val vodPageCount: Int = 1,
     val isLoadingVod: Boolean = false,
     val isLoadingMoreVod: Boolean = false,
-    // Unified Inline VOD Search (single source of truth inside VOD Home)
+    val showVodSourcePicker: Boolean = false,
+
     val vodSearchQuery: String = "",
     val submittedVodSearch: String = "",
     val vodSearchSiteFilter: String = "全部",
     val vodSearchResults: List<VodItem> = emptyList(),
     val isSearchingVod: Boolean = false,
     val recentSearches: List<String> = emptyList(),
-    // VOD Detail & Fullscreen Player Panels + Subtitles
+
     val selectedVodItem: VodItem? = null,
     val activeVodEpisodeIdx: Int = 0,
     val vodHistory: List<VodWatchRecord> = emptyList(),
@@ -91,7 +93,7 @@ data class OpenTvUiState(
     val activeExternalSubtitle: SubtitleSearchItem? = null,
     val externalSubtitleCues: List<SubtitleCue> = emptyList(),
     val subtitleOffsetMs: Long = 0L,
-    // FM Radio (Curated Popular Chinese FM Stations + Online CN/HK Search + Sleep Timer)
+
     val fmQuery: String = "",
     val fmCategory: String = "全部",
     val fmStations: List<FmStation> = OpenTvRepository.BUILTIN_FM_STATIONS,
@@ -103,7 +105,7 @@ data class OpenTvUiState(
     val fmErrorMessage: String? = null,
     val fmSleepMinutes: Int = 0,
     val fmSleepRemainingSec: Int = 0,
-    // Settings (Frameless 2-Column), Child Lock Modal, Exit Confirm Dialog, Updates & Diagnostics
+
     val settingsCategory: SettingsCategory = SettingsCategory.PLAYBACK,
     val settings: AppSettings = AppSettings(),
     val childLock: ChildLockState = ChildLockState(),
@@ -147,6 +149,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var subtitleDownloadJob: Job? = null
     private var fmSearchJob: Job? = null
     private var fmSleepJob: Job? = null
+    private var scheduledRefreshJob: Job? = null
     private val backExitGuard = DoubleBackExitGuard(minRepeatIntervalMs = 250L, confirmWindowMs = 3000L)
 
     init {
@@ -160,19 +163,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val savedSearchHistory = repo.loadSearchHistory()
         val disabledVodIds = repo.loadDisabledVodSiteIds()
 
-        // Serve the cached 1.json result first so posters paint immediately; the network round trip
-        // must never gate first frame. Mirrors the live-channel cache design.
         val cachedVodSites = repo.loadCachedVodSites()
         val initialVodSites = mergeVodSites(
             cloudSites = cachedVodSites,
             disabledVodIds = disabledVodIds
         )
-        // Cache may be empty on a truly first launch — the 1.json sync below fills it in.
+
         val initialActiveVodSite = initialVodSites.firstOrNull { it.enabled }
             ?: initialVodSites.firstOrNull()
 
-        // Live sources come strictly from 1.json's `lives[]`; the cached copy lets the settings
-        // page render before the network walk finishes.
         val initialLiveSources = savedSources
 
         playerController.setLoudnessBalanceEnabled(savedSettings.loudnessBalance)
@@ -193,8 +192,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        syncLiveChannels()
+        syncLiveChannels(silent = true)
         syncVodSites()
+        startScheduledUpstreamRefreshLoop()
         initialActiveVodSite?.let { loadVodBySite(it, typeId = "") }
         if (savedSettings.autoCheckUpdate) {
             viewModelScope.launch {
@@ -204,14 +204,24 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun startScheduledUpstreamRefreshLoop() {
+        scheduledRefreshJob?.cancel()
+        scheduledRefreshJob = viewModelScope.launch {
+            while (true) {
+                val now = System.currentTimeMillis()
+                val nextSlot = OpenTvRepository.nextUpstreamSlotMs(now)
+                val waitMs = (nextSlot - now).coerceAtLeast(60_000L)
+                TvDiagnostics.log("SCHED", "Next 04:25/16:25 refresh check in ${waitMs / 60_000L} min")
+                delay(waitMs)
+                syncLiveChannels(force = true, silent = true)
+                syncVodSites(force = true, silent = true)
+            }
+        }
+    }
+
     private fun normalizeVodApiKey(api: String): String =
         api.trim().lowercase().removePrefix("https://").removePrefix("http://").trimEnd('/')
 
-    /**
-     * Normalises a 1.json `sites[]` result: content-safety filter, API-level de-duplication and
-     * re-application of the user's enable/disable choices. There is no built-in fallback list
-     * any more — if upstream yields nothing, the caller keeps whatever it already had (cache).
-     */
     private fun mergeVodSites(
         cloudSites: List<VodSite>,
         disabledVodIds: Set<String>
@@ -228,13 +238,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         return result
     }
 
-    /**
-     * Forces a full re-fetch of the single 1.json config: `sites[]` for 点播 and `lives[]` for 直播.
-     * Both lists always reflect whatever upstream maintains that day — there is no cached manifest
-     * and no second source that can override them.
-     */
     fun syncCloudSources(silent: Boolean = false) {
-        syncLiveChannels(force = true)
+        syncLiveChannels(force = true, silent = silent)
         syncVodSites(force = true, silent = silent)
     }
 
@@ -259,10 +264,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             next.find { it.id == nextActiveId }?.let { loadVodBySite(it, typeId = "") }
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Navigation, Rail Auto-Hide State Machine, Modals & OSD Helpers
-    // -------------------------------------------------------------------------
 
     fun openNavRail() {
         _uiState.update {
@@ -314,6 +315,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 focusedRailTab = nextRailTab,
                 contentFocusRequestToken = it.contentFocusRequestToken + 1,
                 selectedVodItem = null,
+                showVodSourcePicker = false,
                 showChildLockModal = false,
                 showExitConfirmDialog = false
             )
@@ -350,8 +352,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         osdHideJob = viewModelScope.launch {
             delay(durationMs)
             val st = _uiState.value
-            // While paused the user is almost certainly reading the timeline or picking an episode;
-            // auto-hiding the dock out from under them is what made the OSD feel unreliable.
+
             val paused = !playerController.state.value.isPlaying
             if (!paused && !st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
                 _uiState.update { it.copy(showOsd = false) }
@@ -383,10 +384,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(spotlightVodId = vodId) }
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Unified Inline VOD Search (Single Source of Truth inside VOD Home)
-    // -------------------------------------------------------------------------
 
     fun updateVodSearchQuery(q: String) {
         _uiState.update { it.copy(vodSearchQuery = q) }
@@ -457,42 +454,42 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Live TV (Obsidian Hero Stage + Last Channel Resume + Live Settings Menu)
-    // -------------------------------------------------------------------------
-
-    fun syncLiveChannels(force: Boolean = false) {
+    fun syncLiveChannels(force: Boolean = false, silent: Boolean = false) {
         if (_uiState.value.isSyncingLive) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncingLive = true) }
 
-            // Serve the cached channel list immediately when it is still fresh. The upstream list
-            // is re-probed twice a day, so refetching on every cold start only slows launch down.
             val cached = repo.loadCachedLiveChannels()
-            val cacheFresh = cached.isNotEmpty() &&
-                repo.liveCacheAgeMs() < OpenTvRepository.LIVE_CACHE_TTL_MS
-            if (!force && cacheFresh && _uiState.value.channels.isEmpty()) {
+            val cachedAt = repo.liveCacheTimestampMs()
+            val cacheFresh = cached.isNotEmpty() && !OpenTvRepository.isCacheStaleForSchedule(cachedAt)
+            if (cached.isNotEmpty() && _uiState.value.channels.isEmpty()) {
                 val availableCats = buildAvailableCategories(cached, _uiState.value.favoriteChannelIds)
                 val resumed = cached.find { it.id == _uiState.value.lastWatchedChannelId }
                     ?: cached.firstOrNull()
+                val fetchedAt = if (cachedAt > 0L) {
+                    java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                        .format(java.util.Date(cachedAt))
+                } else ""
+                val streamCount = cached.sumOf { it.routes.size }
                 _uiState.update {
                     it.copy(
                         channels = cached,
                         selectedCategory = if (it.selectedCategory in availableCats) it.selectedCategory else "全部",
                         activeLiveChannel = resumed,
                         previewLiveChannelId = it.previewLiveChannelId ?: resumed?.id,
-                        isSyncingLive = false
+                        liveFetchedAt = fetchedAt,
+                        liveStreamCount = streamCount
                     )
                 }
+            }
+            if (!force && cacheFresh) {
+                _uiState.update { it.copy(isSyncingLive = false) }
                 return@launch
             }
 
-            // The live source list itself also comes from 1.json's `lives[]`. Refresh it unless the
-            // cached copy is still inside its own TTL; fall back to the cached list on failure so a
-            // transient GitHub hiccup never wipes the user's configured sources.
-            val sourcesFresh = repo.liveSourcesCacheAgeMs() < OpenTvRepository.LIVE_CACHE_TTL_MS
+            val sourcesFresh = !OpenTvRepository.isCacheStaleForSchedule(repo.liveSourcesCacheTimestampMs())
             val declared = if (force || !sourcesFresh) {
-                repo.fetchNiubihuLiveSourcesPublic()
+                repo.fetchNiubihuLiveSourcesPublic(force = force)
             } else emptyList()
             val resolvedSources = if (declared.isNotEmpty()) {
                 repo.saveCachedLiveSources(declared)
@@ -503,13 +500,20 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (resolvedSources.isEmpty()) {
                 _uiState.update { it.copy(isSyncingLive = false) }
-                TvDiagnostics.log("SYNC", "1.json lives[] is empty — no live sources to sync")
-                showToast("直播源为空，请检查网络后重试")
+                TvDiagnostics.log("SYNC", "1.json lives[] is empty — keeping cached channels")
+                if (!silent) showToast("直播源为空，请检查网络后重试")
                 return@launch
             }
 
             val (channels, updatedSources) = repo.syncLiveSources(resolvedSources)
-            if (channels.isNotEmpty()) repo.saveCachedLiveChannels(channels)
+            if (channels.isEmpty()) {
+                _uiState.update { it.copy(isSyncingLive = false) }
+                TvDiagnostics.log("SYNC", "Live sync returned 0 channels — keeping cached channels")
+                if (!silent) showToast("直播源拉取失败，已保留本地缓存")
+                return@launch
+            }
+            repo.saveCachedLiveChannels(channels)
+            repo.saveCachedLiveSources(updatedSources)
             val streamCount = updatedSources.filter { it.enabled }.sumOf { it.lastCount }
             val fetchedAt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
                 .format(java.util.Date())
@@ -534,7 +538,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     liveStreamCount = streamCount
                 )
             }
-            showToast("已同步 ${channels.size} 个高清直播频道")
+            if (!silent) showToast("已同步 ${channels.size} 个高清直播频道")
         }
     }
 
@@ -542,19 +546,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
-    /**
-     * 点播源同步.
-     *
-     * The only source is `niubihu1/tvbox/1.json` — its `sites[]` array *is* the VOD list. That file
-     * is regenerated twice a day at 04:25 / 16:25 Beijing with dead links pruned, so a cached result
-     * younger than [OpenTvRepository.VOD_CACHE_TTL_MS] is still authoritative and the download is
-     * skipped.
-     */
     fun syncVodSites(force: Boolean = false, silent: Boolean = true) {
         if (_uiState.value.isSyncingVod) return
         val cached = repo.loadCachedVodSites()
         val cacheFresh = cached.isNotEmpty() &&
-            repo.vodCacheAgeMs() < OpenTvRepository.VOD_CACHE_TTL_MS
+            !OpenTvRepository.isCacheStaleForSchedule(repo.vodCacheTimestampMs())
         if (!force && cacheFresh) {
             TvDiagnostics.log(
                 "VOD_CACHE",
@@ -565,7 +561,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncingVod = true) }
-            val fresh = repo.fetchNiubihuVodSitesPublic()
+            val fresh = repo.fetchNiubihuVodSitesPublic(force = force)
             if (fresh.isNotEmpty()) {
                 repo.saveCachedVodSites(fresh)
                 val disabled = repo.loadDisabledVodSiteIds()
@@ -580,6 +576,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         activeVodSiteId = nextActive?.id ?: it.activeVodSiteId,
                         isSyncingVod = false
                     )
+                }
+                val curState = _uiState.value
+                val shouldRefreshCatalog = curState.vodItems.isEmpty() ||
+                    (!curState.isFullscreenVod && curState.submittedVodSearch.isBlank())
+                if (nextActive != null && shouldRefreshCatalog) {
+                    val targetTypeId = if (nextActive.id == prevActive) curState.activeVodTypeId else ""
+                    loadVodBySite(nextActive, typeId = targetTypeId)
                 }
                 TvDiagnostics.log("VOD_STORE", "Loaded ${merged.size} VOD sites from 1.json")
                 if (!silent) showToast("已加载 ${merged.size} 个点播源")
@@ -616,10 +619,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     private var loadedLiveUrl: String? = null
 
-    /**
-     * Inline live broadcast preview at the top of LiveLobbyScreen (non-fullscreen).
-     * Reuses the same ExoPlayer instance so tapping again enters fullscreen with zero re-buffering!
-     */
     fun previewLiveInLobby(channel: LiveChannel, routeIdx: Int = 0) {
         val st = _uiState.value
         if (st.activeTab != NavTab.LIVE || st.isFullscreenLive || st.isFullscreenVod) return
@@ -653,10 +652,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    /**
-     * Promotes an already-previewing live channel to fullscreen immediately (zero re-buffer!),
-     * or starts fresh playback if a different channel is requested.
-     */
     fun enterLiveFullscreen(channel: LiveChannel) {
         val st = _uiState.value
         val expectedUrl = channel.routes.getOrNull(st.activeLiveRouteIdx)
@@ -718,11 +713,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         revealOsd(4200L)
     }
 
-    /**
-     * MyTVB-style rapid channel zapping with 550ms settle debounce:
-     * Updates channel OSD instantaneously while pressing Up/Down rapidly,
-     * and only starts ExoPlayer once the user settles on the target channel.
-     */
     fun zapLiveChannel(delta: Int) {
         backExitGuard.reset()
         val st = _uiState.value
@@ -745,13 +735,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
         zapDebounceJob?.cancel()
         zapDebounceJob = viewModelScope.launch {
-            delay(550L)
+            delay(260L)
             val url = target.routes.firstOrNull() ?: return@launch
+            loadedLiveUrl = url
             playerController.play(
                 url = url,
                 isLive = true,
                 highestQuality = _uiState.value.settings.highestQuality,
-                playbackRate = 1.0f
+                playbackRate = 1.0f,
+                mode = PlaybackMode.LIVE
             )
         }
     }
@@ -867,9 +859,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         showToast(if (added) "已收藏 ${channel.name}" else "已取消收藏 ${channel.name}")
     }
 
-    // -------------------------------------------------------------------------
-    // VOD (TVBox Multi-Site + Categories + Seamless Auto-Load Pagination)
-    // -------------------------------------------------------------------------
+    fun openVodSourcePicker() {
+        _uiState.update { it.copy(showVodSourcePicker = true) }
+    }
+
+    fun closeVodSourcePicker() {
+        _uiState.update { it.copy(showVodSourcePicker = false) }
+    }
 
     fun selectVodSite(site: VodSite) {
         vodSearchJob?.cancel()
@@ -877,6 +873,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 activeVodSiteId = site.id,
                 activeVodTypeId = "",
+                showVodSourcePicker = false,
                 vodSearchQuery = "",
                 submittedVodSearch = "",
                 vodSearchSiteFilter = "全部",
@@ -932,7 +929,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
-            // Primary site returned empty: silently failover across up to 3 other enabled sites
             val enabled = _uiState.value.vodSites.filter { it.enabled && it.id != site.id }.take(3)
             for (fallback in enabled) {
                 val fbRes = repo.fetchVodList(site = fallback, page = 1, typeId = "")
@@ -964,9 +960,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Seamless infinite-scroll auto-loader (browse mode only; search uses aggregated vodSearchResults).
-     */
     fun loadMoreVod() {
         val st = _uiState.value
         if (st.submittedVodSearch.isNotBlank() || st.isLoadingVod || st.isLoadingMoreVod || !st.vodHasMore) return
@@ -1210,7 +1203,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 showToast("该字幕加载或解析失败，请尝试切换下一条")
                 return@launch
             }
-            // Disable embedded Media3 subtitle track so external & embedded never double-render
+
             playerController.selectEmbeddedSubtitleTrack(-2)
             val curStyle = _uiState.value.settings.subtitleStyle
             if (!curStyle.enabled) {
@@ -1289,10 +1282,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         updateSettings(_uiState.value.settings.copy(aspectMode = next))
         showToast("画面比例：${next.label}")
     }
-
-    // -------------------------------------------------------------------------
-    // FM Radio (Curated Chinese FM Stations, Favorites, Online Search & Sleep Timer)
-    // -------------------------------------------------------------------------
 
     fun updateFmQuery(q: String) {
         _uiState.update { st ->
@@ -1376,7 +1365,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             url = routes[safeIdx],
             isLive = true,
             highestQuality = true,
-            playbackRate = 1.0f
+            playbackRate = 1.0f,
+            mode = PlaybackMode.FM
         )
     }
 
@@ -1397,7 +1387,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val routes = active.allRoutes
             val url = routes.getOrNull(st.activeFmRouteIdx) ?: routes.firstOrNull()
             if (url != null) {
-                playerController.play(url = url, isLive = true, highestQuality = true, playbackRate = 1.0f)
+                playerController.play(
+                    url = url,
+                    isLive = true,
+                    highestQuality = true,
+                    playbackRate = 1.0f,
+                    mode = PlaybackMode.FM
+                )
             }
         }
     }
@@ -1452,10 +1448,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Sources, Settings, Child Lock, Updates & Diagnostics
-    // -------------------------------------------------------------------------
-
     fun toggleLiveSource(sourceId: String) {
         val current = _uiState.value.liveSources
         val target = current.find { it.id == sourceId } ?: return
@@ -1465,8 +1457,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val next = current.map { if (it.id == sourceId) it.copy(enabled = !it.enabled) else it }
-        // Only the disable set is persisted — the source definitions themselves always come from
-        // 1.json, so an upstream URL change takes effect instead of being shadowed by a stale copy.
+
         repo.saveDisabledLiveSourceIds(next.filterNot { it.enabled }.map { it.id }.toSet())
         _uiState.update { it.copy(liveSources = next) }
         syncLiveChannels(force = true)
@@ -1620,10 +1611,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(diagnostics = TvDiagnostics.collectDiagnostics()) }
     }
 
-    // -------------------------------------------------------------------------
-    // Playback Lifecycle & TV-Ergonomic Layered Back Navigation
-    // -------------------------------------------------------------------------
-
     fun exitFullscreenPlayer() {
         backExitGuard.reset()
         toastJob?.cancel()
@@ -1657,13 +1644,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Layered TV Remote Back Key handling:
-     * ChildLock -> ExitConfirmDialog (Back CANCELS dialog, never exits!) -> ChildLockModal ->
-     * LiveMenu -> LiveDrawer/VodPanels -> VOD OSD -> FullscreenPlayer (Double-Press Back Confirm!) ->
-     * FM Radio -> VodDetail -> Active VOD Search -> Main-Tab Left Nav Rail.
-     * Returns true if consumed internally; false if Activity should finish().
-     */
     fun handleBackPress(): Boolean {
         val st = _uiState.value
         if (st.childLock.isLocked) {
@@ -1715,23 +1695,31 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             closeVodDetail()
             return true
         }
+        if (st.activeTab == NavTab.VOD && st.showVodSourcePicker) {
+            closeVodSourcePicker()
+            return true
+        }
         if (st.activeTab == NavTab.VOD && st.submittedVodSearch.isNotBlank()) {
             clearVodSearch()
             return true
         }
-        // Main-tab Back behavior: open Exit Confirm Dialog directly (Left Nav Rail opens ONLY via MENU key or explicit click!)
+
         _uiState.update { it.copy(showExitConfirmDialog = true) }
         return true
     }
 
     private fun handlePlaybackError(reason: String) {
         val st = _uiState.value
-        if (st.isFullscreenLive && st.settings.autoFailover) {
+        if (st.activeTab == NavTab.LIVE && st.settings.autoFailover) {
             val ch = st.activeLiveChannel
             if (ch != null && ch.routes.size > 1 && st.activeLiveRouteIdx < ch.routes.size - 1) {
                 val nextIdx = st.activeLiveRouteIdx + 1
-                showToast("线路 ${st.activeLiveRouteIdx + 1} 不可用，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
-                playLiveChannel(ch, nextIdx)
+                if (st.isFullscreenLive) {
+                    showToast("线路 ${st.activeLiveRouteIdx + 1} 不可用，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
+                    playLiveChannel(ch, nextIdx)
+                } else {
+                    previewLiveInLobby(ch, nextIdx)
+                }
                 return
             }
         }

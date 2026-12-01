@@ -20,12 +20,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
 
-/**
- * Lightweight zero-dependency TV Diagnostics Engine:
- * - Real MediaCodecList hardware decoder self-check (H.264 / H.265 / VP9 / AV1 / 4K)
- * - Thread-safe 200-line diagnostic log ring buffer
- * - Optional read-only LAN log viewer at http://<TV-IP>:28765/lan for phone troubleshooting (no casting)
- */
 object TvDiagnostics {
 
     const val APP_VERSION = "1.1.3"
@@ -66,7 +60,7 @@ object TvDiagnostics {
                         port = candidate
                         break
                     } catch (_: Throwable) {
-                        // Try next port
+
                     }
                 }
                 val active = bound ?: return@runCatching

@@ -39,7 +39,7 @@ enum class AspectMode(val label: String) {
 }
 
 data class VideoQualityOption(
-    val maxHeight: Int, // 0 = auto highest quality
+    val maxHeight: Int,
     val label: String,
     val detail: String = ""
 )
@@ -86,7 +86,9 @@ data class LiveSource(
     val builtin: Boolean = true,
     val lastCount: Int = 0,
     val lastOk: Boolean? = null,
-    val latencyMs: Int = 0
+    val latencyMs: Int = 0,
+    val userAgent: String = "",
+    val logoTemplate: String = ""
 )
 
 data class LiveChannel(
@@ -106,7 +108,8 @@ data class VodSite(
     val enabled: Boolean = true,
     val builtin: Boolean = true,
     val latencyMs: Int = 0,
-    val sampleCount: Int = 0
+    val sampleCount: Int = 0,
+    val categories: List<String> = emptyList()
 )
 
 data class VodCategory(
@@ -229,11 +232,11 @@ data class PlayerUiState(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
-    val selectedMaxHeight: Int = 0, // 0 = auto highest
+    val selectedMaxHeight: Int = 0,
     val hasMultiQualityTracks: Boolean = false,
     val availableQualities: List<VideoQualityOption> = emptyList(),
     val embeddedSubtitleTracks: List<EmbeddedSubtitleTrack> = emptyList(),
-    val selectedEmbeddedSubtitleIndex: Int = -1, // -1 = auto, -2 = disabled, >=0 = explicit track
+    val selectedEmbeddedSubtitleIndex: Int = -1,
     val embeddedSubtitleCues: List<String> = emptyList()
 ) {
     val qualityBadge: String

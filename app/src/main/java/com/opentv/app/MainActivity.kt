@@ -21,12 +21,6 @@ import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
 import java.io.File
 
-/**
- * OpenTV v0.4.0 Pure Native Jetpack Compose Android TV Host:
- * - Zero WebView dependency (60fps native Compose on Android 5-15 TVs including Chromium 66 devices)
- * - Native in-app OTA APK installer via FileProvider (works on TVs with no system browser)
- * - 100% TV-Remote ergonomic key routing for live channels, VOD episodes, drawers & modals
- */
 class MainActivity : ComponentActivity() {
 
     private val viewModel: OpenTvViewModel by viewModels()
@@ -128,7 +122,7 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
-            // Prevent TV remote long-press BACK repeat bursts from accidentally triggering double-back exit
+
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount > 0) {
                 return true
             }
@@ -141,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     pState.errorMessage != null
 
             if (!hasOverlayBlockingShortcuts) {
-                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null) {
+                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.showVodSourcePicker) {
                     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
                         if (st.isNavRailOpen) viewModel.closeNavRail(focusContent = true) else viewModel.openNavRail()
                         return true
@@ -200,7 +194,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else if (st.isFullscreenVod && st.activeVodPanel == VodPlayerPanel.NONE) {
-                    // Always allow hardware media keys & MENU to open episode drawer
+
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                             viewModel.playerController.togglePlayPause()
@@ -225,9 +219,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // When VOD OSD dock is HIDDEN, D-Pad shortcuts work cleanly:
-                    // Left/Right seeks ±15s, Up/Down opens Episode Drawer, OK reveals focusable Control Dock!
-                    // When VOD OSD dock is VISIBLE, D-Pad passes straight through to Compose buttons!
                     if (!st.showOsd) {
                         when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -247,16 +238,14 @@ class MainActivity : ComponentActivity() {
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                // The centre/OK key is the de-facto "play" key on these remotes:
-                                // it must pause immediately AND bring up the transport dock, so the
-                                // user can seek without hunting for a second press first.
+
                                 viewModel.playerController.togglePlayPause()
                                 viewModel.revealOsd(6500L)
                                 return true
                             }
                         }
                     } else {
-                        // OSD is visible: let Up/Down/Left/Right pass cleanly to Compose (Up focuses the interactive seek bar!)
+
                         when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP,
                             KeyEvent.KEYCODE_DPAD_LEFT,

@@ -133,7 +133,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// OpenTV Netflix-Grade Immersive Cinema Palette (borderless tonal depth for 720p / 1080p / 4K TVs)
 val TvBgDeep = Color(0xFF060910)
 val TvSurface = Color(0x0BFFFFFF)
 val TvSurfaceRaised = Color(0x1CFFFFFF)
@@ -144,10 +143,6 @@ val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
 val TvAccentAmber = Color(0xFFFBBF24)
 
-/**
- * Multi-resolution responsive TV layout metrics (adapts smoothly across 720p boxes,
- * 1080p TVs, and 4K UHD TVs regardless of system density / logical dp width).
- */
 data class TvLayoutMetrics(
     val screenWidthDp: Int = 960,
     val screenHeightDp: Int = 540,
@@ -211,7 +206,6 @@ fun rememberTvLayoutMetrics(): TvLayoutMetrics {
     }
 }
 
-// Pre-allocated shapes & brushes to avoid per-frame allocations during 60fps TV grid scroll
 val Shape10 = RoundedCornerShape(10.dp)
 val Shape12 = RoundedCornerShape(12.dp)
 val Shape14 = RoundedCornerShape(14.dp)
@@ -227,17 +221,10 @@ private val FocusSheenBrush = Brush.verticalGradient(
     colors = listOf(Color(0x2EFFFFFF), Color.Transparent)
 )
 
-/**
- * Forces 1.0x MotionDurationScale for all Compose Animatable springs/tweens even on Android TV ROMs
- * (e.g. TCL Android 9) that ship with system Settings.Global.ANIMATOR_DURATION_SCALE = 0!
- */
 object TvMotionScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
-/**
- * 60fps Choreographer VSync wall-clock ticker (100% immune to system animator_duration_scale = 0).
- */
 @Composable
 fun rememberVSyncSeconds(): Float {
     var elapsedSec by remember { mutableFloatStateOf(0f) }
@@ -281,12 +268,6 @@ private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
     )
 }
 
-/**
- * Apple TV / IMAX Cinema Adaptive Atmospheric Backdrop:
- * - Deep velvet OLED obsidian canvas with smoothly cross-fading dual-orb ambient cinema lighting
- * - Subtle 60fps Choreographer VSync light drift (immune to TV ROM animator_duration_scale = 0)
- * - Soft optical vignette framing the screen so glass cards and posters feel rich and elevated
- */
 @Composable
 fun CinemaAmbientBackdrop(
     activeTab: NavTab,
@@ -318,16 +299,10 @@ fun CinemaAmbientBackdrop(
     val orb2 = lerp(fromPalette.secondaryOrb, toPalette.secondaryOrb, p)
     val wash = lerp(fromPalette.horizonWash, toPalette.horizonWash, p)
 
-    val t = rememberVSyncSeconds()
-    val driftX = sin(t * 0.22f) * 0.045f
-    val driftY = cos(t * 0.18f) * 0.035f
-    val breathe = 0.88f + 0.12f * ((sin(t * 0.35f) + 1f) * 0.5f)
-
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
 
-        // Deep obsidian velvet base with soft upper cinema horizon wash
         drawRect(
             brush = Brush.verticalGradient(
                 0.0f to wash,
@@ -336,13 +311,12 @@ fun CinemaAmbientBackdrop(
             )
         )
 
-        // Primary upper-left cinema aurora orb
-        val c1 = Offset(w * (0.18f + driftX), h * (0.06f + driftY))
+        val c1 = Offset(w * 0.18f, h * 0.06f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    orb1.copy(alpha = 0.26f * breathe),
-                    orb1.copy(alpha = 0.09f * breathe),
+                    orb1.copy(alpha = 0.24f),
+                    orb1.copy(alpha = 0.08f),
                     Color.Transparent
                 ),
                 center = c1,
@@ -352,13 +326,12 @@ fun CinemaAmbientBackdrop(
             center = c1
         )
 
-        // Secondary lower-right atmospheric projector glow
-        val c2 = Offset(w * (0.86f - driftX * 0.8f), h * (0.84f - driftY * 0.8f))
+        val c2 = Offset(w * 0.86f, h * 0.84f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    orb2.copy(alpha = 0.20f * breathe),
-                    orb2.copy(alpha = 0.07f * breathe),
+                    orb2.copy(alpha = 0.19f),
+                    orb2.copy(alpha = 0.06f),
                     Color.Transparent
                 ),
                 center = c2,
@@ -368,7 +341,6 @@ fun CinemaAmbientBackdrop(
             center = c2
         )
 
-        // Delicate top-center studio rim light behind floating nav capsule
         val topLight = Offset(w * 0.5f, -h * 0.08f)
         drawCircle(
             brush = Brush.radialGradient(
@@ -384,7 +356,6 @@ fun CinemaAmbientBackdrop(
             center = topLight
         )
 
-        // Cinema lens vignette framing outer edges for deep contrast
         drawRect(
             brush = Brush.radialGradient(
                 0.0f to Color.Transparent,
@@ -397,11 +368,6 @@ fun CinemaAmbientBackdrop(
     }
 }
 
-/**
- * Immersive Cinema Directional Tab Stage:
- * - Tracks tab index direction (left/right) and glides incoming content with Apple TV depth zoom + fade
- * - Powered by Animatable + TvMotionScale so it runs at butter-smooth 60fps even when TV ROM disables system animators
- */
 @Composable
 fun CinemaTabStage(
     activeTab: NavTab,
@@ -441,9 +407,6 @@ fun CinemaTabStage(
     }
 }
 
-/**
- * VSync-safe fade overlay immune to system animator_duration_scale = 0 (replaces AnimatedVisibility for player OSDs).
- */
 @Composable
 fun TvFadeOverlay(
     visible: Boolean,
@@ -471,12 +434,6 @@ fun TvFadeOverlay(
     }
 }
 
-/**
- * Apple TV tvOS Floating Capsule Top Tab Item:
- * - Strictly wrap-content width (NEVER expands inside Row!)
- * - Crisp distinction between Selected (frosted tint + luminous accent bar) and Focused (pure white glass pill)
- * - Supports MyTVB / Apple TV instant debounced focus-to-switch via onFocused
- */
 @Composable
 fun TvCinemaTopTab(
     label: String,
@@ -574,10 +531,6 @@ fun TvCinemaTopTab(
     }
 }
 
-/**
- * Pure Native 60fps VSync-Driven Borderless Silky Fluid Orbital Spinner (zero border, zero box).
- * Never freezes even when Android TV ROM disables system animators!
- */
 @Composable
 fun CinemaFluidSpinner(
     size: Dp = 46.dp,
@@ -648,10 +601,6 @@ fun CinemaFluidSpinner(
     }
 }
 
-/**
- * Completely borderless, frameless 60fps cinema buffering overlay floating over the video canvas.
- * Driven by Choreographer VSync + TvMotionScale so it NEVER stalls or freezes on any TV ROM.
- */
 @Composable
 fun CinemaBufferingOverlay(
     visible: Boolean,
@@ -790,11 +739,6 @@ fun CinemaBufferingOverlay(
     }
 }
 
-/**
- * Apple TV Spring Parallax Focus Card:
- * - Driven by Animatable + TvMotionScale (runs smoothly at 60fps even when TV ROM disables system animations!)
- * - Floats above neighboring cards via zIndex(12f) + spring scale + luminous white rim + top glass sheen
- */
 @Composable
 fun TvFocusCard(
     onClick: () -> Unit,
@@ -953,9 +897,6 @@ fun TvActionButton(
     }
 }
 
-/**
- * Crisp optical vector magnifying-glass icon for fused VOD & Subtitle search bars.
- */
 @Composable
 fun TvSearchIcon(
     tint: Color,
@@ -987,9 +928,6 @@ fun TvSearchIcon(
     }
 }
 
-/**
- * Refined SF-Symbols style vector left chevron for back navigation pills.
- */
 @Composable
 fun TvChevronBackIcon(
     tint: Color,
@@ -1012,9 +950,6 @@ fun TvChevronBackIcon(
     }
 }
 
-/**
- * Symmetrical rounded-cap close icon for side drawers & floating sheets.
- */
 @Composable
 fun TvCloseIcon(
     tint: Color,
@@ -1029,10 +964,6 @@ fun TvCloseIcon(
     }
 }
 
-/**
- * Apple TV / tvOS Full-Capsule Frosted Back Button:
- * Replaces boxy plain-text "← 返回" pills with a crisp vector chevron + luminous capsule focus.
- */
 @Composable
 fun TvBackButton(
     label: String = "返回",
@@ -1101,9 +1032,6 @@ fun TvBackButton(
     }
 }
 
-/**
- * Sleek capsule close/collapse button for right/left player drawers (replaces boxy "收起"/"关闭" buttons).
- */
 @Composable
 fun TvDismissButton(
     label: String = "收起",
@@ -1157,9 +1085,6 @@ fun TvDismissButton(
     }
 }
 
-/**
- * Compact glass pill action button tailored for fullscreen VOD player bottom toolbars.
- */
 @Composable
 fun TvToolbarPillButton(
     label: String,
@@ -1254,12 +1179,6 @@ fun TvToolbarPillButton(
     }
 }
 
-/**
- * Unified TV-Remote Ergonomic Search Input Bar:
- * - Full TextFieldValue cursor tracking with visible luminous cursor (▏) even outside IME mode
- * - Clean TV remote editing pills (⌫ backspace at cursor, 清空 clear all) — cursor left/right is handled directly via D-pad
- * - Zero focus-bounce (standard ACTION_UP clickable + withFrameNanos focus handoff + InputMethodManager IME trigger)
- */
 @Composable
 fun TvSearchInputBar(
     query: String,
@@ -1370,7 +1289,7 @@ fun TvSearchInputBar(
                 onFocusAreaChanged?.invoke(it.hasFocus || isEditingText)
             }
     ) {
-        // Main Search Input Capsule
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1533,8 +1452,6 @@ fun TvSearchInputBar(
                 )
             }
 
-            // Inline clear button — sits inside the capsule so a remote only needs one D-pad
-            // press Right from the end of the text to reach it (no hunting outside the field).
             if (hasQuery) {
                 TvInlineClearButton(
                     accentColor = accentColor,
@@ -1547,8 +1464,6 @@ fun TvSearchInputBar(
             }
         }
 
-        // TV-Remote Backspace pill (cursor left/right works via D-pad; clearing lives inside the
-        // capsule so it is reachable without guessing that an outside pill exists)
         if (hasQuery) {
             TvToolbarPillButton(
                 label = "",
@@ -1557,7 +1472,6 @@ fun TvSearchInputBar(
             )
         }
 
-        // Primary Search / Submit Pill
         TvToolbarPillButton(
             label = if (isSearching) "搜索中" else actionLabel,
             icon = Icons.Rounded.Search,
@@ -1575,14 +1489,6 @@ fun TvSearchInputBar(
     }
 }
 
-/**
- * Small round "clear query" affordance that lives INSIDE the search capsule.
- *
- * Remote-control UX rationale: the search field is a horizontal focus rail, so the reachable
- * neighbours are Left/Right. Parking the clear action inside the capsule means the user only has
- * to press Right at the end of the typed text (or Left back past the beginning) — no need to guess
- * that an external pill exists, which is the usual reason TV search feels undiscoverable.
- */
 @Composable
 private fun TvInlineClearButton(
     accentColor: Color,
@@ -1614,9 +1520,6 @@ private fun TvInlineClearButton(
 
 enum class TvMusicIconType { PREV, PLAY, PAUSE, NEXT, STOP, REPLAY, FORWARD }
 
-/**
- * Large circular Material-Rounded vector transport button inspired by YesPlayMusic, Apple TV & Compose TV Material.
- */
 @Composable
 fun TvMusicIconButton(
     icon: TvMusicIconType,
@@ -1643,9 +1546,7 @@ fun TvMusicIconButton(
     val p = focusProgress.value
     val pc = p.coerceIn(0f, 1f)
     val scale = 1f + (if (primary) 0.075f else 0.08f) * p
-    // Primary transport button: a single restrained off-white disc. Earlier build used a blue
-    // two-stop gradient plus a 16dp ambient glow, which read as a cheap "app store" FAB on a
-    // 1080p TV panel. Flat + one soft shadow looks far more deliberate at ten-foot distance.
+
     val baseBg = if (primary) Color(0xFFF3F4F6) else Color(0x1FFFFFFF)
     val bgColor = if (primary) lerp(baseBg, Color.White, pc) else lerp(baseBg, Color.White, pc)
     val iconColor = if (primary) {
@@ -1695,11 +1596,6 @@ fun TvMusicIconButton(
     }
 }
 
-/**
- * Transparent Immersive Cinema Seek Bar:
- * - Supports touch / mouse / air-mouse drag & tap-to-seek AND TV remote D-pad focus + ←/→ scrubbing
- * - Expands smoothly with glowing circular thumb & floating preview timestamp bubble when focused or dragged
- */
 @Composable
 fun TvImmersiveSeekBar(
     positionMs: Long,
@@ -1749,7 +1645,7 @@ fun TvImmersiveSeekBar(
     val thumbDiameter = (12f + 8f * f).dp
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Interactive Track + Thumb (Drag / Tap / D-pad Left-Right Scrubbing)
+
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
@@ -1823,7 +1719,7 @@ fun TvImmersiveSeekBar(
                     )
                 }
         ) {
-            // Base translucent track + buffer + luminous active fill
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1853,7 +1749,6 @@ fun TvImmersiveSeekBar(
                 )
             }
 
-            // Luminous draggable circular thumb
             if (durationMs > 0L) {
                 val thumbHalfPx = with(androidx.compose.ui.platform.LocalDensity.current) { (thumbDiameter / 2).toPx() }
                 val thumbX = (barWidthPx * progress - thumbHalfPx)
@@ -1881,9 +1776,6 @@ fun TvImmersiveSeekBar(
     }
 }
 
-/**
- * 60fps VSync-driven pulsing skeleton placeholder card (never freezes on TV ROMs).
- */
 @Composable
 fun CinemaSkeletonCard(modifier: Modifier = Modifier) {
     val t = rememberVSyncSeconds()
@@ -1895,9 +1787,6 @@ fun CinemaSkeletonCard(modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * Smooth Apple TV slide+fade drawer container immune to animator_duration_scale = 0.
- */
 @Composable
 fun TvSlideDrawerContainer(
     visible: Boolean,
@@ -1980,12 +1869,6 @@ fun TvToastHud(message: String?) {
     }
 }
 
-/**
- * High-performance TV Poster & Channel Logo loader:
- * - RGB_565 decoding (50% RAM + 2x faster GPU upload on Android 9 TVs)
- * - Bounded concurrent network semaphore (max 6 parallel downloads so scroll stays 60fps)
- * - LruCache(128) + smooth TvMotionScale fade-in on load
- */
 private fun isBlockedPrivateHost(host: String): Boolean {
     val addrs = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return true
     if (addrs.isEmpty()) return true
@@ -2101,10 +1984,6 @@ fun TvPosterImage(
     }
 }
 
-/**
- * Adorable Native 60fps VSync-Driven Starry-Moon Sleeping Teddy Bear Child Lock Screen!
- * Always animates smoothly at 60fps regardless of system animator scale.
- */
 @Composable
 fun ChildLockScreen(
     onUnlock: (String) -> Boolean
@@ -2123,7 +2002,6 @@ fun ChildLockScreen(
         }
     }
 
-    // 60fps Choreographer VSync real-time clock (never freezes!)
     val t = rememberVSyncSeconds()
     val breath = (sin(t * 1.4f) + 1f) * 0.5f
     val twinkle = t * 1.5f
@@ -2138,7 +2016,7 @@ fun ChildLockScreen(
                 )
             )
     ) {
-        // Twinkling starry night sky + glowing crescent moon background
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height

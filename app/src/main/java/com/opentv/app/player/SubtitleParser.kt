@@ -9,13 +9,6 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 
-/**
- * Pure-Kotlin Multi-Format Subtitle Decoder & Parser for Android TV:
- * - Supports SRT, WebVTT, ASS/SSA, and ZIP archives containing subtitle files
- * - Auto-detects UTF-8 (with/without BOM), UTF-16 LE/BE, and GB18030/GBK (essential for Chinese subs)
- * - Strips ASS override tags ({\an8}, {\c&H...}) and HTML tags (<i>, <font>) cleanly
- * - Provides O(log N) binary-search lookup for zero-jank 60fps overlay rendering
- */
 object SubtitleParser {
 
     private val SRT_VTT_TIME_REGEX = Regex(
@@ -24,9 +17,6 @@ object SubtitleParser {
     private val ASS_TAG_REGEX = Regex("""\{[^}]*\}""")
     private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
 
-    /**
-     * Decodes raw downloaded bytes (plain text or ZIP archive) into sorted [SubtitleCue]s.
-     */
     fun parseBytes(rawBytes: ByteArray, extHint: String = ""): List<SubtitleCue> {
         if (rawBytes.isEmpty()) return emptyList()
         val (effectiveBytes, effectiveExt) = if (isZipArchive(rawBytes)) {
@@ -38,9 +28,6 @@ object SubtitleParser {
         return parseText(text, effectiveExt)
     }
 
-    /**
-     * Parses subtitle text (SRT, VTT, or ASS/SSA) into time-sorted [SubtitleCue]s.
-     */
     fun parseText(rawText: String, extHint: String = ""): List<SubtitleCue> {
         val cleaned = rawText
             .removePrefix("\uFEFF")
@@ -62,9 +49,6 @@ object SubtitleParser {
         return cues.sortedBy { it.startMs }
     }
 
-    /**
-     * Decodes bytes preferring UTF-16 BOM -> strict UTF-8 -> GB18030 (superset of GBK) -> UTF-8 fallback.
-     */
     fun decodeTextSmart(bytes: ByteArray): String {
         if (bytes.size >= 2) {
             val b0 = bytes[0].toInt() and 0xFF
@@ -85,14 +69,13 @@ object SubtitleParser {
             }
         }
 
-        // Try strict UTF-8 first; if invalid UTF-8 sequences exist, fall back to GB18030/GBK.
         val utf8Decoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
         try {
             return utf8Decoder.decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: CharacterCodingException) {
-            // Not valid UTF-8 -> decode with GB18030 / GBK
+
         }
 
         val gbCharset = runCatching { Charset.forName("GB18030") }.getOrNull()
@@ -101,13 +84,9 @@ object SubtitleParser {
         return String(bytes, gbCharset)
     }
 
-    /**
-     * Returns all cue lines active at [positionMs].
-     */
     fun findActiveLines(cues: List<SubtitleCue>, positionMs: Long): List<String> {
         if (cues.isEmpty() || positionMs < 0L) return emptyList()
 
-        // Binary search for the rightmost cue with startMs <= positionMs
         var lo = 0
         var hi = cues.lastIndex
         var idx = -1
@@ -122,7 +101,6 @@ object SubtitleParser {
         }
         if (idx < 0) return emptyList()
 
-        // Scan backwards across overlapping/long-span cues (up to 64 entries) to support bilingual & banner ASS cues
         val matched = mutableListOf<String>()
         val minScan = (idx - 64).coerceAtLeast(0)
         for (i in minScan..idx) {

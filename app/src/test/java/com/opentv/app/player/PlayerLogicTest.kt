@@ -9,6 +9,9 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -131,5 +134,38 @@ class PlayerLogicTest {
 
         val traffic = OpenTvRepository.filterFmStations(stations, "交通都市", "103.9", favorites)
         assertEquals(listOf("bj-traffic"), traffic.map { it.id })
+    }
+
+    private fun shanghaiTimeMs(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long {
+        return Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"), Locale.US).apply {
+            set(year, month - 1, day, hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    @Test
+    fun `upstream schedule slots and cache staleness follow 0430 and 1630 shanghai boundaries`() {
+        val t0420 = shanghaiTimeMs(2026, 12, 1, 4, 20)
+        val prev1630 = shanghaiTimeMs(2026, 11, 30, 16, 30)
+        val t0430 = shanghaiTimeMs(2026, 12, 1, 4, 30)
+        val t1000 = shanghaiTimeMs(2026, 12, 1, 10, 0)
+        val t1630 = shanghaiTimeMs(2026, 12, 1, 16, 30)
+        val t2000 = shanghaiTimeMs(2026, 12, 1, 20, 0)
+        val next0430 = shanghaiTimeMs(2026, 12, 2, 4, 30)
+
+        assertEquals(prev1630, OpenTvRepository.latestUpstreamSlotMs(t0420))
+        assertEquals(t0430, OpenTvRepository.nextUpstreamSlotMs(t0420))
+
+        assertEquals(t0430, OpenTvRepository.latestUpstreamSlotMs(t1000))
+        assertEquals(t1630, OpenTvRepository.nextUpstreamSlotMs(t1000))
+
+        assertEquals(t1630, OpenTvRepository.latestUpstreamSlotMs(t2000))
+        assertEquals(next0430, OpenTvRepository.nextUpstreamSlotMs(t2000))
+
+        assertTrue(OpenTvRepository.isCacheStaleForSchedule(0L, t1000))
+        assertTrue(OpenTvRepository.isCacheStaleForSchedule(t0420, t1000))
+        assertFalse(OpenTvRepository.isCacheStaleForSchedule(t0430, t1000))
+        assertTrue(OpenTvRepository.isCacheStaleForSchedule(t1000, t2000))
+        assertFalse(OpenTvRepository.isCacheStaleForSchedule(t1630, t2000))
     }
 }
