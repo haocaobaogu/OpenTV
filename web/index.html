@@ -334,7 +334,7 @@
         flex-shrink: 0;
       }
 
-      /* VOD layout */
+      /* OpenTV Lume VOD Layout */
       .toolbar {
         display: flex;
         align-items: center;
@@ -364,34 +364,457 @@
         border-color: var(--accent-blue);
       }
 
+      /* Pixel-Locked Shared VOD Top Bar (Zero layout jump between Home & Search) */
+      .vod-lume-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        min-height: 58px;
+        padding: 8px 14px;
+        border-radius: 16px;
+        background: rgba(14, 18, 28, 0.78);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        margin-bottom: 16px;
+        position: sticky;
+        top: 8px;
+        z-index: 20;
+      }
+
+      .vod-top-anchor {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #fff;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 150ms ease, color 150ms ease;
+      }
+
+      .vod-top-anchor:hover {
+        background: #fff;
+        color: #080a0f;
+      }
+
+      .vod-top-center {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .vod-top-center[hidden] {
+        display: none;
+      }
+
+      .vod-search-capsule {
+        flex: 1;
+        max-width: 440px;
+        min-width: 180px;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 13px;
+        cursor: pointer;
+        text-align: left;
+        transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .vod-search-capsule:hover {
+        background: #fff;
+        color: #080a0f;
+        border-color: #fff;
+      }
+
+      .vod-source-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        color: rgba(255, 255, 255, 0.92);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 150ms ease, color 150ms ease;
+      }
+
+      .vod-source-trigger:hover {
+        background: #fff;
+        color: #080a0f;
+      }
+
+      .vod-top-clock {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.78);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding-right: 4px;
+      }
+
+      /* Borderless Dynamic Hero Stage + Right-Docked Continue Watching Mini-Card */
+      .vod-hero {
+        position: relative;
+        min-height: 318px;
+        border-radius: 20px;
+        overflow: hidden;
+        background: linear-gradient(135deg, #101726 0%, #080b12 100%);
+        display: flex;
+        align-items: flex-end;
+        margin-bottom: 18px;
+      }
+
+      .vod-hero-backdrop {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .vod-hero-img {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 70%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 22%;
+        opacity: 0.8;
+        transition: opacity 320ms ease;
+      }
+
+      .vod-hero-scrim {
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(90deg, #080a0f 0%, rgba(8, 10, 15, 0.94) 36%, rgba(8, 10, 15, 0.48) 64%, rgba(8, 10, 15, 0.24) 100%),
+          linear-gradient(0deg, #080a0f 0%, rgba(8, 10, 15, 0.48) 28%, transparent 65%);
+      }
+
+      .vod-hero-content {
+        position: relative;
+        z-index: 2;
+        padding: 26px 32px;
+        width: 100%;
+      }
+
+      .vod-hero-copy {
+        max-width: 600px;
+      }
+
+      .vod-hero-meta {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.78);
+        font-weight: 500;
+        margin-bottom: 8px;
+      }
+
+      .vod-hero-title {
+        margin: 0 0 8px;
+        font-size: clamp(24px, 3.2vw, 38px);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        color: #fff;
+      }
+
+      .vod-hero-desc {
+        margin: 0 0 18px;
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: rgba(226, 232, 240, 0.76);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .vod-hero-bottom {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .vod-hero-cta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .vod-btn-hero-primary {
+        border: none;
+        border-radius: 12px;
+        padding: 10px 22px;
+        background: #fff;
+        color: #080a0f;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: transform 140ms ease, opacity 140ms ease;
+      }
+
+      .vod-btn-hero-primary:hover {
+        transform: translateY(-1px);
+      }
+
+      .vod-btn-hero-secondary {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 10px 18px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        backdrop-filter: blur(12px);
+        transition: background 140ms ease;
+      }
+
+      .vod-btn-hero-secondary:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      .vod-hero-divider {
+        width: 1px;
+        height: 30px;
+        background: rgba(255, 255, 255, 0.2);
+        margin: 0 2px;
+      }
+
+      .vod-hero-divider[hidden],
+      .vod-hero-continue[hidden] {
+        display: none;
+      }
+
+      /* Right-Docked Compact "继续观看" Mini-Card */
+      .vod-hero-continue {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 12px;
+        border-radius: 12px;
+        background: rgba(16, 21, 34, 0.78);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #fff;
+        cursor: pointer;
+        text-align: left;
+        min-width: 215px;
+        max-width: 280px;
+        transition: background 150ms ease, color 150ms ease, transform 150ms ease;
+      }
+
+      .vod-hero-continue:hover {
+        background: #fff;
+        color: #080a0f;
+        transform: translateY(-1px);
+      }
+
+      .vod-hero-continue-thumb {
+        width: 26px;
+        height: 36px;
+        border-radius: 5px;
+        object-fit: cover;
+        background: #1a2438;
+        flex-shrink: 0;
+      }
+
+      .vod-hero-continue-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .vod-hero-continue-title {
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vod-hero-continue-sub {
+        font-size: 11px;
+        opacity: 0.7;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+      }
+
+      .vod-hero-continue-track {
+        width: 100%;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.2);
+        margin-top: 5px;
+        overflow: hidden;
+      }
+
+      .vod-hero-continue:hover .vod-hero-continue-track {
+        background: rgba(8, 10, 15, 0.16);
+      }
+
+      .vod-hero-continue-fill {
+        height: 100%;
+        background: #38bdf8;
+        border-radius: 999px;
+      }
+
+      /* Slim Real Category Strip + Section Header */
+      .vod-catalog-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+
+      .vod-lume-cats {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        flex: 1;
+        min-width: 200px;
+        scrollbar-width: none;
+        padding: 2px 0;
+      }
+
+      .vod-lume-cats::-webkit-scrollbar {
+        display: none;
+      }
+
+      .vod-cat-btn {
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.05);
+        color: rgba(255, 255, 255, 0.78);
+        padding: 5px 13px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 150ms ease, color 150ms ease;
+      }
+
+      .vod-cat-btn:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      .vod-cat-btn.active {
+        background: #fff;
+        color: #080a0f;
+        border-color: #fff;
+        font-weight: 700;
+      }
+
+      .vod-section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .vod-section-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.94);
+        white-space: nowrap;
+      }
+
+      .vod-section-sub {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.48);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* Clean 5-Column 2:3 Movie Poster Grid */
       .vod-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-        gap: 16px;
-        margin-top: 14px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 20px 18px;
+        margin-top: 4px;
+      }
+
+      @media (max-width: 1080px) {
+        .vod-grid {
+          grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+        }
       }
 
       .vod-card {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        overflow: hidden;
+        background: transparent;
+        border: none;
+        padding: 0;
+        text-align: left;
         cursor: pointer;
-        transition: transform 0.16s, border-color 0.16s;
         display: flex;
         flex-direction: column;
+        transition: transform 160ms ease;
       }
 
-      .vod-card:hover {
-        transform: translateY(-3px);
-        border-color: var(--accent-blue);
+      .vod-card:hover,
+      .vod-card:focus-visible {
+        transform: translateY(-4px) scale(1.02);
+        outline: none;
       }
 
       .vod-poster-wrap {
         position: relative;
         aspect-ratio: 2 / 3;
-        background: #0d1422;
+        border-radius: 14px;
+        background: linear-gradient(155deg, #162033 0%, #0b0f19 100%);
         overflow: hidden;
+        border: 2px solid rgba(255, 255, 255, 0.08);
+        transition: border-color 160ms ease, box-shadow 160ms ease;
+      }
+
+      .vod-poster-wrap::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: rgba(8, 10, 15, 0.12);
+        pointer-events: none;
+        transition: opacity 160ms ease;
+      }
+
+      .vod-card:hover .vod-poster-wrap::after,
+      .vod-card:focus-visible .vod-poster-wrap::after {
+        opacity: 0;
+      }
+
+      .vod-card:hover .vod-poster-wrap,
+      .vod-card:focus-visible .vod-poster-wrap {
+        border-color: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.58);
       }
 
       .vod-poster {
@@ -401,34 +824,487 @@
         display: block;
       }
 
+      .vod-poster-fallback {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        text-align: center;
+        font-size: 15px;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.78);
+        background: linear-gradient(155deg, #1b2842 0%, #0b101b 100%);
+      }
+
       .vod-remark {
         position: absolute;
+        top: 8px;
         right: 8px;
-        bottom: 8px;
-        background: rgba(6, 9, 16, 0.82);
-        color: var(--accent-amber);
+        z-index: 2;
+        background: rgba(8, 10, 15, 0.8);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: rgba(255, 255, 255, 0.95);
         font-size: 11px;
         font-weight: 600;
-        padding: 3px 7px;
-        border-radius: 6px;
-      }
-
-      .vod-info {
-        padding: 10px 12px 12px;
-      }
-
-      .vod-title {
-        font-size: 14px;
-        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 7px;
+        max-width: calc(100% - 16px);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
+      .vod-info {
+        padding: 9px 2px 0;
+      }
+
+      .vod-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.9);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vod-card:hover .vod-title,
+      .vod-card:focus-visible .vod-title {
+        color: #fff;
+      }
+
       .vod-meta {
         font-size: 12px;
-        color: var(--text-secondary);
-        margin-top: 4px;
+        color: rgba(203, 213, 225, 0.56);
+        margin-top: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vod-loadmore-wrap {
+        display: flex;
+        justify-content: center;
+        padding: 24px 0 8px;
+      }
+
+      /* Dedicated Lume Search View (Under the Same Locked Top Bar) */
+      .vod-search-view[hidden],
+      .vod-home-view[hidden] {
+        display: none;
+      }
+
+      .vod-search-field {
+        flex: 1;
+        max-width: 560px;
+        min-width: 200px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 6px 3px 16px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+      }
+
+      .vod-search-field:focus-within {
+        border-color: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      .vod-search-field input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        color: #fff;
+        font-size: 14px;
+        padding: 6px 0;
+        outline: none;
+        min-width: 0;
+      }
+
+      .vod-search-clear {
+        border: none;
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .vod-search-subbar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+      }
+
+      .vod-discovery-grid {
+        display: grid;
+        grid-template-columns: minmax(250px, 0.35fr) minmax(0, 0.65fr);
+        gap: 28px;
+      }
+
+      @media (max-width: 820px) {
+        .vod-discovery-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .vod-recent-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .vod-recent-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        color: rgba(255, 255, 255, 0.88);
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 140ms ease, color 140ms ease;
+      }
+
+      .vod-recent-item:hover {
+        background: #fff;
+        color: #080a0f;
+      }
+
+      /* 3-Column Hot Keywords Grid (zero clipping/truncation) */
+      .vod-hot-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      @media (max-width: 640px) {
+        .vod-hot-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .vod-hot-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        color: #fff;
+        cursor: pointer;
+        text-align: left;
+        transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .vod-hot-card:hover {
+        background: #fff;
+        color: #080a0f;
+        border-color: #fff;
+      }
+
+      .vod-hot-rank {
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.58);
+        flex-shrink: 0;
+      }
+
+      .vod-hot-rank.top {
+        background: rgba(56, 189, 248, 0.2);
+        color: #7dd3fc;
+      }
+
+      .vod-hot-card:hover .vod-hot-rank {
+        background: rgba(8, 10, 15, 0.12);
+        color: #080a0f;
+      }
+
+      .vod-results-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        margin-bottom: 18px;
+      }
+
+      .vod-agg-pill {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.07);
+        color: rgba(255, 255, 255, 0.88);
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .vod-agg-pill.active {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.45);
+        color: #7dd3fc;
+      }
+
+      .vod-agg-pill:hover {
+        background: #fff;
+        color: #080a0f;
+        border-color: #fff;
+      }
+
+      /* 12-Col Single-Title Smart Aggregation Spotlight */
+      .vod-spotlight-grid {
+        display: grid;
+        grid-template-columns: minmax(190px, 0.26fr) minmax(0, 0.74fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      @media (max-width: 820px) {
+        .vod-spotlight-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .vod-spotlight-badge {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        z-index: 2;
+        background: rgba(146, 64, 14, 0.9);
+        color: #fef3c7;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 8px;
+      }
+
+      .vod-spotlight-panel {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 18px 20px;
+      }
+
+      .vod-spotlight-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+
+      .vod-spotlight-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .vod-spotlight-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        width: 100%;
+        padding: 13px 16px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #fff;
+        cursor: pointer;
+        text-align: left;
+        transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+      }
+
+      .vod-spotlight-row:hover {
+        background: #fff;
+        color: #080a0f;
+        transform: translateX(2px);
+      }
+
+      .vod-spotlight-latency {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        color: #4ade80;
+        flex-shrink: 0;
+      }
+
+      .vod-spotlight-row:hover .vod-spotlight-latency {
+        color: rgba(8, 10, 15, 0.7);
+      }
+
+      .vod-spotlight-play {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.85);
+        flex-shrink: 0;
+      }
+
+      .vod-spotlight-row:hover .vod-spotlight-play {
+        color: #0284c7;
+      }
+
+      /* Right-Side Frosted Glass Source Drawer */
+      .vod-source-drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(4, 6, 11, 0.65);
+        backdrop-filter: blur(4px);
+        display: none;
+        justify-content: flex-end;
+      }
+
+      .vod-source-drawer-backdrop.open {
+        display: flex;
+      }
+
+      .vod-source-drawer {
+        width: min(320px, 90vw);
+        height: 100%;
+        background: rgba(12, 17, 28, 0.94);
+        backdrop-filter: blur(22px);
+        border-left: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 22px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .vod-source-drawer-list {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .vod-source-drawer-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        text-align: left;
+        transition: background 140ms ease, color 140ms ease;
+      }
+
+      .vod-source-drawer-item.active,
+      .vod-source-drawer-item:hover {
+        background: #fff;
+        color: #080a0f;
+        font-weight: 700;
+      }
+
+      .vod-source-drawer-ms {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
+        color: #4ade80;
+        flex-shrink: 0;
+      }
+
+      .vod-source-drawer-item.active .vod-source-drawer-ms,
+      .vod-source-drawer-item:hover .vod-source-drawer-ms {
+        color: rgba(8, 10, 15, 0.65);
+      }
+
+      .vod-modal-banner {
+        position: relative;
+        border-radius: 14px;
+        overflow: hidden;
+        padding: 20px 22px;
+        margin-bottom: 14px;
+        background: #0d1220;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .vod-modal-bg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.24;
+        filter: blur(8px) scale(1.06);
+        pointer-events: none;
+      }
+
+      .vod-modal-banner-inner {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 14px;
+      }
+
+      .vod-modal-section-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.55);
+        letter-spacing: 0.04em;
+        margin-bottom: 8px;
+      }
+
+      .vod-variant-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .vod-ep-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+      }
+
+      .vod-ep-ranges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
       }
 
       /* FM Radio Tuner Layout */
@@ -949,22 +1825,144 @@
           </div>
         </section>
 
-        <!-- VOD TAB -->
+        <!-- VOD TAB (OpenTV Lume v2: Pixel-Locked Top Bar + Right-Docked Hero Resume + Dedicated Multi-Source Search) -->
         <section class="tab-panel" id="tab-vod">
-          <div class="toolbar">
-            <select id="vod-site-select" class="select-input" aria-label="点播源"></select>
-            <input
-              type="search"
-              id="vod-search-input"
-              class="search-input"
-              placeholder="搜索电影、电视剧、动漫、综艺..."
-            />
-            <button class="btn btn-primary" id="vod-search-btn">搜片</button>
-            <button class="btn" id="vod-reset-btn">重置</button>
+          <!-- Pixel-Locked Shared Top Bar (Zero Layout Jump across Home & Search) -->
+          <div class="vod-lume-topbar">
+            <button class="vod-top-anchor" id="vod-top-home-btn" type="button">影视点播</button>
+
+            <!-- Center Adaptive Zone: Home Mode -->
+            <div class="vod-top-center" id="vod-top-center-home">
+              <button class="vod-search-capsule" id="vod-open-search-btn" type="button">
+                <span>搜索电影、剧集、动漫、演员...</span>
+              </button>
+              <button class="vod-source-trigger" id="vod-source-trigger-btn" type="button">
+                <span id="vod-source-trigger-label">片源：加载中 ▾</span>
+              </button>
+            </div>
+
+            <!-- Center Adaptive Zone: Search Mode (In-Place Transform) -->
+            <div class="vod-top-center" id="vod-top-center-search" hidden>
+              <div class="vod-search-field">
+                <input
+                  type="text"
+                  id="vod-search-input"
+                  placeholder="搜索电影、剧集、动漫、演员..."
+                  autocomplete="off"
+                />
+                <button class="vod-search-clear" id="vod-search-clear-btn" type="button" hidden aria-label="清空搜索">×</button>
+              </div>
+              <button class="btn btn-primary" id="vod-search-btn" type="button" style="border-radius: 999px; padding: 8px 18px">搜索</button>
+            </div>
+
+            <span class="vod-top-clock" id="vod-top-clock">--:--:--</span>
           </div>
-          <div class="category-row" id="vod-categories"></div>
-          <div id="vod-status" class="status-note">正在加载片库...</div>
-          <div class="vod-grid" id="vod-grid"></div>
+
+          <!-- Lume Home View -->
+          <div class="vod-home-view" id="vod-home-view">
+            <!-- Borderless Dynamic Hero Stage with Right-Docked Compact Continue Watching Mini-Card -->
+            <div class="vod-hero" id="vod-hero" hidden>
+              <div class="vod-hero-backdrop">
+                <img class="vod-hero-img" id="vod-hero-img" alt="" referrerpolicy="no-referrer" />
+                <div class="vod-hero-scrim"></div>
+              </div>
+              <div class="vod-hero-content">
+                <div class="vod-hero-copy">
+                  <div class="vod-hero-meta" id="vod-hero-meta"></div>
+                  <h2 class="vod-hero-title" id="vod-hero-title"></h2>
+                  <p class="vod-hero-desc" id="vod-hero-desc"></p>
+                </div>
+                <div class="vod-hero-bottom">
+                  <div class="vod-hero-cta">
+                    <button class="vod-btn-hero-primary" id="vod-hero-play" type="button">▶ 立即播放</button>
+                    <button class="vod-btn-hero-secondary" id="vod-hero-detail" type="button">选集与详情</button>
+                  </div>
+                  <div class="vod-hero-divider" id="vod-hero-divider" hidden></div>
+                  <button class="vod-hero-continue" id="vod-hero-continue" type="button" hidden>
+                    <img class="vod-hero-continue-thumb" id="vod-hero-continue-thumb" alt="" referrerpolicy="no-referrer" />
+                    <div class="vod-hero-continue-info">
+                      <div class="vod-hero-continue-title" id="vod-hero-continue-title"></div>
+                      <div class="vod-hero-continue-sub" id="vod-hero-continue-sub"></div>
+                      <div class="vod-hero-continue-track">
+                        <div class="vod-hero-continue-fill" id="vod-hero-continue-fill"></div>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Slim Real Category Strip + 5-Column Poster Wall Header -->
+            <div class="vod-catalog-bar">
+              <h3 class="vod-section-title" id="vod-grid-heading">片库精选</h3>
+              <nav class="vod-lume-cats" id="vod-categories" aria-label="点播分类"></nav>
+              <span class="vod-section-sub" id="vod-status">正在加载片库...</span>
+            </div>
+            <div class="vod-grid" id="vod-grid"></div>
+            <div class="vod-loadmore-wrap" id="vod-loadmore-wrap" hidden>
+              <button class="btn" id="vod-loadmore-btn" type="button">加载下一页</button>
+            </div>
+          </div>
+
+          <!-- Dedicated Lume Search View (Under the Same Locked Top Bar) -->
+          <div class="vod-search-view" id="vod-search-view" hidden>
+            <!-- Discovery State -->
+            <div id="vod-search-discovery">
+              <div class="vod-search-subbar">
+                <button class="btn" id="vod-search-back-btn" type="button" style="border-radius: 999px; padding: 6px 14px">← 返回片库</button>
+                <span class="vod-section-sub">输入片名按回车全网并发搜片，或直接选择搜索历史与热门词</span>
+              </div>
+              <div class="vod-discovery-grid">
+                <div>
+                  <div class="vod-section-head">
+                    <h3 class="vod-section-title">搜索历史</h3>
+                    <button class="btn" id="vod-recent-clear-btn" type="button" style="padding: 4px 10px; font-size: 12px" hidden>清空</button>
+                  </div>
+                  <div class="vod-recent-list" id="vod-recent-list"></div>
+                </div>
+                <div>
+                  <div class="vod-section-head">
+                    <h3 class="vod-section-title">热门搜索 & 题材</h3>
+                    <span class="vod-section-sub">点击发起多源并发检索</span>
+                  </div>
+                  <div class="vod-hot-grid" id="vod-hot-grid"></div>
+                  <div style="margin-top: 20px" id="vod-search-cats-wrap" hidden>
+                    <div class="vod-modal-section-label">按当前片源分类直达</div>
+                    <div class="category-row" id="vod-search-cats"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Results State -->
+            <div id="vod-search-results-wrap" hidden>
+              <div class="vod-results-bar">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+                  <button class="btn" id="vod-results-back-btn" type="button" style="border-radius: 999px; padding: 6px 13px">← 返回片库</button>
+                  <span class="vod-section-title" id="vod-search-summary" style="font-size: 14.5px"></span>
+                  <div class="category-row" id="vod-search-site-filters" style="margin: 0"></div>
+                </div>
+                <button class="vod-agg-pill active" id="vod-agg-toggle-btn" type="button">智能聚合：开</button>
+              </div>
+              <div id="vod-search-spotlight" hidden></div>
+              <div class="vod-grid" id="vod-search-grid"></div>
+            </div>
+          </div>
+
+          <!-- Right-Side Frosted Glass Source Drawer -->
+          <div class="vod-source-drawer-backdrop" id="vod-source-drawer" aria-hidden="true">
+            <div class="vod-source-drawer" role="dialog" aria-label="切换点播片源">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+                <div>
+                  <h3 style="margin: 0; font-size: 17px; color: #fff">切换点播片源</h3>
+                  <div class="vod-section-sub" id="vod-source-drawer-sub" style="margin-top: 3px"></div>
+                </div>
+                <button class="btn" id="vod-source-drawer-close" type="button" style="padding: 6px 12px; border-radius: 999px">关闭</button>
+              </div>
+              <div class="vod-source-drawer-list" id="vod-source-drawer-list"></div>
+              <div class="vod-section-sub">点击任意片源立即切换 · Esc 关闭</div>
+            </div>
+          </div>
         </section>
 
         <!-- FM RADIO TAB -->
@@ -1084,22 +2082,38 @@
       </main>
     </div>
 
-    <!-- VOD DETAIL & PLAYER MODAL -->
+    <!-- LUME GLASS MULTI-SOURCE VOD DETAIL & PLAYER MODAL -->
     <div class="modal-backdrop" id="vod-modal">
       <div class="modal-box">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
-          <div>
-            <div class="player-title" id="vod-modal-title"></div>
-            <div class="player-sub" id="vod-modal-meta"></div>
+        <div class="vod-modal-banner">
+          <img class="vod-modal-bg" id="vod-modal-bg" alt="" referrerpolicy="no-referrer" />
+          <div class="vod-modal-banner-inner">
+            <div style="min-width: 0">
+              <div class="player-title" id="vod-modal-title"></div>
+              <div class="player-sub" id="vod-modal-meta" style="margin-top: 4px"></div>
+            </div>
+            <button class="btn" id="vod-modal-close" type="button">关闭</button>
           </div>
-          <button class="btn" id="vod-modal-close">关闭</button>
         </div>
 
-        <div class="player-stage" style="margin-top: 14px">
+        <div class="player-stage">
           <video id="vod-video" controls playsinline></video>
         </div>
 
-        <p class="player-sub" id="vod-modal-blurb" style="margin-top: 12px; line-height: 1.6"></p>
+        <p class="player-sub" id="vod-modal-blurb" style="margin-top: 12px; line-height: 1.65"></p>
+
+        <div id="vod-modal-variants-wrap" hidden>
+          <div class="vod-modal-section-label" id="vod-modal-variants-label">切换播放片源</div>
+          <div class="vod-variant-row" id="vod-modal-variants"></div>
+        </div>
+
+        <div class="vod-ep-toolbar">
+          <div class="vod-modal-section-label" id="vod-modal-ep-label" style="margin: 0">选集列表</div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <div class="vod-ep-ranges" id="vod-modal-ep-ranges"></div>
+            <button class="btn" id="vod-modal-ep-order" type="button" style="padding: 5px 11px; font-size: 12px" hidden>正序</button>
+          </div>
+        </div>
         <div class="episode-grid" id="vod-modal-episodes"></div>
       </div>
     </div>
@@ -1277,151 +2291,1056 @@
         renderLiveList();
       });
 
-      // VOD
-      async function loadVodCatalog(wd = '') {
+      // OpenTV Lume VOD (Real MacCMS v10 Browse + Multi-Source Search Aggregation + Continue Watching)
+      const VOD_HISTORY_KEY = 'opentv_vod_history_v1';
+      const VOD_RECENT_KEY = 'opentv_vod_recent_v1';
+      const VOD_QUICK_KEYWORDS = ['流浪地球', '庆余年', '狂飙', '斗罗大陆', '仙逆', '凡人修仙传', '三体', '唐朝诡事录', '封神'];
+
+      state.vodCategories = [];
+      state.vodItems = [];
+      state.vodPage = 1;
+      state.vodPageCount = 1;
+      state.vodHeroItem = null;
+      state.vodView = 'home'; // 'home' | 'search'
+      state.vodSearchQuery = '';
+      state.vodSearchResults = [];
+      state.vodSearchSiteFilter = '全部';
+      state.vodAggregateMode = true;
+      state.vodModalItem = null;
+      state.vodModalVariants = [];
+      state.vodModalEpIdx = 0;
+      state.vodModalEpRange = 0;
+      state.vodModalReverse = false;
+      state.vodHistory = (() => {
+        try {
+          const arr = JSON.parse(localStorage.getItem(VOD_HISTORY_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      })();
+      state.vodRecentSearches = (() => {
+        try {
+          const arr = JSON.parse(localStorage.getItem(VOD_RECENT_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      function normalizeVodTitle(title) {
+        return String(title || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[\s·•\-_:：,，.。!！?？'"“”‘’()（）\[\]【】《》/\\]+/g, '');
+      }
+
+      function aggregateVodItems(items) {
+        const buckets = new Map();
+        for (const item of items) {
+          const key = normalizeVodTitle(item.title) || item.id;
+          if (!buckets.has(key)) buckets.set(key, []);
+          buckets.get(key).push(item);
+        }
+        const groups = [];
+        for (const [key, list] of buckets.entries()) {
+          const bySite = new Map();
+          for (const entry of list) {
+            const prev = bySite.get(entry.siteId);
+            if (!prev || (entry.episodes?.length || 0) > (prev.episodes?.length || 0)) {
+              bySite.set(entry.siteId, entry);
+            }
+          }
+          const variants = [...bySite.values()].sort((a, b) => {
+            const epDiff = (b.episodes?.length || 0) - (a.episodes?.length || 0);
+            if (epDiff !== 0) return epDiff;
+            return (b.poster ? 1 : 0) - (a.poster ? 1 : 0);
+          });
+          const primary = variants.find((v) => v.poster) || variants[0];
+          const maxEpisodes = Math.max(...variants.map((v) => v.episodes?.length || 0));
+          groups.push({ key, primary, variants, maxEpisodes });
+        }
+        return groups;
+      }
+
+      function saveVodHistory() {
+        try {
+          localStorage.setItem(VOD_HISTORY_KEY, JSON.stringify(state.vodHistory.slice(0, 12)));
+        } catch {}
+      }
+
+      function saveVodRecentSearches() {
+        try {
+          localStorage.setItem(VOD_RECENT_KEY, JSON.stringify(state.vodRecentSearches.slice(0, 10)));
+        } catch {}
+      }
+
+      function formatVodMinutes(sec) {
+        if (!Number.isFinite(sec) || sec <= 0) return '';
+        const m = Math.max(1, Math.round(sec / 60));
+        return `${m} 分钟`;
+      }
+
+      function buildPosterMedia(url, title) {
+        if (url) {
+          const img = document.createElement('img');
+          img.className = 'vod-poster';
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+          img.alt = title;
+          img.src = url;
+          img.addEventListener('error', () => {
+            const fb = document.createElement('div');
+            fb.className = 'vod-poster-fallback';
+            fb.textContent = title;
+            img.replaceWith(fb);
+          });
+          return img;
+        }
+        const fb = document.createElement('div');
+        fb.className = 'vod-poster-fallback';
+        fb.textContent = title;
+        return fb;
+      }
+
+      let vodHeroDebounceTimer = null;
+
+      function scheduleVodHeroUpdate(item) {
+        if (!item || state.vodHeroItem?.id === item.id) return;
+        if (vodHeroDebounceTimer) clearTimeout(vodHeroDebounceTimer);
+        vodHeroDebounceTimer = setTimeout(() => {
+          updateVodHero(item);
+        }, 180);
+      }
+
+      function updateVodHero(item) {
+        const heroEl = document.getElementById('vod-hero');
+        if (!item) {
+          heroEl.hidden = true;
+          return;
+        }
+        state.vodHeroItem = item;
+        heroEl.hidden = false;
+
+        const imgEl = document.getElementById('vod-hero-img');
+        if (item.poster) {
+          imgEl.style.display = 'block';
+          imgEl.src = item.poster;
+          imgEl.alt = item.title;
+          imgEl.onerror = () => {
+            imgEl.style.display = 'none';
+          };
+        } else {
+          imgEl.style.display = 'none';
+        }
+
+        const metaParts = [item.siteName, item.year, item.area, item.category, item.remarks].filter(Boolean);
+        document.getElementById('vod-hero-meta').textContent = metaParts.join('  ·  ');
+        document.getElementById('vod-hero-title').textContent = item.title;
+        document.getElementById('vod-hero-desc').textContent =
+          item.blurb || (item.actor ? `主演：${item.actor}` : `来自 ${item.siteName} · 共 ${item.episodes?.length || 0} 集`);
+        document.getElementById('vod-hero-detail').textContent = `选集与详情 (${item.episodes?.length || 0})`;
+        renderVodContinueWatching();
+      }
+
+      function renderVodContinueWatching() {
+        const divider = document.getElementById('vod-hero-divider');
+        const btn = document.getElementById('vod-hero-continue');
+        const latest = state.vodHistory[0];
+        if (!latest) {
+          divider.hidden = true;
+          btn.hidden = true;
+          return;
+        }
+        divider.hidden = false;
+        btn.hidden = false;
+
+        const thumb = document.getElementById('vod-hero-continue-thumb');
+        if (latest.poster) {
+          thumb.style.display = 'block';
+          thumb.src = latest.poster;
+          thumb.alt = latest.title;
+          thumb.onerror = () => {
+            thumb.style.display = 'none';
+          };
+        } else {
+          thumb.style.display = 'none';
+        }
+
+        const pct =
+          latest.durationSec > 0
+            ? Math.min(100, Math.max(5, Math.round((latest.positionSec / latest.durationSec) * 100)))
+            : 18;
+        document.getElementById('vod-hero-continue-title').textContent = `续播 · ${latest.title}`;
+        document.getElementById('vod-hero-continue-sub').textContent =
+          latest.durationSec > 0
+            ? `${latest.episodeLabel || '第1集'} · ${pct}%`
+            : latest.positionSec > 10
+              ? `${latest.episodeLabel || '第1集'} · 已看 ${formatVodMinutes(latest.positionSec)}`
+              : `${latest.episodeLabel || '第1集'} · ${latest.siteName || ''}`;
+        document.getElementById('vod-hero-continue-fill').style.width = `${pct}%`;
+      }
+
+      function renderVodSourceDrawer() {
+        const sites = state.manifest?.vodSites || [];
+        const active = sites.find((s) => s.id === state.vodSiteId) || sites[0];
+        const triggerLabel = document.getElementById('vod-source-trigger-label');
+        if (triggerLabel) {
+          triggerLabel.textContent = `片源：${active?.name || '默认'} ▾`;
+        }
+        const sub = document.getElementById('vod-source-drawer-sub');
+        if (sub) {
+          sub.textContent = `共 ${sites.length} 个可用 MacCMS v10 聚合源`;
+        }
+        const list = document.getElementById('vod-source-drawer-list');
+        if (!list) return;
+        clearChildren(list);
+        sites.forEach((site) => {
+          const isActive = site.id === state.vodSiteId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `vod-source-drawer-item${isActive ? ' active' : ''}`;
+          const name = document.createElement('span');
+          name.textContent = isActive ? `✓ ${site.name}` : site.name;
+          btn.appendChild(name);
+          if (site.latencyMs > 0) {
+            const ms = document.createElement('span');
+            ms.className = 'vod-source-drawer-ms';
+            ms.textContent = `${site.latencyMs}ms`;
+            btn.appendChild(ms);
+          }
+          btn.addEventListener('click', () => {
+            state.vodSiteId = site.id;
+            state.vodCategoryId = '';
+            closeVodSourceDrawer();
+            renderVodSourceDrawer();
+            loadVodCatalog({ page: 1, append: false });
+          });
+          list.appendChild(btn);
+        });
+      }
+
+      function openVodSourceDrawer() {
+        renderVodSourceDrawer();
+        const drawer = document.getElementById('vod-source-drawer');
+        drawer.classList.add('open');
+        drawer.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeVodSourceDrawer() {
+        const drawer = document.getElementById('vod-source-drawer');
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+
+      function tickVodClock() {
+        const el = document.getElementById('vod-top-clock');
+        if (!el) return;
+        const now = new Date();
+        el.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+          .map((n) => String(n).padStart(2, '0'))
+          .join(':');
+      }
+      tickVodClock();
+      setInterval(tickVodClock, 1000);
+
+      async function resumeVodFromRecord(rec) {
+        const local = state.vodItems.find((x) => x.id === rec.itemId) || state.vodSearchResults.find((x) => x.id === rec.itemId);
+        if (local) {
+          openVodModal(local, [local], rec.episodeIdx || 0, rec.positionSec || 0);
+          return;
+        }
+        try {
+          const params = new URLSearchParams({ wd: rec.title, siteId: rec.siteId || state.vodSiteId });
+          const res = await fetch(`/api/vod?${params.toString()}`);
+          const data = await res.json();
+          const match = (data.items || []).find((x) => x.id === rec.itemId) || (data.items || [])[0];
+          if (match) {
+            openVodModal(match, [match], rec.episodeIdx || 0, rec.positionSec || 0);
+          }
+        } catch {}
+      }
+
+      function createVodPosterCard({ item, badgeText, subtitleText, onFocusItem, onOpen }) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'vod-card';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'vod-poster-wrap';
+        wrap.appendChild(buildPosterMedia(item.poster, item.title));
+        if (badgeText) {
+          const rem = document.createElement('span');
+          rem.className = 'vod-remark';
+          rem.textContent = badgeText;
+          wrap.appendChild(rem);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'vod-info';
+        const title = document.createElement('div');
+        title.className = 'vod-title';
+        title.textContent = item.title;
+        const meta = document.createElement('div');
+        meta.className = 'vod-meta';
+        meta.textContent = subtitleText;
+
+        info.appendChild(title);
+        info.appendChild(meta);
+        card.appendChild(wrap);
+        card.appendChild(info);
+
+        if (onFocusItem) {
+          card.addEventListener('mouseenter', onFocusItem);
+          card.addEventListener('focus', onFocusItem);
+        }
+        card.addEventListener('click', onOpen);
+        return card;
+      }
+
+      function renderVodCategories(categories) {
+        state.vodCategories = categories;
+        const el = document.getElementById('vod-categories');
+        clearChildren(el);
+
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = `vod-cat-btn${state.vodCategoryId === '' ? ' active' : ''}`;
+        allBtn.textContent = '精选';
+        allBtn.addEventListener('click', () => {
+          state.vodCategoryId = '';
+          loadVodCatalog({ page: 1, append: false });
+        });
+        el.appendChild(allBtn);
+
+        categories.slice(0, 12).forEach((cat) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `vod-cat-btn${state.vodCategoryId === cat.id ? ' active' : ''}`;
+          b.textContent = cat.name;
+          b.addEventListener('click', () => {
+            state.vodCategoryId = cat.id;
+            loadVodCatalog({ page: 1, append: false });
+          });
+          el.appendChild(b);
+        });
+
+        // Sync category jump buttons in Search Discovery View
+        const sWrap = document.getElementById('vod-search-cats-wrap');
+        const sEl = document.getElementById('vod-search-cats');
+        clearChildren(sEl);
+        if (categories.length > 0) {
+          sWrap.hidden = false;
+          categories.slice(0, 12).forEach((cat) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip';
+            b.textContent = cat.name;
+            b.addEventListener('click', () => {
+              state.vodCategoryId = cat.id;
+              setVodView('home');
+              loadVodCatalog({ page: 1, append: false });
+            });
+            sEl.appendChild(b);
+          });
+        } else {
+          sWrap.hidden = true;
+        }
+      }
+
+      async function loadVodCatalog({ page = 1, append = false } = {}) {
         const statusEl = document.getElementById('vod-status');
         const gridEl = document.getElementById('vod-grid');
-        statusEl.textContent = wd ? `正在搜索「${wd}」...` : '正在加载点播片库...';
-        clearChildren(gridEl);
+        const headingEl = document.getElementById('vod-grid-heading');
+        const moreWrap = document.getElementById('vod-loadmore-wrap');
+        const moreBtn = document.getElementById('vod-loadmore-btn');
+
+        const activeCatName =
+          state.vodCategoryId === ''
+            ? '精选'
+            : state.vodCategories.find((c) => c.id === state.vodCategoryId)?.name || '片库';
+        headingEl.textContent = `片库精选 · ${activeCatName}`;
+
+        if (!append) {
+          statusEl.textContent = '正在加载点播片库...';
+          clearChildren(gridEl);
+          moreWrap.hidden = true;
+        } else {
+          moreBtn.disabled = true;
+          moreBtn.textContent = `正在加载第 ${page} 页...`;
+        }
 
         try {
           const params = new URLSearchParams();
           if (state.vodSiteId) params.set('siteId', state.vodSiteId);
-          if (state.vodCategoryId && !wd) params.set('t', state.vodCategoryId);
-          if (wd) params.set('wd', wd);
+          if (state.vodCategoryId) params.set('t', state.vodCategoryId);
+          params.set('pg', String(page));
 
           const res = await fetch(`/api/vod?${params.toString()}`);
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || '加载失败');
 
-          if (!wd && Array.isArray(data.categories) && data.categories.length > 0) {
+          if (!append && Array.isArray(data.categories) && data.categories.length > 0) {
             renderVodCategories(data.categories);
           }
 
-          const items = data.items || [];
-          statusEl.textContent = `当前源：${data.site?.name || ''} · 共 ${items.length} 条结果`;
+          const incoming = data.items || [];
+          state.vodPage = Number(data.page) || page;
+          state.vodPageCount = Number(data.pageCount) || state.vodPage;
 
-          items.forEach((item) => {
-            const card = document.createElement('div');
-            card.className = 'vod-card';
+          if (append) {
+            const seen = new Set(state.vodItems.map((x) => x.id));
+            const fresh = incoming.filter((x) => !seen.has(x.id));
+            state.vodItems = state.vodItems.concat(fresh);
+          } else {
+            state.vodItems = incoming;
+            updateVodHero(state.vodItems[0] || null);
+          }
 
-            const wrap = document.createElement('div');
-            wrap.className = 'vod-poster-wrap';
-            if (item.poster) {
-              const img = document.createElement('img');
-              img.className = 'vod-poster';
-              img.loading = 'lazy';
-              img.alt = item.title;
-              img.src = item.poster;
-              wrap.appendChild(img);
-            }
-            if (item.remarks) {
-              const rem = document.createElement('span');
-              rem.className = 'vod-remark';
-              rem.textContent = item.remarks;
-              wrap.appendChild(rem);
-            }
+          statusEl.textContent = `${data.site?.name || ''} · 第 ${state.vodPage}/${state.vodPageCount} 页 · 已加载 ${state.vodItems.length} 部`;
+          renderVodContinueWatching();
 
-            const info = document.createElement('div');
-            info.className = 'vod-info';
-            const title = document.createElement('div');
-            title.className = 'vod-title';
-            title.textContent = item.title;
-            const meta = document.createElement('div');
-            meta.className = 'vod-meta';
-            meta.textContent = [item.year, item.category].filter(Boolean).join(' · ') || item.siteName;
-
-            info.appendChild(title);
-            info.appendChild(meta);
-            card.appendChild(wrap);
-            card.appendChild(info);
-            card.addEventListener('click', () => openVodModal(item));
+          clearChildren(gridEl);
+          state.vodItems.forEach((item) => {
+            const card = createVodPosterCard({
+              item,
+              badgeText: item.remarks,
+              subtitleText: `${item.siteName} · ${item.episodes?.length || 0}集`,
+              onFocusItem: () => scheduleVodHeroUpdate(item),
+              onOpen: () => openVodModal(item),
+            });
             gridEl.appendChild(card);
           });
+
+          const hasMore = state.vodPage < state.vodPageCount && incoming.length > 0;
+          moreWrap.hidden = !hasMore;
+          moreBtn.disabled = false;
+          moreBtn.textContent = `加载更多（第 ${state.vodPage + 1} 页）`;
         } catch (err) {
-          statusEl.textContent = `点播源暂时不可用（${err.message}），可尝试切换上方其他片源。`;
+          statusEl.textContent = `点播源暂时不可用（${err.message}），可切换顶部其他片源`;
+          moreBtn.disabled = false;
+          moreBtn.textContent = '重试加载';
         }
       }
 
-      function renderVodCategories(categories) {
-        const el = document.getElementById('vod-categories');
-        clearChildren(el);
-        const allBtn = document.createElement('button');
-        allBtn.className = `chip${state.vodCategoryId === '' ? ' active' : ''}`;
-        allBtn.textContent = '全部';
-        allBtn.addEventListener('click', () => {
-          state.vodCategoryId = '';
-          loadVodCatalog();
-        });
-        el.appendChild(allBtn);
+      function setVodView(mode) {
+        state.vodView = mode;
+        const isSearch = mode === 'search';
+        document.getElementById('vod-home-view').hidden = isSearch;
+        document.getElementById('vod-search-view').hidden = !isSearch;
+        document.getElementById('vod-top-center-home').hidden = isSearch;
+        document.getElementById('vod-top-center-search').hidden = !isSearch;
+        if (isSearch) {
+          closeVodSourceDrawer();
+          renderVodSearchDiscovery();
+          setTimeout(() => document.getElementById('vod-search-input')?.focus(), 40);
+        }
+      }
 
-        categories.slice(0, 18).forEach((cat) => {
-          const b = document.createElement('button');
-          b.className = `chip${state.vodCategoryId === cat.id ? ' active' : ''}`;
-          b.textContent = cat.name;
-          b.addEventListener('click', () => {
-            state.vodCategoryId = cat.id;
-            loadVodCatalog();
+      function renderVodSearchDiscovery() {
+        const recentList = document.getElementById('vod-recent-list');
+        const clearBtn = document.getElementById('vod-recent-clear-btn');
+        clearChildren(recentList);
+
+        if (state.vodRecentSearches.length === 0) {
+          clearBtn.hidden = true;
+          const empty = document.createElement('div');
+          empty.className = 'status-note';
+          empty.textContent = '暂无最近搜索记录';
+          recentList.appendChild(empty);
+        } else {
+          clearBtn.hidden = false;
+          state.vodRecentSearches.forEach((kw) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'vod-recent-item';
+            const left = document.createElement('span');
+            left.textContent = kw;
+            const right = document.createElement('span');
+            right.style.fontSize = '12px';
+            right.style.opacity = '0.55';
+            right.textContent = '点击搜索';
+            btn.appendChild(left);
+            btn.appendChild(right);
+            btn.addEventListener('click', () => runVodMultiSearch(kw));
+            recentList.appendChild(btn);
           });
-          el.appendChild(b);
+        }
+
+        const hotGrid = document.getElementById('vod-hot-grid');
+        clearChildren(hotGrid);
+        VOD_QUICK_KEYWORDS.forEach((kw, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'vod-hot-card';
+          const rank = document.createElement('span');
+          rank.className = `vod-hot-rank${idx < 3 ? ' top' : ''}`;
+          rank.textContent = String(idx + 1);
+          const label = document.createElement('span');
+          label.style.fontWeight = '600';
+          label.style.fontSize = '14px';
+          label.textContent = kw;
+          btn.appendChild(rank);
+          btn.appendChild(label);
+          btn.addEventListener('click', () => runVodMultiSearch(kw));
+          hotGrid.appendChild(btn);
         });
       }
 
-      function openVodModal(item) {
-        document.getElementById('vod-modal-title').textContent = item.title;
-        document.getElementById('vod-modal-meta').textContent =
-          [item.year, item.area, item.category, item.remarks].filter(Boolean).join(' · ');
-        document.getElementById('vod-modal-blurb').textContent = item.blurb || '暂无简介';
+      async function runVodMultiSearch(keyword) {
+        const clean = String(keyword || '').trim();
+        const inputEl = document.getElementById('vod-search-input');
+        const clearInputBtn = document.getElementById('vod-search-clear-btn');
+        inputEl.value = clean;
+        clearInputBtn.hidden = !clean;
 
-        const epGrid = document.getElementById('vod-modal-episodes');
-        clearChildren(epGrid);
+        if (!clean) {
+          state.vodSearchQuery = '';
+          state.vodSearchResults = [];
+          document.getElementById('vod-search-discovery').hidden = false;
+          document.getElementById('vod-search-results-wrap').hidden = true;
+          renderVodSearchDiscovery();
+          return;
+        }
 
-        const playEp = (ep, btnEl) => {
-          epGrid.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
-          if (btnEl) btnEl.classList.add('active');
-          attachHls(document.getElementById('vod-video'), ep.url, 'vodHls', () => {});
+        state.vodSearchQuery = clean;
+        state.vodSearchSiteFilter = '全部';
+        state.vodRecentSearches = [clean, ...state.vodRecentSearches.filter((k) => k !== clean)].slice(0, 10);
+        saveVodRecentSearches();
+
+        document.getElementById('vod-search-discovery').hidden = true;
+        document.getElementById('vod-search-results-wrap').hidden = false;
+        document.getElementById('vod-search-summary').textContent = `正在并发聚合检索「${clean}」...`;
+        clearChildren(document.getElementById('vod-search-site-filters'));
+        clearChildren(document.getElementById('vod-search-grid'));
+        const spotlightEl = document.getElementById('vod-search-spotlight');
+        clearChildren(spotlightEl);
+        spotlightEl.hidden = true;
+
+        try {
+          const params = new URLSearchParams({ wd: clean, allSites: '1' });
+          if (state.vodSiteId) params.set('siteId', state.vodSiteId);
+          const res = await fetch(`/api/vod?${params.toString()}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '搜索失败');
+          state.vodSearchResults = data.items || [];
+          renderVodSearchResults();
+        } catch (err) {
+          document.getElementById('vod-search-summary').textContent = `检索失败：${err.message}`;
+        }
+      }
+
+      function renderVodSearchResults() {
+        const all = state.vodSearchResults;
+        const filtered =
+          state.vodSearchSiteFilter === '全部'
+            ? all
+            : all.filter((x) => x.siteName === state.vodSearchSiteFilter);
+        const groups = aggregateVodItems(filtered);
+        const latencyBySite = new Map((state.manifest?.vodSites || []).map((s) => [s.id, s.latencyMs || 0]));
+
+        document.getElementById('vod-search-summary').textContent =
+          `「${state.vodSearchQuery}」聚合 ${groups.length} 部 · ${all.length} 条源`;
+
+        const aggToggle = document.getElementById('vod-agg-toggle-btn');
+        aggToggle.textContent = state.vodAggregateMode ? '智能聚合：开' : '智能聚合：关 (平铺对比)';
+        aggToggle.classList.toggle('active', state.vodAggregateMode);
+
+        // Matched site filter chips
+        const siteCounts = new Map();
+        all.forEach((x) => siteCounts.set(x.siteName, (siteCounts.get(x.siteName) || 0) + 1));
+        const filterRow = document.getElementById('vod-search-site-filters');
+        clearChildren(filterRow);
+        if (siteCounts.size > 1) {
+          const allChip = document.createElement('button');
+          allChip.type = 'button';
+          allChip.className = `chip${state.vodSearchSiteFilter === '全部' ? ' active' : ''}`;
+          allChip.textContent = `全部 (${all.length})`;
+          allChip.addEventListener('click', () => {
+            state.vodSearchSiteFilter = '全部';
+            renderVodSearchResults();
+          });
+          filterRow.appendChild(allChip);
+
+          [...siteCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .forEach(([siteName, count]) => {
+              const c = document.createElement('button');
+              c.type = 'button';
+              c.className = `chip${state.vodSearchSiteFilter === siteName ? ' active' : ''}`;
+              c.textContent = `${siteName} (${count})`;
+              c.addEventListener('click', () => {
+                state.vodSearchSiteFilter = siteName;
+                renderVodSearchResults();
+              });
+              filterRow.appendChild(c);
+            });
+        }
+
+        const spotlight = document.getElementById('vod-search-spotlight');
+        const grid = document.getElementById('vod-search-grid');
+        clearChildren(spotlight);
+        clearChildren(grid);
+        spotlight.hidden = true;
+        grid.hidden = false;
+
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'status-note';
+          empty.textContent = `未找到与「${state.vodSearchQuery}」相关的影片，可缩短关键词重试。`;
+          grid.appendChild(empty);
+          return;
+        }
+
+        // Single-Title 12-Col Smart Aggregation Spotlight Panel
+        if (state.vodAggregateMode && groups.length === 1) {
+          const group = groups[0];
+          const primary = group.primary;
+          grid.hidden = true;
+          spotlight.hidden = false;
+
+          const layout = document.createElement('div');
+          layout.className = 'vod-spotlight-grid';
+
+          // Left 3 Cols: Crisp 2:3 Poster + Amber Multi-Source Badge
+          const leftCard = document.createElement('button');
+          leftCard.type = 'button';
+          leftCard.className = 'vod-card';
+          const wrap = document.createElement('div');
+          wrap.className = 'vod-poster-wrap';
+          wrap.appendChild(buildPosterMedia(primary.poster, primary.title));
+          const amber = document.createElement('span');
+          amber.className = 'vod-spotlight-badge';
+          amber.textContent = `${group.variants.length} 源可选 · 全${group.maxEpisodes}集`;
+          wrap.appendChild(amber);
+          const info = document.createElement('div');
+          info.className = 'vod-info';
+          const t = document.createElement('div');
+          t.className = 'vod-title';
+          t.style.fontSize = '16px';
+          t.textContent = primary.title;
+          const m = document.createElement('div');
+          m.className = 'vod-meta';
+          m.textContent = [primary.year, primary.area, primary.category].filter(Boolean).join(' · ') || primary.siteName;
+          info.appendChild(t);
+          info.appendChild(m);
+          leftCard.appendChild(wrap);
+          leftCard.appendChild(info);
+          leftCard.addEventListener('click', () => openVodModal(primary, group.variants));
+
+          // Right 9 Cols: 「多源聚合快览」Panel
+          const panel = document.createElement('div');
+          panel.className = 'vod-spotlight-panel';
+
+          const head = document.createElement('div');
+          head.className = 'vod-spotlight-head';
+          const headCopy = document.createElement('div');
+          const h3 = document.createElement('h3');
+          h3.className = 'vod-section-title';
+          h3.textContent = '多源聚合快览';
+          const hSub = document.createElement('div');
+          hSub.className = 'vod-section-sub';
+          hSub.style.marginTop = '3px';
+          hSub.textContent = `已合并 ${group.variants.length} 个 MacCMS 片源，点击任意线路立即播放`;
+          headCopy.appendChild(h3);
+          headCopy.appendChild(hSub);
+
+          const detailBtn = document.createElement('button');
+          detailBtn.type = 'button';
+          detailBtn.className = 'btn';
+          detailBtn.style.borderRadius = '999px';
+          detailBtn.textContent = '完整选集详情';
+          detailBtn.addEventListener('click', () => openVodModal(primary, group.variants));
+          head.appendChild(headCopy);
+          head.appendChild(detailBtn);
+          panel.appendChild(head);
+
+          const list = document.createElement('div');
+          list.className = 'vod-spotlight-list';
+          group.variants.forEach((variant) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'vod-spotlight-row';
+
+            const col = document.createElement('div');
+            col.style.flex = '1';
+            col.style.minWidth = '0';
+            const sName = document.createElement('div');
+            sName.style.fontWeight = '700';
+            sName.style.fontSize = '14.5px';
+            sName.textContent = variant.siteName;
+            const sMeta = document.createElement('div');
+            sMeta.style.fontSize = '12px';
+            sMeta.style.opacity = '0.68';
+            sMeta.style.marginTop = '3px';
+            sMeta.textContent = [`${variant.episodes?.length || 0} 集`, variant.remarks].filter(Boolean).join(' · ');
+            col.appendChild(sName);
+            col.appendChild(sMeta);
+            row.appendChild(col);
+
+            const ms = latencyBySite.get(variant.siteId) || 0;
+            if (ms > 0) {
+              const lat = document.createElement('span');
+              lat.className = 'vod-spotlight-latency';
+              lat.textContent = `${ms}ms`;
+              row.appendChild(lat);
+            }
+
+            const playLbl = document.createElement('span');
+            playLbl.className = 'vod-spotlight-play';
+            playLbl.textContent = '立即播放 →';
+            row.appendChild(playLbl);
+
+            row.addEventListener('click', () => openVodModal(variant, group.variants, 0, 0));
+            list.appendChild(row);
+          });
+
+          panel.appendChild(list);
+          layout.appendChild(leftCard);
+          layout.appendChild(panel);
+          spotlight.appendChild(layout);
+          return;
+        }
+
+        if (state.vodAggregateMode) {
+          groups.forEach((group) => {
+            const badge =
+              group.variants.length > 1
+                ? `${group.variants.length} 源可选 · ${group.maxEpisodes}集`
+                : group.primary.remarks || `${group.maxEpisodes}集`;
+            const sub =
+              group.variants.length > 1
+                ? group.variants.slice(0, 3).map((v) => v.siteName).join(' / ')
+                : `${group.primary.siteName} · ${group.primary.episodes?.length || 0}集`;
+            grid.appendChild(
+              createVodPosterCard({
+                item: group.primary,
+                badgeText: badge,
+                subtitleText: sub,
+                onOpen: () => openVodModal(group.primary, group.variants),
+              })
+            );
+          });
+        } else {
+          filtered.forEach((item) => {
+            grid.appendChild(
+              createVodPosterCard({
+                item,
+                badgeText: item.remarks,
+                subtitleText: `${item.siteName} · ${item.episodes?.length || 0}集`,
+                onOpen: () => openVodModal(item),
+              })
+            );
+          });
+        }
+      }
+
+      function recordVodWebHistory(item, epIdx, positionSec, durationSec) {
+        if (!item) return;
+        const ep = (item.episodes || [])[epIdx];
+        const entry = {
+          itemId: item.id,
+          title: item.title,
+          siteId: item.siteId,
+          siteName: item.siteName,
+          poster: item.poster || '',
+          episodeIdx: epIdx,
+          episodeLabel: ep?.label || `第${epIdx + 1}集`,
+          positionSec: Math.floor(positionSec || 0),
+          durationSec: Math.floor(durationSec || 0),
+          updatedAt: Date.now(),
         };
+        state.vodHistory = [entry, ...state.vodHistory.filter((x) => x.itemId !== item.id)].slice(0, 12);
+        saveVodHistory();
+        renderVodContinueWatching();
+      }
 
-        (item.episodes || []).forEach((ep, idx) => {
-          const b = document.createElement('button');
-          b.className = 'chip';
-          b.textContent = ep.label;
-          b.addEventListener('click', () => playEp(ep, b));
-          epGrid.appendChild(b);
-          if (idx === 0) playEp(ep, b);
-        });
+      function openVodModal(item, variants = null, startEpIdx = null, resumeSec = 0) {
+        let resolvedVariants = Array.isArray(variants) && variants.length > 0 ? variants : [item];
+        if (resolvedVariants.length === 1) {
+          const targetKey = normalizeVodTitle(item.title);
+          const pool = state.vodSearchResults.length > 0 ? state.vodSearchResults : state.vodItems;
+          const bySite = new Map([[item.siteId, item]]);
+          pool.forEach((m) => {
+            if (normalizeVodTitle(m.title) === targetKey && !bySite.has(m.siteId)) {
+              bySite.set(m.siteId, m);
+            }
+          });
+          resolvedVariants = [...bySite.values()];
+        }
 
+        const saved = state.vodHistory.find((h) => h.itemId === item.id);
+        const epCount = (item.episodes || []).length;
+        const initialEp = Math.min(
+          Math.max(0, startEpIdx != null ? startEpIdx : saved?.episodeIdx || 0),
+          Math.max(0, epCount - 1)
+        );
+        const initialResume = resumeSec > 0 ? resumeSec : saved && saved.episodeIdx === initialEp ? saved.positionSec || 0 : 0;
+
+        state.vodModalItem = item;
+        state.vodModalVariants = resolvedVariants;
+        state.vodModalEpIdx = initialEp;
+        state.vodModalEpRange = Math.floor(initialEp / 20);
+        state.vodModalReverse = false;
+
+        renderVodModal(initialResume);
         document.getElementById('vod-modal').classList.add('open');
       }
 
-      document.getElementById('vod-modal-close').addEventListener('click', () => {
-        document.getElementById('vod-modal').classList.remove('open');
+      function renderVodModal(initialResumeSec = 0) {
+        const item = state.vodModalItem;
+        if (!item) return;
+
+        const bgEl = document.getElementById('vod-modal-bg');
+        if (item.poster) {
+          bgEl.style.display = 'block';
+          bgEl.src = item.poster;
+          bgEl.onerror = () => {
+            bgEl.style.display = 'none';
+          };
+        } else {
+          bgEl.style.display = 'none';
+        }
+
+        document.getElementById('vod-modal-title').textContent = item.title;
+        document.getElementById('vod-modal-meta').textContent = [
+          item.siteName,
+          item.year,
+          item.area,
+          item.category,
+          item.remarks,
+        ]
+          .filter(Boolean)
+          .join('  ·  ');
+        document.getElementById('vod-modal-blurb').textContent =
+          item.blurb || (item.actor ? `主演：${item.actor}` : '暂无简介');
+
+        // Multi-source variant switcher
+        const vWrap = document.getElementById('vod-modal-variants-wrap');
+        const vRow = document.getElementById('vod-modal-variants');
+        clearChildren(vRow);
+        if (state.vodModalVariants.length > 1) {
+          vWrap.hidden = false;
+          document.getElementById('vod-modal-variants-label').textContent = `切换播放片源 (${state.vodModalVariants.length} 条可用线路)`;
+          state.vodModalVariants.forEach((variant) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `chip${variant.id === item.id ? ' active' : ''}`;
+            btn.textContent = `${variant.siteName} (${variant.episodes?.length || 0}集)`;
+            btn.addEventListener('click', () => {
+              state.vodModalItem = variant;
+              state.vodModalEpIdx = Math.min(state.vodModalEpIdx, Math.max(0, (variant.episodes?.length || 1) - 1));
+              state.vodModalEpRange = Math.floor(state.vodModalEpIdx / 20);
+              renderVodModal(0);
+            });
+            vRow.appendChild(btn);
+          });
+        } else {
+          vWrap.hidden = true;
+        }
+
+        renderVodModalEpisodes(initialResumeSec);
+      }
+
+      function renderVodModalEpisodes(seekToSec = 0) {
+        const item = state.vodModalItem;
+        if (!item) return;
+        const eps = item.episodes || [];
+        const indexed = eps.map((ep, idx) => ({ idx, ep }));
+        if (state.vodModalReverse) indexed.reverse();
+
+        document.getElementById('vod-modal-ep-label').textContent = `选集列表 · 共 ${eps.length} 集`;
+        const orderBtn = document.getElementById('vod-modal-ep-order');
+        orderBtn.hidden = eps.length <= 1;
+        orderBtn.textContent = state.vodModalReverse ? '倒序' : '正序';
+
+        const rangeSize = 20;
+        const rangeCount = Math.max(1, Math.ceil(indexed.length / rangeSize));
+        state.vodModalEpRange = Math.min(state.vodModalEpRange, rangeCount - 1);
+
+        const rangesEl = document.getElementById('vod-modal-ep-ranges');
+        clearChildren(rangesEl);
+        if (rangeCount > 1) {
+          for (let r = 0; r < rangeCount; r += 1) {
+            const startNum = r * rangeSize + 1;
+            const endNum = Math.min(indexed.length, (r + 1) * rangeSize);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `chip${state.vodModalEpRange === r ? ' active' : ''}`;
+            btn.textContent = `${startNum}-${endNum}`;
+            btn.addEventListener('click', () => {
+              state.vodModalEpRange = r;
+              renderVodModalEpisodes(-1);
+            });
+            rangesEl.appendChild(btn);
+          }
+        }
+
+        const start = state.vodModalEpRange * rangeSize;
+        const slice = indexed.slice(start, start + rangeSize);
+        const epGrid = document.getElementById('vod-modal-episodes');
+        clearChildren(epGrid);
+
+        const playVodIndex = (epIdx, resumeSec) => {
+          const ep = eps[epIdx];
+          if (!ep) return;
+          state.vodModalEpIdx = epIdx;
+          epGrid.querySelectorAll('.chip').forEach((c) => {
+            c.classList.toggle('active', Number(c.dataset.epIdx) === epIdx);
+          });
+          const v = document.getElementById('vod-video');
+          recordVodWebHistory(item, epIdx, resumeSec > 0 ? resumeSec : 0, 0);
+          attachHls(v, ep.url, 'vodHls', () => {});
+          if (resumeSec > 5) {
+            const onLoaded = () => {
+              try {
+                if (Number.isFinite(v.duration) && resumeSec < v.duration - 10) {
+                  v.currentTime = resumeSec;
+                }
+              } catch {}
+              v.removeEventListener('loadedmetadata', onLoaded);
+            };
+            v.addEventListener('loadedmetadata', onLoaded);
+          }
+        };
+
+        slice.forEach(({ idx, ep }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.epIdx = String(idx);
+          b.className = `chip${idx === state.vodModalEpIdx ? ' active' : ''}`;
+          b.textContent = ep.label;
+          b.addEventListener('click', () => playVodIndex(idx, 0));
+          epGrid.appendChild(b);
+        });
+
+        if (seekToSec >= 0 && eps[state.vodModalEpIdx]) {
+          playVodIndex(state.vodModalEpIdx, seekToSec);
+        }
+      }
+
+      // Periodically persist watch progress while playing VOD in Web Preview
+      let lastVodHistorySaveAt = 0;
+      document.getElementById('vod-video').addEventListener('timeupdate', (e) => {
+        const now = Date.now();
+        if (now - lastVodHistorySaveAt < 5000) return;
+        const v = e.target;
+        if (!state.vodModalItem || v.currentTime < 3) return;
+        lastVodHistorySaveAt = now;
+        recordVodWebHistory(state.vodModalItem, state.vodModalEpIdx, v.currentTime, v.duration || 0);
+      });
+
+      function closeVodModal() {
         const v = document.getElementById('vod-video');
+        if (state.vodModalItem && v.currentTime > 3) {
+          recordVodWebHistory(state.vodModalItem, state.vodModalEpIdx, v.currentTime, v.duration || 0);
+        }
+        document.getElementById('vod-modal').classList.remove('open');
         v.pause();
         if (state.vodHls) {
           state.vodHls.destroy();
           state.vodHls = null;
         }
+        state.vodModalItem = null;
+      }
+
+      document.getElementById('vod-modal-close').addEventListener('click', closeVodModal);
+      document.getElementById('vod-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'vod-modal') closeVodModal();
+      });
+
+      document.getElementById('vod-modal-ep-order').addEventListener('click', () => {
+        state.vodModalReverse = !state.vodModalReverse;
+        state.vodModalEpRange = 0;
+        renderVodModalEpisodes(-1);
+      });
+
+      document.getElementById('vod-hero-play').addEventListener('click', () => {
+        if (state.vodHeroItem) openVodModal(state.vodHeroItem);
+      });
+
+      document.getElementById('vod-hero-detail').addEventListener('click', () => {
+        if (state.vodHeroItem) openVodModal(state.vodHeroItem);
+      });
+
+      document.getElementById('vod-hero-continue').addEventListener('click', () => {
+        const latest = state.vodHistory[0];
+        if (latest) resumeVodFromRecord(latest);
+      });
+
+      document.getElementById('vod-top-home-btn').addEventListener('click', () => {
+        if (state.vodView === 'search') setVodView('home');
+      });
+
+      document.getElementById('vod-open-search-btn').addEventListener('click', () => setVodView('search'));
+      document.getElementById('vod-search-back-btn').addEventListener('click', () => setVodView('home'));
+      document.getElementById('vod-results-back-btn').addEventListener('click', () => setVodView('home'));
+
+      document.getElementById('vod-source-trigger-btn').addEventListener('click', openVodSourceDrawer);
+      document.getElementById('vod-source-drawer-close').addEventListener('click', closeVodSourceDrawer);
+      document.getElementById('vod-source-drawer').addEventListener('click', (e) => {
+        if (e.target.id === 'vod-source-drawer') closeVodSourceDrawer();
       });
 
       document.getElementById('vod-search-btn').addEventListener('click', () => {
-        loadVodCatalog(document.getElementById('vod-search-input').value.trim());
+        runVodMultiSearch(document.getElementById('vod-search-input').value);
+      });
+
+      document.getElementById('vod-search-input').addEventListener('input', (e) => {
+        const val = e.target.value;
+        document.getElementById('vod-search-clear-btn').hidden = !val;
+        if (!val.trim()) runVodMultiSearch('');
       });
 
       document.getElementById('vod-search-input').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') loadVodCatalog(e.target.value.trim());
+        if (e.key === 'Enter') runVodMultiSearch(e.target.value);
       });
 
-      document.getElementById('vod-reset-btn').addEventListener('click', () => {
-        document.getElementById('vod-search-input').value = '';
-        state.vodCategoryId = '';
-        loadVodCatalog();
+      document.getElementById('vod-search-clear-btn').addEventListener('click', () => {
+        runVodMultiSearch('');
+        document.getElementById('vod-search-input').focus();
       });
 
-      document.getElementById('vod-site-select').addEventListener('change', (e) => {
-        state.vodSiteId = e.target.value;
-        state.vodCategoryId = '';
-        loadVodCatalog(document.getElementById('vod-search-input').value.trim());
+      document.getElementById('vod-recent-clear-btn').addEventListener('click', () => {
+        state.vodRecentSearches = [];
+        saveVodRecentSearches();
+        renderVodSearchDiscovery();
+      });
+
+      document.getElementById('vod-agg-toggle-btn').addEventListener('click', () => {
+        state.vodAggregateMode = !state.vodAggregateMode;
+        renderVodSearchResults();
+      });
+
+      document.getElementById('vod-loadmore-btn').addEventListener('click', () => {
+        loadVodCatalog({ page: state.vodPage + 1, append: true });
+      });
+
+      // Keyboard shortcuts: / opens VOD Search on VOD tab; Esc closes source drawer, modal, or search view
+      window.addEventListener('keydown', (e) => {
+        const drawerOpen = document.getElementById('vod-source-drawer').classList.contains('open');
+        const modalOpen = document.getElementById('vod-modal').classList.contains('open');
+        if (e.key === 'Escape') {
+          if (drawerOpen) {
+            closeVodSourceDrawer();
+            return;
+          }
+          if (modalOpen) {
+            closeVodModal();
+            return;
+          }
+          if (state.vodView === 'search') {
+            setVodView('home');
+            return;
+          }
+        }
+        if (e.key === '/' && document.getElementById('tab-vod').classList.contains('active')) {
+          const tag = document.activeElement?.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+            e.preventDefault();
+            setVodView('search');
+          }
+        }
       });
 
       // FM Radio Tuner (Curated Popular Chinese FM Stations + Online CN/HK Search + Sleep Timer)
@@ -1892,17 +3811,10 @@
           const apk = await apkRes.json();
           state.manifest = manifest;
 
-          const select = document.getElementById('vod-site-select');
-          clearChildren(select);
-          (manifest.vodSites || []).forEach((s) => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = `${s.name} (${s.latencyMs || '--'}ms)`;
-            select.appendChild(opt);
-          });
           if (manifest.vodSites?.[0]) {
             state.vodSiteId = manifest.vodSites[0].id;
           }
+          renderVodSourceDrawer();
 
           const apkRows = document.getElementById('apk-info-rows');
           clearChildren(apkRows);

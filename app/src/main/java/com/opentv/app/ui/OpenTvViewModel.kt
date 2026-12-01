@@ -72,8 +72,9 @@ data class OpenTvUiState(
     val vodPageCount: Int = 1,
     val isLoadingVod: Boolean = false,
     val isLoadingMoreVod: Boolean = false,
-    val showVodSourcePicker: Boolean = false,
-
+    val isVodSearchOpen: Boolean = false,
+    val isVodSourcePickerOpen: Boolean = false,
+    val vodSearchAggregateMode: Boolean = true,
     val vodSearchQuery: String = "",
     val submittedVodSearch: String = "",
     val vodSearchSiteFilter: String = "全部",
@@ -82,6 +83,7 @@ data class OpenTvUiState(
     val recentSearches: List<String> = emptyList(),
 
     val selectedVodItem: VodItem? = null,
+    val selectedVodVariants: List<VodItem> = emptyList(),
     val activeVodEpisodeIdx: Int = 0,
     val vodHistory: List<VodWatchRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
@@ -145,6 +147,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var vodProgressSaveJob: Job? = null
     private var vodLoadJob: Job? = null
     private var vodSearchJob: Job? = null
+    private var spotlightDebounceJob: Job? = null
     private var subtitleSearchJob: Job? = null
     private var subtitleDownloadJob: Job? = null
     private var fmSearchJob: Job? = null
@@ -315,7 +318,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 focusedRailTab = nextRailTab,
                 contentFocusRequestToken = it.contentFocusRequestToken + 1,
                 selectedVodItem = null,
-                showVodSourcePicker = false,
+                selectedVodVariants = emptyList(),
+                isVodSearchOpen = false,
+                isVodSourcePickerOpen = false,
                 showChildLockModal = false,
                 showExitConfirmDialog = false
             )
@@ -380,11 +385,53 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun focusSpotlightVod(vodId: String) {
-        if (_uiState.value.spotlightVodId != vodId) {
+        if (_uiState.value.spotlightVodId == vodId) return
+        spotlightDebounceJob?.cancel()
+        if (_uiState.value.spotlightVodId == null) {
+            _uiState.update { it.copy(spotlightVodId = vodId) }
+            return
+        }
+        spotlightDebounceJob = viewModelScope.launch {
+            delay(180L)
             _uiState.update { it.copy(spotlightVodId = vodId) }
         }
     }
 
+    fun openVodSearch() {
+        _uiState.update {
+            it.copy(
+                isVodSearchOpen = true,
+                isVodSourcePickerOpen = false
+            )
+        }
+    }
+
+    fun closeVodSearch() {
+        vodSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isVodSearchOpen = false,
+                vodSearchQuery = "",
+                submittedVodSearch = "",
+                vodSearchSiteFilter = "全部",
+                vodSearchResults = emptyList(),
+                isSearchingVod = false,
+                contentFocusRequestToken = it.contentFocusRequestToken + 1
+            )
+        }
+    }
+
+    fun openVodSourcePicker() {
+        _uiState.update { it.copy(isVodSourcePickerOpen = true) }
+    }
+
+    fun closeVodSourcePicker() {
+        _uiState.update { it.copy(isVodSourcePickerOpen = false) }
+    }
+
+    fun setVodSearchAggregateMode(enabled: Boolean) {
+        _uiState.update { it.copy(vodSearchAggregateMode = enabled) }
+    }
     fun updateVodSearchQuery(q: String) {
         _uiState.update { it.copy(vodSearchQuery = q) }
     }
@@ -434,6 +481,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         vodSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
+                    isVodSearchOpen = true,
                     vodSearchQuery = clean,
                     submittedVodSearch = clean,
                     vodSearchSiteFilter = "全部",
@@ -859,27 +907,22 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         showToast(if (added) "已收藏 ${channel.name}" else "已取消收藏 ${channel.name}")
     }
 
-    fun openVodSourcePicker() {
-        _uiState.update { it.copy(showVodSourcePicker = true) }
-    }
-
-    fun closeVodSourcePicker() {
-        _uiState.update { it.copy(showVodSourcePicker = false) }
-    }
-
     fun selectVodSite(site: VodSite) {
         vodSearchJob?.cancel()
+        spotlightDebounceJob?.cancel()
         _uiState.update {
             it.copy(
                 activeVodSiteId = site.id,
                 activeVodTypeId = "",
-                showVodSourcePicker = false,
+                isVodSourcePickerOpen = false,
+                isVodSearchOpen = false,
                 vodSearchQuery = "",
                 submittedVodSearch = "",
                 vodSearchSiteFilter = "全部",
                 vodSearchResults = emptyList(),
                 isSearchingVod = false,
                 vodCategories = emptyList(),
+                spotlightVodId = null,
                 vodPage = 1,
                 vodPageCount = 1
             )
@@ -889,16 +932,19 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectVodCategory(typeId: String) {
         vodSearchJob?.cancel()
+        spotlightDebounceJob?.cancel()
         val active = _uiState.value.vodSites.find { it.id == _uiState.value.activeVodSiteId }
             ?: _uiState.value.vodSites.firstOrNull()
         _uiState.update {
             it.copy(
                 activeVodTypeId = typeId,
+                isVodSearchOpen = false,
                 vodSearchQuery = "",
                 submittedVodSearch = "",
                 vodSearchSiteFilter = "全部",
                 vodSearchResults = emptyList(),
                 isSearchingVod = false,
+                spotlightVodId = null,
                 vodPage = 1,
                 vodPageCount = 1
             )
@@ -985,14 +1031,50 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun openVodItem(item: VodItem) {
-        val savedEp = _uiState.value.vodHistory.find { it.itemId == item.id }?.episodeIdx ?: 0
+    fun openVodItem(item: VodItem, variants: List<VodItem> = emptyList()) {
+        val st = _uiState.value
+        val resolvedVariants = if (variants.isNotEmpty()) {
+            variants
+        } else {
+            val targetKey = OpenTvRepository.normalizeVodTitle(item.title)
+            val pool = if (st.vodSearchResults.isNotEmpty()) st.vodSearchResults else st.vodItems
+            val matches = pool.filter { OpenTvRepository.normalizeVodTitle(it.title) == targetKey }
+            val bySite = LinkedHashMap<String, VodItem>()
+            bySite[item.siteId] = item
+            matches.forEach { m ->
+                val cur = bySite[m.siteId]
+                if (cur == null || m.episodes.size > cur.episodes.size) {
+                    bySite[m.siteId] = m
+                }
+            }
+            bySite.values.toList()
+        }
+        val savedEp = st.vodHistory.find { it.itemId == item.id }?.episodeIdx ?: 0
         val safeEp = savedEp.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
-        _uiState.update { it.copy(selectedVodItem = item, activeVodEpisodeIdx = safeEp) }
+        _uiState.update {
+            it.copy(
+                selectedVodItem = item,
+                selectedVodVariants = resolvedVariants,
+                activeVodEpisodeIdx = safeEp,
+                isVodSourcePickerOpen = false
+            )
+        }
+    }
+
+    fun switchVodDetailVariant(variant: VodItem) {
+        val st = _uiState.value
+        val savedEp = st.vodHistory.find { it.itemId == variant.id }?.episodeIdx ?: st.activeVodEpisodeIdx
+        val safeEp = savedEp.coerceIn(0, (variant.episodes.size - 1).coerceAtLeast(0))
+        _uiState.update {
+            it.copy(
+                selectedVodItem = variant,
+                activeVodEpisodeIdx = safeEp
+            )
+        }
     }
 
     fun closeVodDetail() {
-        _uiState.update { it.copy(selectedVodItem = null) }
+        _uiState.update { it.copy(selectedVodItem = null, selectedVodVariants = emptyList()) }
     }
 
     fun playVodEpisode(item: VodItem, epIdx: Int, resumeFromHistory: Boolean = true) {
@@ -1691,19 +1773,22 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             stopFm()
             return true
         }
-        if (st.selectedVodItem != null) {
-            closeVodDetail()
+        if (st.isVodSourcePickerOpen) {
+            closeVodSourcePicker()
             return true
         }
-        if (st.activeTab == NavTab.VOD && st.showVodSourcePicker) {
-            closeVodSourcePicker()
+        if (st.selectedVodItem != null) {
+            closeVodDetail()
             return true
         }
         if (st.activeTab == NavTab.VOD && st.submittedVodSearch.isNotBlank()) {
             clearVodSearch()
             return true
         }
-
+        if (st.activeTab == NavTab.VOD && st.isVodSearchOpen) {
+            closeVodSearch()
+            return true
+        }
         _uiState.update { it.copy(showExitConfirmDialog = true) }
         return true
     }

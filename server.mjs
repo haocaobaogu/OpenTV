@@ -408,59 +408,132 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/vod') {
       const manifest = await loadManifest();
-      const siteId = reqUrl.searchParams.get('siteId') || manifest.vodSites?.[0]?.id;
-      const site = (manifest.vodSites || []).find((s) => s.id === siteId) || manifest.vodSites?.[0];
-      if (!site) return sendJson(res, 404, { error: 'No VOD site configured' });
+      const vodSites = Array.isArray(manifest.vodSites) ? manifest.vodSites : [];
+      if (vodSites.length === 0) return sendJson(res, 404, { error: 'No VOD site configured' });
 
       const pg = Math.max(1, parseInt(reqUrl.searchParams.get('pg') || '1', 10) || 1);
       const t = (reqUrl.searchParams.get('t') || '').trim();
       const wd = (reqUrl.searchParams.get('wd') || '').trim();
+      const allSites = reqUrl.searchParams.get('allSites') === '1';
 
-      const target = new URL(site.api);
-      target.searchParams.set('ac', 'detail');
-      target.searchParams.set('pg', String(pg));
-      if (t) target.searchParams.set('t', t);
-      if (wd) target.searchParams.set('wd', wd);
+      if (wd && !isSafeText(wd)) {
+        return sendJson(res, 200, {
+          site: { id: 'all', name: '全网聚合' },
+          page: 1,
+          pageCount: 1,
+          sitesSearched: 0,
+          categories: [],
+          items: [],
+        });
+      }
 
-      const raw = await fetchWithTimeout(target.toString(), 9000);
-      const parsed = JSON.parse(raw);
-
-      const categories = Array.isArray(parsed.class)
-        ? parsed.class
-            .filter((c) => isSafeText(c.type_name))
-            .map((c) => ({ id: String(c.type_id), name: String(c.type_name) }))
-        : [];
-
-      const items = Array.isArray(parsed.list)
-        ? parsed.list
-            .filter((item) => isSafeText(item.vod_name) && isSafeText(item.type_name))
-            .map((item) => ({
-              id: String(item.vod_id),
-              siteId: site.id,
-              siteName: site.name,
-              title: String(item.vod_name || ''),
-              poster: String(item.vod_pic || ''),
-              remarks: String(item.vod_remarks || ''),
-              year: String(item.vod_year || ''),
-              area: String(item.vod_area || ''),
-              category: String(item.type_name || ''),
-              actor: String(item.vod_actor || ''),
-              director: String(item.vod_director || ''),
-              blurb: String(item.vod_content || item.vod_blurb || '')
-                .replace(/<[^>]+>/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim(),
-              episodes: parseVodPlayEpisodes(item.vod_play_from, item.vod_play_url),
-            }))
-        : [];
-
-      return sendJson(res, 200, {
-        site: { id: site.id, name: site.name },
-        page: Number(parsed.page) || pg,
-        pageCount: Number(parsed.pagecount) || 1,
-        categories,
-        items,
+      const mapVodItem = (site, item) => ({
+        id: `${site.id}_${String(item.vod_id)}`,
+        vodId: String(item.vod_id),
+        siteId: site.id,
+        siteName: site.name,
+        title: String(item.vod_name || '').trim(),
+        poster: String(item.vod_pic || '').trim(),
+        remarks: String(item.vod_remarks || '').trim(),
+        year: String(item.vod_year || '').trim(),
+        area: String(item.vod_area || '').trim(),
+        category: String(item.type_name || '').trim(),
+        actor: String(item.vod_actor || '').trim(),
+        director: String(item.vod_director || '').trim(),
+        blurb: String(item.vod_content || item.vod_blurb || '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+        episodes: parseVodPlayEpisodes(item.vod_play_from, item.vod_play_url),
       });
+
+      const fetchSiteVod = async (site, { page, typeId, keyword }) => {
+        const target = new URL(site.api);
+        target.searchParams.set('ac', 'detail');
+        target.searchParams.set('pg', String(page));
+        if (typeId) target.searchParams.set('t', typeId);
+        if (keyword) target.searchParams.set('wd', keyword);
+
+        const raw = await fetchWithTimeout(target.toString(), 8500);
+        const parsed = JSON.parse(raw);
+
+        let categories = Array.isArray(parsed.class)
+          ? parsed.class
+              .filter((c) => isSafeText(c.type_name))
+              .map((c) => ({ id: String(c.type_id), name: String(c.type_name) }))
+          : [];
+
+        if (categories.length === 0 && page === 1 && !keyword && !typeId) {
+          try {
+            const catUrl = new URL(site.api);
+            catUrl.searchParams.set('ac', 'list');
+            catUrl.searchParams.set('pg', '1');
+            const catRaw = await fetchWithTimeout(catUrl.toString(), 6000);
+            const catParsed = JSON.parse(catRaw);
+            if (Array.isArray(catParsed.class)) {
+              categories = catParsed.class
+                .filter((c) => isSafeText(c.type_name))
+                .map((c) => ({ id: String(c.type_id), name: String(c.type_name) }));
+            }
+          } catch {
+            // Optional category fallback
+          }
+        }
+
+        const items = Array.isArray(parsed.list)
+          ? parsed.list
+              .filter((item) => isSafeText(item.vod_name) && isSafeText(item.type_name))
+              .map((item) => mapVodItem(site, item))
+              .filter((item) => item.title && item.episodes.length > 0)
+          : [];
+
+        return {
+          site: { id: site.id, name: site.name },
+          page: Number(parsed.page) || page,
+          pageCount: Number(parsed.pagecount) || 1,
+          categories,
+          items,
+        };
+      };
+
+      if (wd && allSites) {
+        const preferredSiteId = reqUrl.searchParams.get('siteId') || '';
+        const orderedSites = [...vodSites]
+          .filter((s) => s && s.api && s.enabled !== false)
+          .sort((a, b) => {
+            if (a.id === preferredSiteId) return -1;
+            if (b.id === preferredSiteId) return 1;
+            return (a.latencyMs || 9999) - (b.latencyMs || 9999);
+          })
+          .slice(0, 6);
+
+        const settled = await Promise.allSettled(
+          orderedSites.map((s) => fetchSiteVod(s, { page: pg, typeId: '', keyword: wd }))
+        );
+        const merged = [];
+        let maxPageCount = 1;
+        let succeededSites = 0;
+        for (const r of settled) {
+          if (r.status !== 'fulfilled') continue;
+          succeededSites += 1;
+          maxPageCount = Math.max(maxPageCount, r.value.pageCount || 1);
+          merged.push(...r.value.items);
+        }
+
+        return sendJson(res, 200, {
+          site: { id: 'all', name: `多源聚合 (${succeededSites}/${orderedSites.length})` },
+          page: pg,
+          pageCount: maxPageCount,
+          sitesSearched: orderedSites.length,
+          categories: [],
+          items: merged,
+        });
+      }
+
+      const siteId = reqUrl.searchParams.get('siteId') || vodSites[0]?.id;
+      const site = vodSites.find((s) => s.id === siteId) || vodSites[0];
+      const result = await fetchSiteVod(site, { page: pg, typeId: t, keyword: wd });
+      return sendJson(res, 200, result);
     }
 
     if (pathname === '/api/fm-stations') {

@@ -168,4 +168,45 @@ class PlayerLogicTest {
         assertTrue(OpenTvRepository.isCacheStaleForSchedule(t1000, t2000))
         assertFalse(OpenTvRepository.isCacheStaleForSchedule(t1630, t2000))
     }
+
+    @Test
+    fun `vod title normalization and multi-source aggregation merge duplicate titles cleanly`() {
+        assertEquals("庆余年第二季", OpenTvRepository.normalizeVodTitle("庆余年 第二季"))
+        assertEquals("庆余年第二季", OpenTvRepository.normalizeVodTitle("《庆余年·第二季》"))
+
+        val ep1 = com.opentv.app.model.VodEpisode("第01集", "https://example.com/1.m3u8")
+        val ep2 = com.opentv.app.model.VodEpisode("第02集", "https://example.com/2.m3u8")
+        val items = listOf(
+            com.opentv.app.model.VodItem(
+                id = "s1_1", title = "走马上任", siteId = "s1", siteName = "红牛资源",
+                posterUrl = "", remarks = "第1集", year = "2026", area = "大陆",
+                typeName = "国产剧", actors = "", summary = "", episodes = listOf(ep1)
+            ),
+            com.opentv.app.model.VodItem(
+                id = "s2_9", title = "走马上任 ", siteId = "s2", siteName = "西瓜资源",
+                posterUrl = "https://img.example.com/z.jpg", remarks = "全2集", year = "2026", area = "大陆",
+                typeName = "国产剧", actors = "", summary = "简介", episodes = listOf(ep1, ep2)
+            ),
+            com.opentv.app.model.VodItem(
+                id = "s1_2", title = "走马上任", siteId = "s1", siteName = "红牛资源",
+                posterUrl = "https://img.example.com/z2.jpg", remarks = "全2集", year = "2026", area = "大陆",
+                typeName = "国产剧", actors = "", summary = "详细简介", episodes = listOf(ep1, ep2)
+            ),
+            com.opentv.app.model.VodItem(
+                id = "s3_5", title = "流浪地球2", siteId = "s3", siteName = "无尽资源",
+                posterUrl = "https://img.example.com/w.jpg", remarks = "正片", year = "2023", area = "大陆",
+                typeName = "科幻片", actors = "", summary = "", episodes = listOf(ep1)
+            )
+        )
+
+        val groups = OpenTvRepository.aggregateVodItems(items)
+        assertEquals(2, groups.size)
+        val zouma = groups[0]
+        assertEquals("走马上任", zouma.primary.title.trim())
+        assertEquals(2, zouma.variants.size) // s1 deduplicated, s2 kept
+        assertEquals(2, zouma.maxEpisodes)
+        assertTrue(zouma.primary.posterUrl.isNotBlank())
+        assertEquals("流浪地球2", groups[1].primary.title)
+        assertEquals(1, groups[1].variants.size)
+    }
 }

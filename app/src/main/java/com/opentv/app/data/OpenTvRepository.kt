@@ -9,6 +9,7 @@ import com.opentv.app.model.LiveSource
 import com.opentv.app.model.SubtitleSearchItem
 import com.opentv.app.model.SubtitleStyleSettings
 import com.opentv.app.model.UpdateInfo
+import com.opentv.app.model.VodAggregatedGroup
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodEpisode
 import com.opentv.app.model.VodItem
@@ -510,6 +511,43 @@ class OpenTvRepository(context: Context) {
                     st.region.lowercase(Locale.US).contains(cleanQ) ||
                     st.category.lowercase(Locale.US).contains(cleanQ) ||
                     st.description.lowercase(Locale.US).contains(cleanQ)
+            }
+        }
+
+        fun normalizeVodTitle(title: String): String {
+            return title
+                .trim()
+                .lowercase(Locale.US)
+                .replace(Regex("""[\s·•\-_:：,，.。!！?？'"“”‘’()（）\[\]【】《》/\\]+"""), "")
+        }
+
+        fun aggregateVodItems(items: List<VodItem>): List<VodAggregatedGroup> {
+            if (items.isEmpty()) return emptyList()
+            val buckets = LinkedHashMap<String, MutableList<VodItem>>()
+            for (item in items) {
+                val key = normalizeVodTitle(item.title).ifBlank { item.id }
+                buckets.getOrPut(key) { mutableListOf() }.add(item)
+            }
+            return buckets.map { (key, list) ->
+                // Deduplicate same siteId keeping the entry with the most episodes
+                val bySite = LinkedHashMap<String, VodItem>()
+                for (entry in list) {
+                    val existing = bySite[entry.siteId]
+                    if (existing == null || entry.episodes.size > existing.episodes.size) {
+                        bySite[entry.siteId] = entry
+                    }
+                }
+                val variants = bySite.values.sortedWith(
+                    compareByDescending<VodItem> { it.episodes.size }
+                        .thenByDescending { it.posterUrl.isNotBlank() }
+                        .thenByDescending { it.summary.length }
+                )
+                val primary = variants.firstOrNull { it.posterUrl.isNotBlank() } ?: variants.first()
+                VodAggregatedGroup(
+                    normalizedKey = key,
+                    primary = primary,
+                    variants = variants
+                )
             }
         }
 

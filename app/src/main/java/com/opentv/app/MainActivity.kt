@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     pState.errorMessage != null
 
             if (!hasOverlayBlockingShortcuts) {
-                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.showVodSourcePicker) {
+                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.isVodSourcePickerOpen) {
                     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
                         if (st.isNavRailOpen) viewModel.closeNavRail(focusContent = true) else viewModel.openNavRail()
                         return true
