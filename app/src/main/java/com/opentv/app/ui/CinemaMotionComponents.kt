@@ -3,6 +3,9 @@ package com.opentv.app.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.TrafficStats
+import android.os.Process
+import android.os.SystemClock
 import android.util.LruCache
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.Animatable
@@ -74,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -131,6 +135,7 @@ import com.opentv.app.model.NavTab
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -603,6 +608,20 @@ fun CinemaFluidSpinner(
     }
 }
 
+private fun readAppRxBytes(): Long {
+    val uidBytes = TrafficStats.getUidRxBytes(Process.myUid())
+    if (uidBytes >= 0L) return uidBytes
+    return TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+}
+
+private fun formatNetworkSpeed(bytesPerSec: Long): String = when {
+    bytesPerSec < 0L -> "正在测速..."
+    bytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / (1024.0 * 1024.0))
+    bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+    bytesPerSec > 0L -> "$bytesPerSec B/s"
+    else -> "0 KB/s"
+}
+
 @Composable
 fun CinemaBufferingOverlay(
     visible: Boolean,
@@ -620,13 +639,35 @@ fun CinemaBufferingOverlay(
         }
     }
 
+    var speedBytesPerSec by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(visible) {
+        if (!visible) {
+            speedBytesPerSec = -1L
+            return@LaunchedEffect
+        }
+        var lastBytes = readAppRxBytes()
+        var lastTimeMs = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(750L)
+            val nowBytes = readAppRxBytes()
+            val nowTimeMs = SystemClock.elapsedRealtime()
+            val dtMs = (nowTimeMs - lastTimeMs).coerceAtLeast(1L)
+            val deltaBytes = (nowBytes - lastBytes).coerceAtLeast(0L)
+            speedBytesPerSec = (deltaBytes * 1000L) / dtMs
+            lastBytes = nowBytes
+            lastTimeMs = nowTimeMs
+        }
+    }
+
     val alphaVal = visibilityAnim.value
     if (alphaVal <= 0.01f) return
 
-    val t = rememberVSyncSeconds()
-    val beamCycle = (t / 1.45f) % 1f
-    val easedCycle = (1f - cos(beamCycle * PI.toFloat())) * 0.5f
-    val beamProgress = -0.45f + easedCycle * 1.6f
+    val isStalled = speedBytesPerSec == 0L
+    val speedColor = when {
+        speedBytesPerSec < 0L -> Color(0xCCBAE6FD)
+        isStalled -> TvAccentAmber
+        else -> TvAccentBlue
+    }
 
     Box(
         modifier = Modifier
@@ -639,19 +680,25 @@ fun CinemaBufferingOverlay(
             },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(width = 360.dp, height = 220.dp)) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xD2060A12),
-                        Color(0x70060A12),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = this.size.width * 0.55f
-                )
-            )
-        }
+        Box(
+            modifier = Modifier
+                .size(width = 360.dp, height = 220.dp)
+                .drawWithCache {
+                    val glowCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xD2060A12),
+                            Color(0x70060A12),
+                            Color.Transparent
+                        ),
+                        center = glowCenter,
+                        radius = size.width * 0.55f
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush)
+                    }
+                }
+        )
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -702,40 +749,34 @@ fun CinemaBufferingOverlay(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            Canvas(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .width(180.dp)
-                    .height(3.dp)
-            ) {
-                val h = size.height
-                val w = size.width
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.14f),
-                    cornerRadius = CornerRadius(h, h)
-                )
-                val beamW = w * 0.48f
-                val startX = beamProgress * w
-                val left = startX.coerceIn(0f, w)
-                val right = (startX + beamW).coerceIn(0f, w)
-                if (right > left) {
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.95f),
-                                Color(0xFFBAE6FD).copy(alpha = 0.78f),
-                                Color.Transparent
-                            ),
-                            startX = startX,
-                            endX = startX + beamW
-                        ),
-                        topLeft = Offset(left, 0f),
-                        size = Size(width = right - left, height = h),
-                        cornerRadius = CornerRadius(h, h)
+                    .clip(CircleShape)
+                    .background(Color(0xB80A111E))
+                    .border(
+                        width = 0.8.dp,
+                        color = speedColor.copy(alpha = 0.45f),
+                        shape = CircleShape
                     )
-                }
+                    .padding(horizontal = 13.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(speedColor)
+                )
+                Text(
+                    text = "实时网速  ${formatNetworkSpeed(speedBytesPerSec)}",
+                    color = speedColor,
+                    fontSize = 12.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

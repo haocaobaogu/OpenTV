@@ -14,6 +14,7 @@ enum class NavTab(val label: String, val subtitle: String) {
 enum class VodPlayerPanel {
     NONE,
     EPISODES,
+    SOURCES,
     QUALITY,
     SUBTITLE_SEARCH,
     SUBTITLE_STYLE

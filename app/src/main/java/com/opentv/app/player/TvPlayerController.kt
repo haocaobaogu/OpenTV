@@ -60,21 +60,21 @@ private class TvAdaptiveLoadControl : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(10_000, 30_000, 1_500, 2_500)
+        .setBufferDurationsMs(4_000, 18_000, 400, 1_200)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
     private val vodControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(30_000, 120_000, 2_000, 4_500)
-        .setBackBuffer(30_000, true)
+        .setBufferDurationsMs(20_000, 90_000, 600, 1_500)
+        .setBackBuffer(20_000, true)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
     private val fmControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(12_000, 36_000, 1_500, 3_000)
+        .setBufferDurationsMs(6_000, 24_000, 500, 1_200)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -136,17 +136,33 @@ private class TvAdaptiveLoadControl : LoadControl {
 }
 
 @OptIn(UnstableApi::class)
-private class FastTvLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(4) {
+private class FastTvLoadErrorHandlingPolicy(
+    private val modeProvider: () -> PlaybackMode
+) : DefaultLoadErrorHandlingPolicy() {
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int {
+        return when (modeProvider()) {
+            PlaybackMode.LIVE, PlaybackMode.FM -> 2
+            PlaybackMode.VOD -> 3
+        }
+    }
+
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val ex = loadErrorInfo.exception
-        if (ex is HttpDataSource.InvalidResponseCodeException && ex.responseCode in setOf(403, 404, 410)) {
+        if (ex is HttpDataSource.InvalidResponseCodeException && ex.responseCode in setOf(403, 404, 410, 451)) {
             return C.TIME_UNSET
         }
-        return when (loadErrorInfo.errorCount) {
-            1 -> 300L
-            2 -> 700L
-            3 -> 1_200L
-            else -> 2_000L
+        return when (modeProvider()) {
+            PlaybackMode.LIVE, PlaybackMode.FM -> when (loadErrorInfo.errorCount) {
+                1 -> 150L
+                2 -> 400L
+                else -> C.TIME_UNSET
+            }
+            PlaybackMode.VOD -> when (loadErrorInfo.errorCount) {
+                1 -> 250L
+                2 -> 600L
+                3 -> 1_200L
+                else -> C.TIME_UNSET
+            }
         }
     }
 }
@@ -155,7 +171,8 @@ private class FastTvLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(4) 
 class TvPlayerController(
     context: Context,
     private val onStreamFatalError: (String) -> Unit,
-    private val onPlaybackEnded: () -> Unit
+    private val onPlaybackEnded: () -> Unit,
+    private val onStreamReady: () -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(PlayerUiState())
@@ -165,24 +182,42 @@ class TvPlayerController(
         "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36"
 
     private val loadControl = TvAdaptiveLoadControl()
-    private val loadErrorPolicy = FastTvLoadErrorHandlingPolicy()
-    private val httpFactory = DefaultHttpDataSource.Factory()
+    @Volatile
+    private var currentMode: PlaybackMode = PlaybackMode.LIVE
+    private val loadErrorPolicy = FastTvLoadErrorHandlingPolicy { currentMode }
+
+    private val liveHttpFactory = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(8_000)
-        .setReadTimeoutMs(15_000)
+        .setConnectTimeoutMs(3_500)
+        .setReadTimeoutMs(6_000)
+        .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
         .setUserAgent(defaultUserAgent)
 
-    private val liveHlsMediaSourceFactory = HlsMediaSource.Factory(httpFactory)
-        .setAllowChunklessPreparation(false)
+    private val vodHttpFactory = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(5_000)
+        .setReadTimeoutMs(10_000)
+        .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
+        .setUserAgent(defaultUserAgent)
+
+    private val liveHlsMediaSourceFactory = HlsMediaSource.Factory(liveHttpFactory)
+        .setAllowChunklessPreparation(true)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
-    private val vodHlsMediaSourceFactory = HlsMediaSource.Factory(httpFactory)
+    private val vodHlsMediaSourceFactory = HlsMediaSource.Factory(vodHttpFactory)
         .setAllowChunklessPreparation(true)
+        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+
+    private val liveDefaultMediaSourceFactory = DefaultMediaSourceFactory(context.applicationContext)
+        .setDataSourceFactory(liveHttpFactory)
+        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+
+    private val vodDefaultMediaSourceFactory = DefaultMediaSourceFactory(context.applicationContext)
+        .setDataSourceFactory(vodHttpFactory)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnabled: Boolean = true
-    private var currentMode: PlaybackMode = PlaybackMode.LIVE
     private data class PlayRequest(
         val url: String,
         val isLive: Boolean,
@@ -212,8 +247,8 @@ class TvPlayerController(
     val exoPlayer: ExoPlayer
 
     private fun stallTimeoutMs(): Long = when (currentMode) {
-        PlaybackMode.LIVE -> 10_000L
-        PlaybackMode.FM -> 9_000L
+        PlaybackMode.LIVE -> 5_000L
+        PlaybackMode.FM -> 5_500L
         PlaybackMode.VOD -> 0L
     }
 
@@ -311,7 +346,7 @@ class TvPlayerController(
 
         val trackSelector = DefaultTrackSelector(
             appCtx,
-            AdaptiveTrackSelection.Factory(6_000, 15_000, 15_000, 0.75f)
+            AdaptiveTrackSelection.Factory(3_000, 12_000, 12_000, 0.80f)
         )
 
         val audioAttributes = AudioAttributes.Builder()
@@ -322,11 +357,7 @@ class TvPlayerController(
         exoPlayer = ExoPlayer.Builder(appCtx, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(appCtx)
-                    .setDataSourceFactory(httpFactory)
-                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
-            )
+            .setMediaSourceFactory(liveDefaultMediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -365,6 +396,7 @@ class TvPlayerController(
                                 errorMessage = null
                             )
                         }
+                        onStreamReady()
                     }
                     Player.STATE_ENDED -> {
                         mainHandler.removeCallbacks(stallWatchdog)
@@ -583,7 +615,11 @@ class TvPlayerController(
         mainHandler.removeCallbacks(videoFreezeWatchdog)
 
         val resolvedUa = userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent
-        httpFactory.setUserAgent(resolvedUa)
+        if (mode == PlaybackMode.VOD) {
+            vodHttpFactory.setUserAgent(resolvedUa)
+        } else {
+            liveHttpFactory.setUserAgent(resolvedUa)
+        }
 
         _state.value = PlayerUiState(
             isBuffering = true,
@@ -605,21 +641,19 @@ class TvPlayerController(
         applyVideoQualityCap(preferredMaxHeight, preferHighest = highestQuality)
         exoPlayer.playbackParameters = PlaybackParameters(playbackRate.coerceIn(0.5f, 2.5f))
         exoPlayer.setSeekParameters(if (mode == PlaybackMode.VOD) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
-        exoPlayer.stop()
-        exoPlayer.clearMediaItems()
-        if (url.contains(".m3u8", ignoreCase = true)) {
+        val mediaSource = if (url.contains(".m3u8", ignoreCase = true)) {
             val hlsItem = MediaItem.Builder()
                 .setUri(url)
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .build()
             val hlsFactory = if (mode == PlaybackMode.VOD) vodHlsMediaSourceFactory else liveHlsMediaSourceFactory
-            exoPlayer.setMediaSource(hlsFactory.createMediaSource(hlsItem))
+            hlsFactory.createMediaSource(hlsItem)
         } else {
-            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+            val factory = if (mode == PlaybackMode.VOD) vodDefaultMediaSourceFactory else liveDefaultMediaSourceFactory
+            factory.createMediaSource(MediaItem.fromUri(url))
         }
-        if (mode == PlaybackMode.VOD && startPositionMs > 5_000L) {
-            exoPlayer.seekTo(startPositionMs)
-        }
+        val startPos = if (mode == PlaybackMode.VOD && startPositionMs > 5_000L) startPositionMs else C.TIME_UNSET
+        exoPlayer.setMediaSource(mediaSource, startPos)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
 

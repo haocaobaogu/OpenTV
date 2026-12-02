@@ -17,19 +17,25 @@ import com.opentv.app.model.VodPageResult
 import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Calendar
@@ -521,6 +527,25 @@ class OpenTvRepository(context: Context) {
                 .replace(Regex("""[\s·•\-_:：,，.。!！?？'"“”‘’()（）\[\]【】《》/\\]+"""), "")
         }
 
+        fun matchesVodSearchQuery(item: VodItem, keyword: String): Boolean {
+            val clean = keyword.trim()
+            if (clean.isEmpty()) return true
+            val normalizedWhole = normalizeVodTitle(clean)
+            val tokens = clean.split(Regex("\\s+"))
+                .map { normalizeVodTitle(it) }
+                .filter { it.isNotEmpty() }
+            if (tokens.isEmpty() && normalizedWhole.isEmpty()) return true
+            val haystack = buildString {
+                append(normalizeVodTitle(item.title))
+                append('|')
+                append(normalizeVodTitle(item.actors))
+                append('|')
+                append(normalizeVodTitle(item.typeName))
+            }
+            if (normalizedWhole.isNotEmpty() && haystack.contains(normalizedWhole)) return true
+            return tokens.isNotEmpty() && tokens.all { haystack.contains(it) }
+        }
+
         fun aggregateVodItems(items: List<VodItem>): List<VodAggregatedGroup> {
             if (items.isEmpty()) return emptyList()
             val buckets = LinkedHashMap<String, MutableList<VodItem>>()
@@ -552,7 +577,29 @@ class OpenTvRepository(context: Context) {
         }
 
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
-        private const val GITEE_REPO = "idaaa/open-tv"
+
+        val GITHUB_UPDATE_PROXY_PREFIXES = listOf(
+            "https://ghfast.top/",
+            "https://gh-proxy.org/",
+            "https://gh-proxy.com/"
+        )
+
+        fun buildUpdateCandidateUrls(originUrl: String): List<String> {
+            val trimmed = originUrl.trim()
+            if (trimmed.isEmpty()) return emptyList()
+            val normalizedOrigin = GITHUB_UPDATE_PROXY_PREFIXES.firstOrNull { trimmed.startsWith(it) }
+                ?.let { prefix -> trimmed.removePrefix(prefix) }
+                ?: trimmed
+            if (!normalizedOrigin.startsWith("https://github.com/")) {
+                return listOf(trimmed)
+            }
+            return buildList {
+                GITHUB_UPDATE_PROXY_PREFIXES.forEach { prefix ->
+                    add("$prefix$normalizedOrigin")
+                }
+                add(normalizedOrigin)
+            }.distinct()
+        }
 
         const val NIUBIHU_CONFIG_URL =
             "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
@@ -601,7 +648,30 @@ class OpenTvRepository(context: Context) {
             return BLOCKED_ADULT_REGEX.containsMatchIn(text) || BLOCKED_POLITICAL_REGEX.containsMatchIn(text)
         }
 
-        val BUILTIN_LIVE_SOURCES: List<LiveSource> = emptyList()
+        private val BLOATED_MV_LIVE_SOURCE_REGEX = Regex(
+            "(音乐台|现场\\s*mv|ktv|21dtv|mv\\s*合集|/songs/)",
+            RegexOption.IGNORE_CASE
+        )
+
+        fun isBloatedMvLiveSource(name: String, url: String = ""): Boolean {
+            return BLOATED_MV_LIVE_SOURCE_REGEX.containsMatchIn("$name $url")
+        }
+
+        const val DEFAULT_LIVE_SOURCE_ID = "builtin-bestfan-cn-all-status"
+
+        fun liveSourcePriority(source: LiveSource): Int =
+            if (source.id == DEFAULT_LIVE_SOURCE_ID) 0 else 1
+
+        val BUILTIN_LIVE_SOURCES: List<LiveSource> = listOf(
+            LiveSource(
+                id = DEFAULT_LIVE_SOURCE_ID,
+                name = "默认优选直播源 (best-fan)",
+                url = "https://gh.bravetimes.cn/https://raw.githubusercontent.com/best-fan/iptv-sources/master/cn_all_status.m3u8",
+                description = "默认首选 · 每日自动测活 400+ 高清央视/卫视/地方台线路",
+                enabled = true,
+                builtin = true
+            )
+        )
 
         val BUILTIN_VOD_SITES: List<VodSite> = emptyList()
 
@@ -728,10 +798,17 @@ class OpenTvRepository(context: Context) {
     }
 
     fun loadLiveSources(): List<LiveSource> {
-        val sources = loadCachedLiveSources()
-        if (sources.isEmpty()) return sources
+        val cached = loadCachedLiveSources()
+        val merged = LinkedHashMap<String, LiveSource>()
+        BUILTIN_LIVE_SOURCES.forEach { merged[it.id] = it }
+        cached.forEach { src ->
+            if (!isBloatedMvLiveSource(src.name, src.url)) {
+                merged[src.id] = src
+            }
+        }
+        if (merged.isEmpty()) return emptyList()
         val disabled = loadDisabledLiveSourceIds()
-        return sources.map { it.copy(enabled = it.id !in disabled) }
+        return merged.values.map { it.copy(enabled = it.id !in disabled) }
     }
 
     fun loadCachedLiveSources(): List<LiveSource> {
@@ -1027,13 +1104,25 @@ class OpenTvRepository(context: Context) {
         prefs.edit().putString("last_fm_station_id", id).apply()
     }
 
+    suspend fun fetchNiubihuVodSitesFast(force: Boolean = false): List<VodSite> = withContext(Dispatchers.IO) {
+        loadNiubihuConfig(force = force)?.vodSites.orEmpty()
+    }
+
     suspend fun fetchNiubihuVodSitesPublic(force: Boolean = false): List<VodSite> = withContext(Dispatchers.IO) {
         val parsed = loadNiubihuConfig(force = force)?.vodSites.orEmpty()
         if (parsed.isEmpty()) emptyList() else probeAndRankVodSites(parsed)
     }
 
     suspend fun fetchNiubihuLiveSourcesPublic(force: Boolean = false): List<LiveSource> = withContext(Dispatchers.IO) {
-        loadNiubihuConfig(force = force)?.liveSources.orEmpty()
+        val cloud = loadNiubihuConfig(force = force)?.liveSources.orEmpty()
+        val merged = LinkedHashMap<String, LiveSource>()
+        BUILTIN_LIVE_SOURCES.forEach { merged[it.id] = it }
+        cloud.forEach { src ->
+            if (merged.values.none { it.url == src.url }) {
+                merged[src.id] = src
+            }
+        }
+        merged.values.toList()
     }
 
     private data class NiubihuConfig(
@@ -1041,27 +1130,47 @@ class OpenTvRepository(context: Context) {
         val liveSources: List<LiveSource>
     )
 
+    private data class CachedVodPage(
+        val result: VodPageResult,
+        val cachedAtMs: Long
+    )
+
+    private val configMutex = Mutex()
+    @Volatile
     private var configMemo: NiubihuConfig? = null
+    @Volatile
     private var configMemoAt: Long = 0L
     private val inlineLiveChannelMap = ConcurrentHashMap<String, List<ParsedLiveEntry>>()
     private val vodCategoriesMemo = ConcurrentHashMap<String, List<VodCategory>>()
+    private val vodPageMemo = ConcurrentHashMap<String, CachedVodPage>()
 
-    private fun loadNiubihuConfig(force: Boolean = false): NiubihuConfig? {
+    fun prewarmHostDns(url: String) {
+        val host = runCatching { URL(url).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        runCatching { InetAddress.getByName(host) }
+    }
+
+    private suspend fun loadNiubihuConfig(force: Boolean = false): NiubihuConfig? = configMutex.withLock {
+        val now = System.currentTimeMillis()
         val memo = configMemo
-        if (!force && memo != null && System.currentTimeMillis() - configMemoAt < CONFIG_MEMO_TTL_MS) {
-            return memo
+        val dedupeWindowMs = if (force) 4_000L else CONFIG_MEMO_TTL_MS
+        if (memo != null && now - configMemoAt < dedupeWindowMs) {
+            return@withLock memo
         }
-        val raw = runCatching {
-            httpGetText(NIUBIHU_CONFIG_URL, timeoutMs = 15000, maxBytes = 2 * 1024 * 1024)
-        }.getOrNull()
+        val startedAt = System.currentTimeMillis()
+        val raw = fetchTextWithMirrorsRace(
+            url = NIUBIHU_CONFIG_URL,
+            connectTimeoutMs = 3_500,
+            readTimeoutMs = 6_000,
+            maxBytes = 2 * 1024 * 1024
+        )
         if (raw.isNullOrBlank()) {
-            TvDiagnostics.log("CONFIG", "1.json fetch failed — keeping cached sources")
-            return memo
+            TvDiagnostics.log("CONFIG", "1.json mirror race failed — keeping cached sources")
+            return@withLock memo
         }
         val cleaned = raw.replace(Regex("(?m)^\\s*//.*$"), "").trim()
         val root = runCatching { JSONObject(cleaned) }.getOrNull() ?: run {
             TvDiagnostics.log("CONFIG", "1.json is not valid JSON — keeping cached sources")
-            return memo
+            return@withLock memo
         }
         val config = NiubihuConfig(
             vodSites = parseTvboxSites(root),
@@ -1069,21 +1178,61 @@ class OpenTvRepository(context: Context) {
         )
         configMemo = config
         configMemoAt = System.currentTimeMillis()
+        val elapsed = System.currentTimeMillis() - startedAt
         TvDiagnostics.log(
             "CONFIG",
-            "1.json → ${config.vodSites.size} MacCMS v10 VOD sites, ${config.liveSources.size} live sources"
+            "1.json fetched in ${elapsed}ms → ${config.vodSites.size} VOD sites, ${config.liveSources.size} live sources"
         )
-        return config
+        return@withLock config
     }
 
-    private fun fetchTextWithMirrors(url: String, timeoutMs: Int, maxBytes: Int): String? {
-        for (candidate in buildGithubMirrors(url)) {
-            val raw = runCatching {
-                httpGetText(candidate, timeoutMs = timeoutMs, maxBytes = maxBytes)
-            }.getOrNull()
-            if (!raw.isNullOrBlank()) return raw
+    private suspend fun fetchTextWithMirrorsRace(
+        url: String,
+        connectTimeoutMs: Int = 3_500,
+        readTimeoutMs: Int = 6_000,
+        maxBytes: Int = 2 * 1024 * 1024,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String? {
+        val candidates = buildGithubMirrors(url)
+        if (candidates.size == 1) {
+            return runCatching {
+                httpGetText(
+                    urlStr = candidates[0],
+                    timeoutMs = readTimeoutMs,
+                    connectTimeoutMs = connectTimeoutMs,
+                    maxBytes = maxBytes,
+                    extraHeaders = extraHeaders
+                )
+            }.getOrNull()?.takeIf { it.isNotBlank() }
         }
-        return null
+        return withTimeoutOrNull((connectTimeoutMs + readTimeoutMs + 1_500L)) {
+            coroutineScope {
+                val winner = CompletableDeferred<String?>()
+                val jobs = candidates.map { candidate ->
+                    launch(Dispatchers.IO) {
+                        val raw = runCatching {
+                            httpGetText(
+                                urlStr = candidate,
+                                timeoutMs = readTimeoutMs,
+                                connectTimeoutMs = connectTimeoutMs,
+                                maxBytes = maxBytes,
+                                extraHeaders = extraHeaders
+                            )
+                        }.getOrNull()
+                        if (!raw.isNullOrBlank()) {
+                            winner.complete(raw)
+                        }
+                    }
+                }
+                launch {
+                    jobs.forEach { it.join() }
+                    winner.complete(null)
+                }
+                val result = winner.await()
+                jobs.forEach { it.cancel() }
+                result
+            }
+        }
     }
 
     private fun parseTvboxSites(root: JSONObject): List<VodSite> {
@@ -1131,7 +1280,8 @@ class OpenTvRepository(context: Context) {
 
     suspend fun probeAndRankVodSites(sites: List<VodSite>): List<VodSite> = withContext(Dispatchers.IO) {
         if (sites.isEmpty()) return@withContext emptyList()
-        val semaphore = Semaphore(6)
+        val startedAll = System.currentTimeMillis()
+        val semaphore = Semaphore(16)
         val probed = coroutineScope {
             sites.map { site ->
                 async {
@@ -1139,9 +1289,22 @@ class OpenTvRepository(context: Context) {
                         val sep = if (site.api.contains("?")) "&" else "?"
                         val startedAt = System.currentTimeMillis()
                         val ok = runCatching {
-                            val text = httpGetText("${site.api}${sep}ac=list&pg=1", timeoutMs = 3500, maxBytes = 256 * 1024)
+                            val text = httpGetText(
+                                urlStr = "${site.api}${sep}ac=list&pg=1",
+                                timeoutMs = 2_000,
+                                connectTimeoutMs = 1_500,
+                                maxBytes = 96 * 1024,
+                                maxRedirects = 1
+                            )
                             val obj = JSONObject(text.trim())
-                            obj.has("list") || obj.has("class") || obj.optInt("code", 0) == 1
+                            val valid = obj.has("list") || obj.has("class") || obj.optInt("code", 0) == 1
+                            if (valid) {
+                                val cats = parseCategoriesFromJson(obj)
+                                if (cats.isNotEmpty()) {
+                                    vodCategoriesMemo[site.id] = cats
+                                }
+                            }
+                            valid
                         }.getOrDefault(false)
                         val elapsed = (System.currentTimeMillis() - startedAt).toInt().coerceAtLeast(1)
                         if (ok) site.copy(latencyMs = elapsed) else null
@@ -1150,8 +1313,25 @@ class OpenTvRepository(context: Context) {
             }.awaitAll()
         }
         val alive = probed.filterNotNull().sortedBy { it.latencyMs }
-        TvDiagnostics.log("PROBE", "VOD probe: ${alive.size}/${sites.size} alive")
+        TvDiagnostics.log(
+            "PROBE",
+            "VOD probe: ${alive.size}/${sites.size} alive in ${System.currentTimeMillis() - startedAll}ms"
+        )
         alive.ifEmpty { sites }
+    }
+
+    private fun parseCategoriesFromJson(root: JSONObject): List<VodCategory> {
+        val arr = root.optJSONArray("class") ?: return emptyList()
+        val out = mutableListOf<VodCategory>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("type_id", "").trim()
+            val name = o.optString("type_name", "").trim()
+            if (id.isNotEmpty() && name.isNotEmpty() && !isUnsafeContent(name)) {
+                out.add(VodCategory(id = id, name = name))
+            }
+        }
+        return out.take(14)
     }
 
     private fun parseTvboxLives(root: JSONObject): List<LiveSource> {
@@ -1197,8 +1377,9 @@ class OpenTvRepository(context: Context) {
                 val pathOnly = rawUrl.substringBefore("?").substringBefore("#").lowercase(Locale.US)
                 if (pathOnly.endsWith(".html") || pathOnly.endsWith(".htm")) continue
                 if (isUnsafeContent("$rawName $rawUrl")) continue
+                if (isBloatedMvLiveSource(rawName, rawUrl)) continue
                 val displayName = cleanLiveSourceName(rawName, host)
-                if (isUnsafeContent(displayName)) continue
+                if (isUnsafeContent(displayName) || isBloatedMvLiveSource(displayName, rawUrl)) continue
                 val normUrl = rawUrl.lowercase(Locale.US)
                 if (!seenUrls.add(normUrl)) continue
                 val hostSlug = host.replace(Regex("[^a-z0-9]"), "-").trim('-').take(22)
@@ -1304,12 +1485,15 @@ class OpenTvRepository(context: Context) {
 
     suspend fun syncLiveSources(sources: List<LiveSource>): Pair<List<LiveChannel>, List<LiveSource>> =
         withContext(Dispatchers.IO) {
-            val activeSources = sources.filter { it.enabled }
+            val cleanSources = sources.filterNot { isBloatedMvLiveSource(it.name, it.url) }
+            val activeSources = cleanSources.filter { it.enabled }
             val results = coroutineScope {
                 activeSources.map { src ->
                     async {
                         val startedAt = System.currentTimeMillis()
-                        val entries = fetchAndParseLiveSource(src)
+                        val entries = withTimeoutOrNull(7_500L) {
+                            fetchAndParseLiveSource(src)
+                        }.orEmpty()
                         val elapsed = (System.currentTimeMillis() - startedAt).toInt().coerceAtLeast(1)
                         TvDiagnostics.log("SYNC", "${src.name}: ${entries.size} streams (${elapsed}ms)")
                         LiveSyncResult(src, entries, if (entries.isNotEmpty()) elapsed else 0)
@@ -1317,7 +1501,7 @@ class OpenTvRepository(context: Context) {
                 }.awaitAll()
             }
 
-            val updatedSources = sources.map { src ->
+            val updatedSources = cleanSources.map { src ->
                 val matched = results.find { it.source.id == src.id }
                 if (matched != null) {
                     src.copy(
@@ -1326,11 +1510,13 @@ class OpenTvRepository(context: Context) {
                         latencyMs = matched.latencyMs
                     )
                 } else src
-            }
+            }.sortedBy { liveSourcePriority(it) }
 
             val orderedResults = results
                 .filter { it.entries.isNotEmpty() }
-                .sortedBy { it.latencyMs }
+                .sortedWith(
+                    compareBy<LiveSyncResult>({ liveSourcePriority(it.source) }, { it.latencyMs })
+                )
 
             val merged = LinkedHashMap<String, Pair<String, LinkedHashSet<String>>>()
             val displayNames = LinkedHashMap<String, String>()
@@ -1381,19 +1567,18 @@ class OpenTvRepository(context: Context) {
             channels to updatedSources
         }
 
-    private fun fetchAndParseLiveSource(src: LiveSource): List<ParsedLiveEntry> {
+    private suspend fun fetchAndParseLiveSource(src: LiveSource): List<ParsedLiveEntry> {
         if (src.url.startsWith("inline://")) {
             return inlineLiveChannelMap[src.id].orEmpty()
         }
         val headers = if (src.userAgent.isNotBlank()) mapOf("User-Agent" to src.userAgent) else emptyMap()
-        val requestUrl = if (src.url.startsWith("https://raw.githubusercontent.com/")) {
-            "https://gh-proxy.org/${src.url}"
-        } else {
-            src.url
-        }
-        val text = runCatching {
-            httpGetText(requestUrl, timeoutMs = 10000, maxBytes = 4 * 1024 * 1024, extraHeaders = headers)
-        }.getOrNull()
+        val text = fetchTextWithMirrorsRace(
+            url = src.url,
+            connectTimeoutMs = 3_000,
+            readTimeoutMs = 5_500,
+            maxBytes = 4 * 1024 * 1024,
+            extraHeaders = headers
+        )
         if (!text.isNullOrBlank()) {
             val parsed = parsePlaylist(text)
             if (parsed.isNotEmpty()) return parsed
@@ -1401,7 +1586,7 @@ class OpenTvRepository(context: Context) {
         return emptyList()
     }
 
-    private fun parsePlaylist(raw: String): List<ParsedLiveEntry> {
+    private fun parsePlaylist(raw: String, maxEntries: Int = 2_500): List<ParsedLiveEntry> {
         val result = ArrayList<ParsedLiveEntry>(256)
         val lines = raw.replace("\r", "").split("\n")
         if (raw.contains("#EXTINF", ignoreCase = true)) {
@@ -1411,6 +1596,7 @@ class OpenTvRepository(context: Context) {
             val groupRegex = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
             val logoRegex = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
             for (line in lines) {
+                if (result.size >= maxEntries) break
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) continue
                 if (trimmed.startsWith("#EXTINF", ignoreCase = true)) {
@@ -1419,12 +1605,16 @@ class OpenTvRepository(context: Context) {
                     pendingName = trimmed.substringAfterLast(",", "").trim()
                 } else if (!trimmed.startsWith("#") && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))) {
                     val streamUrl = trimmed.substringBefore("$").trim()
+                    val lowerUrl = streamUrl.lowercase(Locale.US)
                     if (pendingName.isNotEmpty() && streamUrl.isNotEmpty() &&
                         !pendingGroup.contains("更新时间") &&
                         !pendingName.contains("更新时间") &&
                         !isUnsafeContent(pendingName) && !isUnsafeContent(pendingGroup) &&
-                        !streamUrl.lowercase(Locale.US).endsWith(".html") &&
-                        !streamUrl.lowercase(Locale.US).endsWith(".htm")
+                        !lowerUrl.endsWith(".html") &&
+                        !lowerUrl.endsWith(".htm") &&
+                        !lowerUrl.endsWith(".mkv") &&
+                        !lowerUrl.endsWith(".mp3") &&
+                        !lowerUrl.contains("/songs/")
                     ) {
                         result.add(ParsedLiveEntry(pendingName, streamUrl, pendingGroup, pendingLogo))
                     }
@@ -1435,6 +1625,7 @@ class OpenTvRepository(context: Context) {
         } else {
             var currentGroup = ""
             for (line in lines) {
+                if (result.size >= maxEntries) break
                 val trimmed = line.trim()
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
                 if (trimmed.endsWith(",#genre#", ignoreCase = true)) {
@@ -1448,10 +1639,15 @@ class OpenTvRepository(context: Context) {
                     if (name.contains("更新时间") || isUnsafeContent(name) || isUnsafeContent(currentGroup)) continue
                     val urlsPart = trimmed.substring(comma + 1).trim()
                     for (single in urlsPart.split("#")) {
+                        if (result.size >= maxEntries) break
                         val u = single.substringBefore("$").trim()
+                        val lowerUrl = u.lowercase(Locale.US)
                         if ((u.startsWith("http://") || u.startsWith("https://")) &&
-                            !u.lowercase(Locale.US).endsWith(".html") &&
-                            !u.lowercase(Locale.US).endsWith(".htm")
+                            !lowerUrl.endsWith(".html") &&
+                            !lowerUrl.endsWith(".htm") &&
+                            !lowerUrl.endsWith(".mkv") &&
+                            !lowerUrl.endsWith(".mp3") &&
+                            !lowerUrl.contains("/songs/")
                         ) {
                             result.add(ParsedLiveEntry(name, u, currentGroup))
                         }
@@ -1464,9 +1660,15 @@ class OpenTvRepository(context: Context) {
 
     private fun buildGithubMirrors(url: String): List<String> {
         val rawGithubPrefix = "https://raw.githubusercontent.com/"
-        val ghProxyPrefix = "https://gh-proxy.org/$rawGithubPrefix"
+        val knownProxyPrefixes = listOf(
+            "https://gh.bravetimes.cn/",
+            "https://gh-proxy.org/",
+            "https://ghfast.top/",
+            "https://gh-proxy.com/"
+        )
+        val matchedPrefix = knownProxyPrefixes.firstOrNull { url.startsWith("$it$rawGithubPrefix") }
         val rawUrl = when {
-            url.startsWith(ghProxyPrefix) -> url.removePrefix("https://gh-proxy.org/")
+            matchedPrefix != null -> url.removePrefix(matchedPrefix)
             url.startsWith(rawGithubPrefix) -> url
             else -> return listOf(url)
         }
@@ -1476,6 +1678,8 @@ class OpenTvRepository(context: Context) {
             "https://fastly.jsdelivr.net/gh/${parts[0]}/${parts[1]}@${parts[2]}/${parts[3]}"
         } else null
         return listOfNotNull(
+            url.takeIf { matchedPrefix != null },
+            "https://gh.bravetimes.cn/$rawUrl",
             "https://gh-proxy.org/$rawUrl",
             "https://ghfast.top/$rawUrl",
             "https://gh-proxy.com/$rawUrl",
@@ -1539,11 +1743,18 @@ class OpenTvRepository(context: Context) {
         page: Int = 1,
         typeId: String = ""
     ): VodPageResult = withContext(Dispatchers.IO) {
+        val cacheKey = "${site.id}|$typeId|$page"
+        val now = System.currentTimeMillis()
+        val cached = vodPageMemo[cacheKey]
+        if (cached != null && now - cached.cachedAtMs < 3 * 60_000L && cached.result.items.isNotEmpty()) {
+            val cats = cached.result.categories.ifEmpty { vodCategoriesMemo[site.id].orEmpty() }
+            return@withContext cached.result.copy(categories = cats)
+        }
         val sep = if (site.api.contains("?")) "&" else "?"
         val typeParam = if (typeId.isNotBlank()) "&t=${URLEncoder.encode(typeId, "UTF-8")}" else ""
         val detailUrl = "${site.api}${sep}ac=detail&pg=$page$typeParam"
         val memoCats = if (page == 1 && typeId.isBlank()) vodCategoriesMemo[site.id] else null
-        if (page == 1 && typeId.isBlank() && memoCats == null) {
+        val result = if (page == 1 && typeId.isBlank() && memoCats == null) {
             coroutineScope {
                 val catsDeferred = async { fetchVodCategories(site) }
                 val resDeferred = async { parseVodPageResponse(site, detailUrl, page) }
@@ -1557,24 +1768,24 @@ class OpenTvRepository(context: Context) {
             val res = parseVodPageResponse(site, detailUrl, page)
             res.copy(categories = memoCats.orEmpty())
         }
+        if (result.items.isNotEmpty()) {
+            if (vodPageMemo.size > 40) vodPageMemo.clear()
+            vodPageMemo[cacheKey] = CachedVodPage(result, now)
+        }
+        result
     }
 
     private fun fetchVodCategories(site: VodSite): List<VodCategory> {
         return runCatching {
             val sep = if (site.api.contains("?")) "&" else "?"
-            val text = httpGetText("${site.api}${sep}ac=list&pg=1", timeoutMs = 5500, maxBytes = 512 * 1024)
-            val root = JSONObject(text)
-            val arr = root.optJSONArray("class") ?: return@runCatching emptyList()
-            val out = mutableListOf<VodCategory>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("type_id", "").trim()
-                val name = o.optString("type_name", "").trim()
-                if (id.isNotEmpty() && name.isNotEmpty() && !isUnsafeContent(name)) {
-                    out.add(VodCategory(id = id, name = name))
-                }
-            }
-            out.take(14)
+            val text = httpGetText(
+                urlStr = "${site.api}${sep}ac=list&pg=1",
+                timeoutMs = 3_500,
+                connectTimeoutMs = 2_000,
+                maxBytes = 256 * 1024,
+                maxRedirects = 2
+            )
+            parseCategoriesFromJson(JSONObject(text))
         }.getOrDefault(emptyList())
     }
 
@@ -1591,13 +1802,20 @@ class OpenTvRepository(context: Context) {
                 }.awaitAll()
             }
             val merged = pages.flatMap { it.items }
+                .filter { matchesVodSearchQuery(it, keyword) }
             val maxPageCount = pages.maxOfOrNull { it.pageCount } ?: page
             VodPageResult(items = merged, page = page, pageCount = maxPageCount)
         }
 
     private fun parseVodPageResponse(site: VodSite, url: String, requestedPage: Int): VodPageResult {
         return runCatching {
-            val text = httpGetText(url, timeoutMs = 8000, maxBytes = 2 * 1024 * 1024)
+            val text = httpGetText(
+                urlStr = url,
+                timeoutMs = 5_500,
+                connectTimeoutMs = 3_000,
+                maxBytes = 2 * 1024 * 1024,
+                maxRedirects = 2
+            )
             val root = JSONObject(text)
             val page = root.optString("page", requestedPage.toString()).toIntOrNull() ?: requestedPage
             val pageCount = root.optString("pagecount", page.toString()).toIntOrNull() ?: page
@@ -1759,58 +1977,9 @@ class OpenTvRepository(context: Context) {
     suspend fun checkForUpdate(): UpdateInfo = withContext(Dispatchers.IO) {
         val current = TvDiagnostics.APP_VERSION
 
-        // 1. Prefer mainland China Gitee public repository Releases directly
-        val giteeInfo = runCatching {
-            val obj = JSONObject(
-                httpGetText(
-                    "https://gitee.com/api/v5/repos/$GITEE_REPO/releases/latest",
-                    timeoutMs = 5000
-                )
-            )
-            val tagName = obj.optString("tag_name", "").trim()
-            val latest = normalizeSemver(tagName.ifBlank { current })
-            val assets = obj.optJSONArray("assets")
-            var preferredApkUrl: String? = null
-            var fallbackApkUrl: String? = null
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name", "")
-                    val url = a.optString("browser_download_url", "").trim()
-                    if (url.isNotEmpty() && name.endsWith(".apk", ignoreCase = true)) {
-                        if (name.equals("OpenTV-release.apk", ignoreCase = true)) {
-                            preferredApkUrl = url
-                            break
-                        }
-                        if (fallbackApkUrl == null) fallbackApkUrl = url
-                    }
-                }
-            }
-            val tagForUrl = tagName.ifBlank { "v$latest" }
-            val releasePage = "https://gitee.com/$GITEE_REPO/releases/tag/$tagForUrl"
-            if (latest != "0.0.0" || tagName.isNotBlank()) {
-                UpdateInfo(
-                    currentVersion = current,
-                    latestVersion = latest,
-                    hasUpdate = compareSemver(latest, current) > 0,
-                    releaseName = obj.optString("name", "OpenTV v$latest"),
-                    releaseNotes = obj.optString("body", "OpenTV 新版本已发布（Gitee 国内加速）。"),
-                    downloadUrl = preferredApkUrl ?: fallbackApkUrl ?: "https://gitee.com/$GITEE_REPO/releases/download/$tagForUrl/OpenTV-release.apk",
-                    releaseUrl = releasePage
-                )
-            } else {
-                null
-            }
-        }.getOrNull()
-        if (giteeInfo != null && giteeInfo.hasUpdate) return@withContext giteeInfo
-
-        // 2. Fallback to GitHub version.json mirrors
+        // 1. Try verified GitHub acceleration proxies first, falling back to direct GitHub origin last
         val manifestBase = "https://github.com/$GITHUB_REPO/releases/latest/download/version.json"
-        val candidates = listOf(
-            "https://ghfast.top/$manifestBase",
-            "https://gh-proxy.com/$manifestBase",
-            manifestBase
-        )
+        val candidates = buildUpdateCandidateUrls(manifestBase)
         for (url in candidates) {
             val parsed = runCatching {
                 val obj = JSONObject(httpGetText(url, timeoutMs = 5000))
@@ -1829,8 +1998,7 @@ class OpenTvRepository(context: Context) {
             if (parsed != null) return@withContext parsed
         }
 
-        if (giteeInfo != null) return@withContext giteeInfo
-
+        // 2. Fallback to GitHub REST API latest release
         runCatching {
             val obj = JSONObject(
                 httpGetText(
@@ -1868,15 +2036,15 @@ class OpenTvRepository(context: Context) {
                 hasUpdate = false,
                 releaseName = "OpenTV v$current",
                 releaseNotes = "当前为最新本地版本。",
-                downloadUrl = "https://gitee.com/$GITEE_REPO/releases",
-                releaseUrl = "https://gitee.com/$GITEE_REPO/releases"
+                downloadUrl = "https://github.com/$GITHUB_REPO/releases",
+                releaseUrl = "https://github.com/$GITHUB_REPO/releases"
             )
         }
     }
 
     /**
      * Native in-app OTA APK downloader for Android TVs (no system browser needed):
-     * - Automatically fails over across China GitHub acceleration mirrors
+     * - Automatically fails over across verified GitHub acceleration proxies, with direct GitHub origin last
      * - Streams to app cacheDir/updates/ with real-time progress callbacks
      * - Validates APK ZIP magic header (PK) and minimum size before returning
      */
@@ -1884,15 +2052,7 @@ class OpenTvRepository(context: Context) {
         downloadUrl: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): File? = withContext(Dispatchers.IO) {
-        val candidates = if (downloadUrl.startsWith("https://github.com/")) {
-            listOf(
-                "https://ghfast.top/$downloadUrl",
-                "https://gh-proxy.com/$downloadUrl",
-                downloadUrl
-            )
-        } else {
-            listOf(downloadUrl)
-        }
+        val candidates = buildUpdateCandidateUrls(downloadUrl)
 
         val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
         val partFile = File(updatesDir, "OpenTV-update.apk.part")
@@ -2175,17 +2335,20 @@ class OpenTvRepository(context: Context) {
         urlStr: String,
         timeoutMs: Int = 8000,
         maxBytes: Int = 2 * 1024 * 1024,
-        extraHeaders: Map<String, String> = emptyMap()
+        extraHeaders: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = timeoutMs,
+        maxRedirects: Int = 3
     ): String {
         var current = urlStr
-        for (hop in 0..3) {
+        for (hop in 0..maxRedirects) {
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = timeoutMs
+                connectTimeout = connectTimeoutMs
                 readTimeout = timeoutMs
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
                 setRequestProperty("Accept-Encoding", "gzip")
+                setRequestProperty("Connection", "keep-alive")
                 extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
             }
             try {

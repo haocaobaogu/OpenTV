@@ -219,35 +219,47 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (!st.showOsd) {
+                    if (!st.isVodToolbarFocused) {
                         when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                viewModel.playerController.seekBy(-15_000L)
+                                val stepMs = if (event.repeatCount >= 4) -30_000L else -15_000L
+                                viewModel.playerController.seekBy(stepMs)
                                 viewModel.revealOsd(4500L)
-                                viewModel.showToast("快退 15 秒")
+                                if (event.repeatCount == 0 || event.repeatCount % 3 == 0) {
+                                    viewModel.showToast("快退 ${-stepMs / 1000L} 秒")
+                                }
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                viewModel.playerController.seekBy(15_000L)
+                                val stepMs = if (event.repeatCount >= 4) 30_000L else 15_000L
+                                viewModel.playerController.seekBy(stepMs)
                                 viewModel.revealOsd(4500L)
-                                viewModel.showToast("快进 15 秒")
+                                if (event.repeatCount == 0 || event.repeatCount % 3 == 0) {
+                                    viewModel.showToast("快进 ${stepMs / 1000L} 秒")
+                                }
                                 return true
                             }
-                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                viewModel.focusVodToolbar()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_DPAD_UP -> {
                                 viewModel.openVodEpisodeDrawer()
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-
                                 viewModel.playerController.togglePlayPause()
-                                viewModel.revealOsd(6500L)
+                                viewModel.revealOsd(4500L)
                                 return true
                             }
                         }
                     } else {
-
                         when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP,
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                viewModel.blurVodToolbar()
+                                viewModel.revealOsd(3500L)
+                                return true
+                            }
                             KeyEvent.KEYCODE_DPAD_LEFT,
                             KeyEvent.KEYCODE_DPAD_RIGHT,
                             KeyEvent.KEYCODE_DPAD_DOWN -> {

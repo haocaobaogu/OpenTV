@@ -7,3 +7,4 @@ debug.keystore
 .debug/
 *.iml
 .idea/
+dist-apk/

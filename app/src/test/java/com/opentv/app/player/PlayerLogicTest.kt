@@ -209,4 +209,60 @@ class PlayerLogicTest {
         assertEquals("流浪地球2", groups[1].primary.title)
         assertEquals(1, groups[1].variants.size)
     }
+
+    @Test
+    fun `vod search query filter keeps matches and rejects unrelated default items`() {
+        val ep = listOf(com.opentv.app.model.VodEpisode("正片", "https://example.com/1.m3u8"))
+        val titleMatch = com.opentv.app.model.VodItem(
+            id = "m1", title = "流浪地球2", siteId = "s1", siteName = "红牛",
+            posterUrl = "", remarks = "HD", year = "2023", area = "大陆",
+            typeName = "科幻片", actors = "吴京,刘德华", summary = "", episodes = ep
+        )
+        val actorMatch = com.opentv.app.model.VodItem(
+            id = "m2", title = "战狼2", siteId = "s1", siteName = "红牛",
+            posterUrl = "", remarks = "HD", year = "2017", area = "大陆",
+            typeName = "动作片", actors = "吴京", summary = "", episodes = ep
+        )
+        val unrelated = com.opentv.app.model.VodItem(
+            id = "m3", title = "我在末世搬金砖动态漫画", siteId = "s2", siteName = "建安",
+            posterUrl = "", remarks = "连载", year = "2025", area = "大陆",
+            typeName = "动漫", actors = "张三", summary = "", episodes = ep
+        )
+
+        assertTrue(OpenTvRepository.matchesVodSearchQuery(titleMatch, "流浪地球"))
+        assertTrue(OpenTvRepository.matchesVodSearchQuery(actorMatch, "吴京"))
+        assertTrue(OpenTvRepository.matchesVodSearchQuery(titleMatch, "科幻"))
+        assertFalse(OpenTvRepository.matchesVodSearchQuery(unrelated, "流浪地球"))
+    }
+
+    @Test
+    fun `update candidate builder prepends verified proxies with github origin strictly last`() {
+        val originManifest = "https://github.com/haocaobaogu/OpenTV/releases/latest/download/version.json"
+        val expectedManifest = listOf(
+            "https://ghfast.top/$originManifest",
+            "https://gh-proxy.org/$originManifest",
+            "https://gh-proxy.com/$originManifest",
+            originManifest
+        )
+        assertEquals(expectedManifest, OpenTvRepository.buildUpdateCandidateUrls(originManifest))
+
+        val originApk = "https://github.com/haocaobaogu/OpenTV/releases/latest/download/OpenTV-release.apk"
+        val expectedApk = listOf(
+            "https://ghfast.top/$originApk",
+            "https://gh-proxy.org/$originApk",
+            "https://gh-proxy.com/$originApk",
+            originApk
+        )
+        assertEquals(expectedApk, OpenTvRepository.buildUpdateCandidateUrls(originApk))
+
+        // Already-prefixed URL must not be double-prefixed
+        assertEquals(
+            expectedApk,
+            OpenTvRepository.buildUpdateCandidateUrls("https://gh-proxy.com/$originApk")
+        )
+
+        // Non-GitHub URLs are kept untouched
+        val externalUrl = "https://cdn.example.com/OpenTV-release.apk"
+        assertEquals(listOf(externalUrl), OpenTvRepository.buildUpdateCandidateUrls(externalUrl))
+    }
 }
