@@ -7,8 +7,10 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.OptIn
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -55,14 +57,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -79,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.onSizeChanged
@@ -139,6 +149,7 @@ import androidx.media3.ui.PlayerView
 import com.opentv.app.data.OpenTvRepository
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.NavTab
 import com.opentv.app.model.PlayerUiState
@@ -152,6 +163,7 @@ import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.SubtitleParser
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -830,6 +842,10 @@ private fun TvObsidianTopHeader(
             )
             .padding(horizontal = metrics.horizontalPadding)
     ) {
+        val isFmTab = activeTab == NavTab.FM
+        val fmBrandAccent = remember(uiState.activeFmStation?.category) {
+            fmCategoryPalette(uiState.activeFmStation?.category).accent
+        }
         TvFocusCard(
             onClick = onOpenNavRail,
             shape = CircleShape,
@@ -842,8 +858,16 @@ private fun TvObsidianTopHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
+                if (isFmTab) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isFocused) TvBgDeep else fmBrandAccent)
+                    )
+                }
                 Text(
-                    text = activeTab.label,
+                    text = if (isFmTab) "在线FM" else activeTab.label,
                     color = if (isFocused) TvBgDeep else Color.White,
                     fontSize = if (metrics.isCompact) 14.sp else 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -943,6 +967,26 @@ private fun TvObsidianTopHeader(
                         )
                     }
                 }
+            }
+        } else if (activeTab == NavTab.FM) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f)
+            ) {
+                TvSearchInputBar(
+                    query = uiState.fmQuery,
+                    onQueryChange = { viewModel.updateFmQuery(it) },
+                    onSearch = { viewModel.searchFmOnline(it) },
+                    onClear = { viewModel.clearFmQuery() },
+                    placeholder = "搜索电台、频点、地区...",
+                    actionLabel = "搜索",
+                    isSearching = uiState.isSearchingFm,
+                    compact = true,
+                    accentColor = Color(0xFF38BDF8),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 500.dp)
+                )
             }
         } else {
             Spacer(Modifier.weight(1f))
@@ -5376,6 +5420,889 @@ private fun ExitConfirmDialog(
     }
 }
 
+private data class FmCategoryPalette(
+    val bg1: Color,
+    val bg2: Color,
+    val accent: Color
+)
+
+private fun fmCategoryPalette(category: String?): FmCategoryPalette = when (category) {
+    "国家电台" -> FmCategoryPalette(Color(0xFF2D1622), Color(0xFF120C16), Color(0xFFFF453A))
+    "音乐调频" -> FmCategoryPalette(Color(0xFF182442), Color(0xFF0E1220), Color(0xFF38BDF8))
+    "经典怀旧" -> FmCategoryPalette(Color(0xFF302216), Color(0xFF14100D), Color(0xFFFF9F0A))
+    "交通都市" -> FmCategoryPalette(Color(0xFF12292A), Color(0xFF0B1318), Color(0xFF30D158))
+    "新闻财经" -> FmCategoryPalette(Color(0xFF162538), Color(0xFF0B111C), Color(0xFF64D2FF))
+    "粤语港澳" -> FmCategoryPalette(Color(0xFF2A1936), Color(0xFF120D1B), Color(0xFFBF5AF2))
+    "故事曲艺" -> FmCategoryPalette(Color(0xFF2B1F28), Color(0xFF130F16), Color(0xFFFF6482))
+    else -> FmCategoryPalette(Color(0xFF182442), Color(0xFF0E1220), Color(0xFF38BDF8))
+}
+
+private enum class FmCoverMode { DOCK, PLAYER_DOCK, PLAYER }
+
+private fun formatFmSleepMMSS(sec: Int): String {
+    val m = sec / 60
+    val s = sec % 60
+    return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+@Composable
+private fun FmWaveBars(
+    isPlaying: Boolean,
+    color: Color,
+    barHeight: Dp = 20.dp,
+    barCount: Int = 4,
+    modifier: Modifier = Modifier
+) {
+    var eqTick by remember { mutableStateOf(0f) }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        while (true) {
+            delay(85L)
+            eqTick += 0.48f
+        }
+    }
+    val phases = remember(barCount) {
+        listOf(0.0f, 1.15f, 2.35f, 0.72f, 1.85f).take(barCount)
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = modifier.height(barHeight)
+    ) {
+        phases.forEach { phase ->
+            val hFrac = if (isPlaying) {
+                (0.24f + 0.74f * kotlin.math.abs(kotlin.math.sin((eqTick + phase).toDouble())).toFloat())
+            } else {
+                0.22f
+            }
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .fillMaxHeight(hFrac)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FmTypographyCover(
+    station: FmStation,
+    palette: FmCategoryPalette,
+    mode: FmCoverMode,
+    isPlayingActive: Boolean = false,
+    isPlayingAudio: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val mainText = remember(station) {
+        val mhz = station.frequencyMhz
+        when {
+            mhz != null -> String.format(Locale.US, "%.1f", mhz)
+            station.frequencyLabel.startsWith("AM", ignoreCase = true) ->
+                station.frequencyLabel.replace("AM", "", ignoreCase = true).trim()
+            station.frequencyLabel == "央视伴音" -> "CCTV"
+            else -> station.name.take(2)
+        }
+    }
+    val subUnit = remember(station) {
+        when {
+            station.frequencyMhz != null -> "FM"
+            station.frequencyLabel.startsWith("AM", ignoreCase = true) -> "AM"
+            station.frequencyLabel == "央视伴音" -> "AUDIO"
+            else -> "LIVE"
+        }
+    }
+    val numSize = when (mode) {
+        FmCoverMode.PLAYER -> 46.sp
+        FmCoverMode.PLAYER_DOCK -> 26.sp
+        FmCoverMode.DOCK -> 32.sp
+    }
+    val unitSize = when (mode) {
+        FmCoverMode.PLAYER -> 11.5.sp
+        FmCoverMode.PLAYER_DOCK -> 9.sp
+        FmCoverMode.DOCK -> 9.5.sp
+    }
+
+    Box(
+        modifier = modifier
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(palette.bg1, palette.bg2)
+                )
+            )
+            .clipToBounds()
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowCenter = Offset(size.width * 0.28f, size.height * 0.16f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.accent.copy(alpha = 0.42f),
+                        palette.accent.copy(alpha = 0.12f),
+                        Color.Transparent
+                    ),
+                    center = glowCenter,
+                    radius = size.maxDimension * 0.72f
+                ),
+                radius = size.maxDimension * 0.72f,
+                center = glowCenter
+            )
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val rBase = size.minDimension / 2f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = rBase * 0.45f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.07f),
+                radius = rBase * 0.70f,
+                center = center,
+                style = Stroke(width = 0.9.dp.toPx())
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.055f),
+                radius = rBase * 0.92f,
+                center = center,
+                style = Stroke(width = 0.8.dp.toPx())
+            )
+        }
+
+        if (station.isOnlineResult) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 9.dp, top = 9.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x850A0E17))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "在线",
+                    color = Color(0xFF7DD3FC),
+                    fontSize = if (mode == FmCoverMode.PLAYER) 11.sp else 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Text(
+            text = station.region,
+            color = Color.White.copy(alpha = 0.56f),
+            fontSize = if (mode == FmCoverMode.PLAYER) 13.sp else 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 11.dp, top = 9.dp)
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 8.dp)
+        ) {
+            Text(
+                text = mainText,
+                color = Color.White.copy(alpha = 0.96f),
+                fontSize = numSize,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = (-1.5).sp,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subUnit,
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = unitSize,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.sp,
+                maxLines = 1
+            )
+        }
+
+        if (mode != FmCoverMode.PLAYER) {
+            Text(
+                text = station.name,
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = if (mode == FmCoverMode.PLAYER_DOCK) 9.5.sp else 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = if (isPlayingActive) 34.dp else 10.dp, bottom = 9.dp)
+            )
+        }
+
+        if (mode == FmCoverMode.DOCK && isPlayingActive) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xAA0A0E17))
+            ) {
+                FmWaveBars(
+                    isPlaying = isPlayingAudio,
+                    color = Color.White,
+                    barHeight = 10.dp,
+                    barCount = 3
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FmBraunTuner(
+    station: FmStation,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val targetNeedleNorm = remember(station) {
+        val mhz = station.frequencyMhz
+        if (mhz != null) {
+            ((mhz - 87.0f) / (108.5f - 87.0f)).coerceIn(0.02f, 0.98f)
+        } else {
+            0.5f
+        }
+    }
+    val animatedNeedle by animateFloatAsState(
+        targetValue = targetNeedleNorm,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+        label = "fmBraunNeedle"
+    )
+    val animatedAccent by animateColorAsState(
+        targetValue = accent,
+        animationSpec = tween(360),
+        label = "fmBraunAccent"
+    )
+
+    Column(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val padX = 6.dp.toPx()
+                val spanW = (w - padX * 2).coerceAtLeast(1f)
+
+                if (station.frequencyMhz == null) {
+                    val midY = h * 0.56f
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.14f),
+                        start = Offset(0f, midY),
+                        end = Offset(w, midY),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    val cx = w * 0.5f
+                    val step = (spanW * 0.036f).coerceAtLeast(6f)
+                    val wavePath = Path().apply {
+                        moveTo(cx - step * 6.5f, midY)
+                        lineTo(cx - step * 4f, midY)
+                        lineTo(cx - step * 3f, midY - h * 0.28f)
+                        lineTo(cx - step * 2f, midY + h * 0.26f)
+                        lineTo(cx - step * 1f, midY - h * 0.36f)
+                        lineTo(cx, midY + h * 0.34f)
+                        lineTo(cx + step * 1f, midY - h * 0.28f)
+                        lineTo(cx + step * 2f, midY + h * 0.22f)
+                        lineTo(cx + step * 3f, midY)
+                        lineTo(cx + step * 6.5f, midY)
+                    }
+                    drawPath(
+                        path = wavePath,
+                        color = animatedAccent.copy(alpha = 0.92f),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 3.5.dp.toPx(),
+                        center = Offset(cx, midY)
+                    )
+                } else {
+                    val baseY = h * 0.80f
+                    val needleX = padX + spanW * animatedNeedle
+
+                    // Illuminated tuning rail baseline
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.12f),
+                        start = Offset(padX, baseY),
+                        end = Offset(w - padX, baseY),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                animatedAccent.copy(alpha = 0.55f),
+                                Color.Transparent
+                            ),
+                            startX = (needleX - spanW * 0.18f).coerceAtLeast(0f),
+                            endX = (needleX + spanW * 0.18f).coerceAtMost(w)
+                        ),
+                        start = Offset(padX, baseY),
+                        end = Offset(w - padX, baseY),
+                        strokeWidth = 1.6.dp.toPx()
+                    )
+
+                    val totalSteps = 86 // 0.25 MHz fine ticks across 87.0..108.5
+                    for (i in 0..totalSteps) {
+                        val freq = 87.0f + i * 0.25f
+                        val ratio = (freq - 87.0f) / (108.5f - 87.0f)
+                        val x = padX + spanW * ratio
+                        val isWhole = kotlin.math.abs(freq - freq.roundToInt()) < 0.01f
+                        val isHalf = kotlin.math.abs((freq * 2f) - (freq * 2f).roundToInt()) < 0.01f && !isWhole
+                        val isMajor = isWhole && freq.roundToInt() % 2 == 0
+                        val prox = (1f - (kotlin.math.abs(x - needleX) / (spanW * 0.09f))).coerceIn(0f, 1f)
+                        val topY = when {
+                            isMajor -> h * 0.24f - prox * 4.dp.toPx()
+                            isWhole -> h * 0.40f - prox * 3.dp.toPx()
+                            isHalf -> h * 0.54f - prox * 2.dp.toPx()
+                            else -> h * 0.64f
+                        }
+                        val baseAlpha = when {
+                            isMajor -> 0.46f
+                            isWhole -> 0.28f
+                            isHalf -> 0.18f
+                            else -> 0.10f
+                        }
+                        val tickColor = if (prox > 0.15f) {
+                            animatedAccent.copy(alpha = (baseAlpha + prox * 0.5f).coerceAtMost(0.95f))
+                        } else {
+                            Color.White.copy(alpha = baseAlpha)
+                        }
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(x, topY),
+                            end = Offset(x, baseY),
+                            strokeWidth = if (isMajor || prox > 0.4f) 1.4.dp.toPx() else 1.dp.toPx()
+                        )
+                    }
+
+                    // Glowing tuning cursor needle
+                    drawLine(
+                        color = animatedAccent.copy(alpha = 0.30f),
+                        start = Offset(needleX, h * 0.08f),
+                        end = Offset(needleX, h * 0.92f),
+                        strokeWidth = 8.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = animatedAccent,
+                        start = Offset(needleX, h * 0.08f),
+                        end = Offset(needleX, h * 0.92f),
+                        strokeWidth = 2.4.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 3.5.dp.toPx(),
+                        center = Offset(needleX, h * 0.10f)
+                    )
+                }
+            }
+        }
+
+        if (station.frequencyMhz == null) {
+            Text(
+                text = "${station.frequencyLabel} · DIGITAL DIRECT STREAM",
+                color = Color.White.copy(alpha = 0.46f),
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+            ) {
+                listOf("88", "92", "96", "100", "104", "108 MHz").forEach { mark ->
+                    Text(
+                        text = mark,
+                        color = Color.White.copy(alpha = 0.42f),
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FmDockWall(
+    stations: List<FmStation>,
+    selectedIdx: Int,
+    activeStationId: String?,
+    isPlayingAudio: Boolean,
+    cardSize: Dp,
+    coverMode: FmCoverMode,
+    onSelectIndex: (Int) -> Unit,
+    onActivateStation: (Int, FmStation) -> Unit,
+    entryFocusRequester: FocusRequester? = null,
+    onMoveUp: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val viewportWidthPx = constraints.maxWidth
+        val cardSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { cardSize.roundToPx() }
+        val horizontalSidePad = ((maxWidth - cardSize) / 2f).coerceAtLeast(24.dp)
+
+        LaunchedEffect(selectedIdx, stations.size) {
+            if (stations.isEmpty()) return@LaunchedEffect
+            val safeIdx = selectedIdx.coerceIn(0, stations.lastIndex)
+            val centerOffset = -((viewportWidthPx - cardSizePx) / 2).coerceAtLeast(0)
+            runCatching {
+                listState.animateScrollToItem(index = safeIdx, scrollOffset = centerOffset)
+            }
+        }
+
+        val topSpace = if (coverMode == FmCoverMode.PLAYER_DOCK) 44.dp else 46.dp
+        val bottomSpace = if (coverMode == FmCoverMode.PLAYER_DOCK) 38.dp else 42.dp
+
+        LazyRow(
+            state = listState,
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy((-14).dp),
+            contentPadding = PaddingValues(
+                start = horizontalSidePad,
+                end = horizontalSidePad,
+                top = topSpace,
+                bottom = bottomSpace
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            itemsIndexed(stations, key = { _, st -> "${coverMode.name}_${st.id}" }) { idx, station ->
+                val pal = remember(station.category) { fmCategoryPalette(station.category) }
+                val dist = kotlin.math.abs(idx - selectedIdx)
+                val isDockActive = dist == 0
+                val isPlayingThis = activeStationId == station.id
+
+                val targetScale = when (dist) {
+                    0 -> 1.28f
+                    1 -> 1.12f
+                    2 -> 1.04f
+                    else -> 0.98f
+                }
+                val targetLift = when (dist) {
+                    0 -> -18f
+                    1 -> -7f
+                    2 -> -2f
+                    else -> 0f
+                }
+                val targetAlpha = when (dist) {
+                    0 -> 1f
+                    1 -> 0.92f
+                    2 -> 0.80f
+                    else -> 0.68f
+                }
+                val zVal = when (dist) {
+                    0 -> 40f
+                    1 -> 30f
+                    2 -> 20f
+                    else -> (10 - dist.coerceAtMost(9)).toFloat()
+                }
+
+                val animScale by animateFloatAsState(
+                    targetValue = targetScale,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+                    label = "dockScale"
+                )
+                val animLift by animateFloatAsState(
+                    targetValue = targetLift,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+                    label = "dockLift"
+                )
+                val animAlpha by animateFloatAsState(
+                    targetValue = targetAlpha,
+                    animationSpec = tween(200),
+                    label = "dockAlpha"
+                )
+                val sideMargin by animateDpAsState(
+                    targetValue = if (isDockActive) 22.dp else if (dist == 1) 8.dp else 0.dp,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
+                    label = "dockMargin"
+                )
+
+                var cardFocused by remember { mutableStateOf(false) }
+
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .zIndex(if (cardFocused) 45f else zVal)
+                        .padding(horizontal = sideMargin)
+                        .width(cardSize)
+                        .height(cardSize)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = animScale
+                                scaleY = animScale
+                                translationY = animLift.dp.toPx()
+                                alpha = animAlpha
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                            }
+                            .then(
+                                if (entryFocusRequester != null && idx == selectedIdx.coerceIn(0, stations.lastIndex)) {
+                                    Modifier.focusRequester(entryFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .onFocusChanged { focusState ->
+                                cardFocused = focusState.isFocused
+                                if (focusState.isFocused) {
+                                    onSelectIndex(idx)
+                                }
+                            }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onMoveUp != null) {
+                                    onMoveUp()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .focusable()
+                            .clickable {
+                                onSelectIndex(idx)
+                                onActivateStation(idx, station)
+                            }
+                            .shadow(
+                                elevation = if (isDockActive) 22.dp else 10.dp,
+                                shape = RoundedCornerShape(18.dp),
+                                ambientColor = if (isDockActive) pal.accent else Color.Black,
+                                spotColor = if (isDockActive) pal.accent else Color.Black
+                            )
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(
+                                width = if (isDockActive || cardFocused) 2.2.dp else if (isPlayingThis) 1.6.dp else 0.dp,
+                                color = when {
+                                    isDockActive || cardFocused -> Color.White.copy(alpha = 0.96f)
+                                    isPlayingThis -> pal.accent
+                                    else -> Color.Transparent
+                                },
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                    ) {
+                        FmTypographyCover(
+                            station = station,
+                            palette = pal,
+                            mode = coverMode,
+                            isPlayingActive = isPlayingThis,
+                            isPlayingAudio = isPlayingAudio,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    if (isDockActive) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer { translationY = 38.dp.toPx() }
+                                .widthIn(max = cardSize + 54.dp)
+                        ) {
+                            Text(
+                                text = station.name,
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = station.frequencyLabel,
+                                color = Color(0x9EF5F7FA),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (stations.size > 1) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, bottom = bottomSpace + cardSize * 0.36f)
+                    .zIndex(50f)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x18FFFFFF))
+                    .clickable {
+                        val next = (selectedIdx - 1).coerceAtLeast(0)
+                        onSelectIndex(next)
+                        coroutineScope.launch {
+                            val centerOffset = -((viewportWidthPx - cardSizePx) / 2).coerceAtLeast(0)
+                            runCatching { listState.animateScrollToItem(next, centerOffset) }
+                        }
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronLeft,
+                    contentDescription = "向左切换",
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 18.dp, bottom = bottomSpace + cardSize * 0.36f)
+                    .zIndex(50f)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x18FFFFFF))
+                    .clickable {
+                        val next = (selectedIdx + 1).coerceAtMost(stations.lastIndex)
+                        onSelectIndex(next)
+                        coroutineScope.launch {
+                            val centerOffset = -((viewportWidthPx - cardSizePx) / 2).coerceAtLeast(0)
+                            runCatching { listState.animateScrollToItem(next, centerOffset) }
+                        }
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "向右切换",
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FmCinematicVisualStage(
+    station: FmStation,
+    palette: FmCategoryPalette,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var phase by remember { mutableStateOf(0f) }
+    LaunchedEffect(isPlaying, isBuffering) {
+        if (!isPlaying && !isBuffering) return@LaunchedEffect
+        while (true) {
+            delay(33L)
+            phase += if (isPlaying) 0.14f else 0.06f
+        }
+    }
+
+    val animatedAccent by animateColorAsState(
+        targetValue = palette.accent,
+        animationSpec = tween(500),
+        label = "fmVisualAccent"
+    )
+    val energy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else if (isBuffering) 0.48f else 0.22f,
+        animationSpec = tween(420),
+        label = "fmVisualEnergy"
+    )
+    val targetDialNorm = remember(station.frequencyMhz, station.id) {
+        val mhz = station.frequencyMhz
+        if (mhz != null && mhz.isFinite()) {
+            ((mhz - 87.0f) / (108.5f - 87.0f)).coerceIn(0.05f, 0.95f)
+        } else {
+            0.52f
+        }
+    }
+    val animatedDialNorm by animateFloatAsState(
+        targetValue = targetDialNorm,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 200f),
+        label = "fmRotaryDialNorm"
+    )
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.56f
+            val cy = h * 0.50f
+            val dialR = minOf(w * 0.36f, h * 0.43f)
+
+            // 1. Soft atmospheric radial glow (no box border, pure open space)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedAccent.copy(alpha = 0.28f * (0.45f + 0.55f * energy)),
+                        animatedAccent.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = dialR * 2.1f
+                ),
+                radius = dialR * 2.1f,
+                center = Offset(cx, cy)
+            )
+
+            // 2. Modern Radio Rotary Tuning Wheel (Precision Degree Ticks + Glowing Arc)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.07f),
+                radius = dialR,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = animatedAccent.copy(alpha = 0.16f),
+                radius = dialR * 0.72f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            val tickCount = 48
+            for (t in 0 until tickCount) {
+                val angleDeg = (t.toFloat() / tickCount) * 360f - 90f
+                val rad = Math.toRadians(angleDeg.toDouble())
+                val isMajor = t % 4 == 0
+                val innerR = dialR * (if (isMajor) 0.86f else 0.91f)
+                val outerR = dialR * 0.96f
+                val sx = cx + (kotlin.math.cos(rad) * innerR).toFloat()
+                val sy = cy + (kotlin.math.sin(rad) * innerR).toFloat()
+                val ex = cx + (kotlin.math.cos(rad) * outerR).toFloat()
+                val ey = cy + (kotlin.math.sin(rad) * outerR).toFloat()
+                drawLine(
+                    color = Color.White.copy(alpha = if (isMajor) 0.28f else 0.11f),
+                    start = Offset(sx, sy),
+                    end = Offset(ex, ey),
+                    strokeWidth = if (isMajor) 1.4.dp.toPx() else 1.dp.toPx()
+                )
+            }
+
+            // Rotary pointer dot on the tuning wheel
+            val pointerAngleRad = Math.toRadians((-140f + animatedDialNorm * 280f).toDouble())
+            val px = cx + (kotlin.math.cos(pointerAngleRad) * (dialR * 0.86f)).toFloat()
+            val py = cy + (kotlin.math.sin(pointerAngleRad) * (dialR * 0.86f)).toFloat()
+            drawCircle(
+                color = animatedAccent.copy(alpha = 0.36f),
+                radius = 7.dp.toPx(),
+                center = Offset(px, py)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 2.8.dp.toPx(),
+                center = Offset(px, py)
+            )
+
+            // 3. Expanding concentric acoustic wave rings
+            for (ringIdx in 0..3) {
+                val progress = ((phase * 0.11f + ringIdx * 0.25f) % 1f)
+                val radius = dialR * (0.35f + progress * 1.15f)
+                val ringAlpha = (1f - progress) * (if (isPlaying) 0.28f else 0.10f)
+                drawCircle(
+                    color = animatedAccent.copy(alpha = ringAlpha.coerceIn(0f, 0.34f)),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+            }
+
+            // 4. Full-width luminous horizon line bridging left console and right visualizer
+            val horizonY = h * 0.58f
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.16f),
+                        animatedAccent.copy(alpha = 0.45f),
+                        Color.White.copy(alpha = 0.18f),
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(0f, horizonY),
+                end = Offset(w, horizonY),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            // 5. Wide 28-bar panoramic symmetric spectrum + mirrored reflection
+            val barCount = 28
+            val usableW = w * 0.96f
+            val startX = (w - usableW) * 0.5f
+            val stepX = usableW / barCount
+            val barW = (stepX * 0.46f).coerceIn(3.dp.toPx(), 6.dp.toPx())
+            val maxBarUp = h * 0.46f
+            val maxBarDown = h * 0.24f
+
+            for (i in 0 until barCount) {
+                val norm = (i.toFloat() / (barCount - 1)) * 2f - 1f
+                val bell = kotlin.math.exp((-norm * norm * 2.2).toDouble()).toFloat()
+                val waveA = kotlin.math.sin((phase * 1.45f + i * 0.56f).toDouble()).toFloat()
+                val waveB = kotlin.math.cos((phase * 0.92f - i * 0.39f).toDouble()).toFloat()
+                val dynamicFactor = 0.26f + 0.74f * kotlin.math.abs(waveA * 0.65f + waveB * 0.35f)
+                val idleFactor = 0.24f + 0.20f * kotlin.math.abs(kotlin.math.sin((i * 0.52).toDouble()).toFloat())
+                val amplitude = bell * (idleFactor * (1f - energy) + dynamicFactor * energy)
+
+                val upH = (maxBarUp * amplitude).coerceAtLeast(4.dp.toPx())
+                val downH = (maxBarDown * amplitude).coerceAtLeast(2.dp.toPx())
+                val x = startX + i * stepX + (stepX - barW) * 0.5f
+
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.95f * (0.42f + 0.58f * bell)),
+                            animatedAccent.copy(alpha = 0.90f)
+                        ),
+                        startY = horizonY - upH,
+                        endY = horizonY
+                    ),
+                    topLeft = Offset(x, horizonY - upH),
+                    size = Size(barW, upH),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                )
+
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            animatedAccent.copy(alpha = 0.34f),
+                            Color.Transparent
+                        ),
+                        startY = horizonY + 2.dp.toPx(),
+                        endY = horizonY + 2.dp.toPx() + downH
+                    ),
+                    topLeft = Offset(x, horizonY + 2.dp.toPx()),
+                    size = Size(barW, downH),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun FmRadioScreen(
     uiState: OpenTvUiState,
@@ -5384,12 +6311,8 @@ private fun FmRadioScreen(
 ) {
     val metrics = LocalTvMetrics.current
     val fmEntryFocus = LocalContentFocusRequester.current
-    val fmAmber = Color(0xFFF59E0B)
-    val fmAmberSoft = Color(0xFFFBBF24)
-    val fmCopper = Color(0xFFD97706)
-
     val categories = OpenTvRepository.FM_CATEGORIES
-    val sleepOptions = remember { listOf(0 to "关闭", 15 to "15分", 30 to "30分", 60 to "60分") }
+
     val filteredStations = remember(
         uiState.fmStations,
         uiState.fmOnlineStations,
@@ -5399,414 +6322,98 @@ private fun FmRadioScreen(
     ) {
         viewModel.filteredFmStations()
     }
+
     val activeStation = uiState.activeFmStation
-    val displayStation = activeStation ?: filteredStations.firstOrNull() ?: uiState.fmStations.firstOrNull()
+    var selectedDockIdx by remember { mutableIntStateOf(0) }
 
-    val isFavActive = displayStation != null && displayStation.id in uiState.fmFavoriteIds
-    val isLivePlaying = activeStation != null && playerState.isPlaying
-
-    val targetNeedleNorm = remember(displayStation) {
-        val mhz = displayStation?.frequencyMhz
-        if (mhz != null) {
-            ((mhz - 87.5f) / (108.0f - 87.5f)).coerceIn(0.02f, 0.98f)
+    LaunchedEffect(uiState.fmCategory, uiState.fmQuery, filteredStations.size) {
+        if (filteredStations.isEmpty()) {
+            selectedDockIdx = 0
         } else {
-            0.5f
+            val activeIdx = activeStation?.let { act -> filteredStations.indexOfFirst { it.id == act.id } } ?: -1
+            selectedDockIdx = when {
+                activeIdx >= 0 -> activeIdx
+                selectedDockIdx in filteredStations.indices -> selectedDockIdx
+                else -> {
+                    val shIdx = filteredStations.indexOfFirst { it.id == "sh-101" }
+                    if (shIdx >= 0) shIdx else (filteredStations.size / 2).coerceIn(0, filteredStations.lastIndex)
+                }
+            }
         }
     }
-    val animatedNeedle by animateFloatAsState(
-        targetValue = targetNeedleNorm,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
-        label = "fmNeedle"
+
+    val heroStation = remember(filteredStations, selectedDockIdx, activeStation, uiState.fmStations) {
+        filteredStations.getOrNull(selectedDockIdx)
+            ?: activeStation
+            ?: uiState.fmStations.firstOrNull()
+    }
+    val heroPalette = remember(heroStation?.category) { fmCategoryPalette(heroStation?.category) }
+    val ambientAccent by animateColorAsState(
+        targetValue = heroPalette.accent,
+        animationSpec = tween(600),
+        label = "fmAmbientGlow"
+    )
+    val ambientBg1 by animateColorAsState(
+        targetValue = heroPalette.bg1,
+        animationSpec = tween(600),
+        label = "fmAmbientBg1"
     )
 
-    var eqTick by remember { mutableStateOf(0f) }
-    LaunchedEffect(isLivePlaying) {
-        if (!isLivePlaying) return@LaunchedEffect
-        while (true) {
-            delay(90L)
-            eqTick += 0.45f
-        }
-    }
+    val isHeroActive = heroStation != null && activeStation?.id == heroStation.id
+    val isHeroPlaying = isHeroActive && playerState.isPlaying
+    val isHeroBuffering = isHeroActive && playerState.isBuffering
+    val isHeroFav = heroStation != null && heroStation.id in uiState.fmFavoriteIds
+    val heroRoutes = heroStation?.allRoutes ?: emptyList()
 
-    fun formatSleepCountdown(sec: Int): String {
-        val m = sec / 60
-        val s = sec % 60
-        return String.format("%02d:%02d", m, s)
-    }
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                start = metrics.horizontalPadding,
-                end = metrics.horizontalPadding,
-                top = metrics.headerHeight + 8.dp,
-                bottom = 18.dp
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF080C15), Color(0xFF05070D))
+                )
             )
     ) {
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(0.42f)
-                .fillMaxHeight()
-        ) {
-            val isShort = maxHeight < 430.dp
-            val dialHeight = if (isShort) 62.dp else 74.dp
-            val primaryBtnSize = if (isShort) 54.dp else 62.dp
-            val sideBtnSize = if (isShort) 44.dp else 50.dp
-
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val glowCenter = Offset(size.width * 0.5f, size.height * 0.24f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0x2CF59E0B),
-                            Color(0x0CD97706),
-                            Color.Transparent
-                        ),
-                        center = glowCenter,
-                        radius = size.minDimension * 0.65f
+        // Serene full-bleed ambient radio atmosphere (no boxed card borders)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val leftBloom = Offset(size.width * 0.24f, size.height * 0.30f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ambientBg1.copy(alpha = 0.55f),
+                        ambientAccent.copy(alpha = 0.12f),
+                        Color.Transparent
                     ),
-                    radius = size.minDimension * 0.65f,
-                    center = glowCenter
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = if (isShort) 12.dp else 18.dp)
-            ) {
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = when {
-                            activeStation == null -> "FM STEREO · 待机调谐"
-                            playerState.isBuffering -> "FM STEREO · 正在连接电台..."
-                            playerState.isPlaying -> "FM STEREO · 正在直播"
-                            else -> "FM STEREO · 已暂停"
-                        },
-                        color = if (isLivePlaying) fmAmberSoft else Color(0x99CBD5E1),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp
-                    )
-                    if (uiState.fmSleepRemainingSec > 0) {
-                        Text(
-                            text = "定时关机 ${formatSleepCountdown(uiState.fmSleepRemainingSec)}",
-                            color = fmAmberSoft,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else if (activeStation != null && activeStation.allRoutes.size > 1) {
-                        Text(
-                            text = "线路 ${uiState.activeFmRouteIdx + 1}/${activeStation.allRoutes.size}",
-                            color = Color(0x88CBD5E1),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(if (isShort) 8.dp else 12.dp))
-
-                val freqMainText = remember(displayStation) {
-                    val mhz = displayStation?.frequencyMhz
-                    if (mhz != null) String.format(java.util.Locale.US, "%.1f", mhz)
-                    else displayStation?.frequencyLabel ?: "101.7"
-                }
-                val freqUnitText = remember(displayStation) {
-                    if (displayStation?.frequencyMhz != null) "MHz" else "ONLINE"
-                }
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = freqMainText,
-                        color = Color.White,
-                        fontSize = if (isShort) 42.sp else 52.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = (-1).sp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = freqUnitText,
-                        color = fmAmberSoft,
-                        fontSize = if (isShort) 14.sp else 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(bottom = if (isShort) 7.dp else 9.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(if (isShort) 6.dp else 10.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(dialHeight)
-                        .padding(horizontal = 2.dp)
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val tickCount = 41
-                        for (i in 0..tickCount) {
-                            val x = w * (i.toFloat() / tickCount.toFloat())
-                            val isMajor = i % 5 == 0
-                            val tickTop = if (isMajor) h * 0.14f else h * 0.32f
-                            val tickBottom = h * 0.66f
-                            drawLine(
-                                color = if (isMajor) Color(0xAAFFFFFF) else Color(0x3DFFFFFF),
-                                start = Offset(x, tickTop),
-                                end = Offset(x, tickBottom),
-                                strokeWidth = if (isMajor) 2f else 1.2f,
-                                cap = StrokeCap.Round
-                            )
-                        }
-
-                        drawLine(
-                            color = Color(0x28FFFFFF),
-                            start = Offset(0f, h * 0.66f),
-                            end = Offset(w, h * 0.66f),
-                            strokeWidth = 1.2f
-                        )
-
-                        val needleX = w * animatedNeedle
-                        drawLine(
-                            color = fmAmber.copy(alpha = 0.28f),
-                            start = Offset(needleX, 0f),
-                            end = Offset(needleX, h * 0.72f),
-                            strokeWidth = 8f,
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = fmAmberSoft,
-                            start = Offset(needleX, 0f),
-                            end = Offset(needleX, h * 0.72f),
-                            strokeWidth = 2.6f,
-                            cap = StrokeCap.Round
-                        )
-                        drawCircle(
-                            color = fmAmberSoft,
-                            radius = 4f,
-                            center = Offset(needleX, h * 0.72f)
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    ) {
-                        listOf("88", "93", "98", "103", "108").forEach { mark ->
-                            Text(
-                                text = mark,
-                                color = Color(0x78CBD5E1),
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(if (isShort) 10.dp else 14.dp))
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-
-                        if (isLivePlaying) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                modifier = Modifier
-                                    .height(16.dp)
-                                    .padding(end = 10.dp)
-                            ) {
-                                listOf(0.0f, 1.1f, 2.3f, 0.7f, 1.8f).forEach { phase ->
-                                    val hFrac = (0.30f + 0.68f * kotlin.math.abs(kotlin.math.sin((eqTick + phase).toDouble())).toFloat())
-                                    Box(
-                                        modifier = Modifier
-                                            .width(2.5.dp)
-                                            .fillMaxHeight(hFrac)
-                                            .clip(CircleShape)
-                                            .background(fmAmberSoft)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = displayStation?.name ?: "选择电台开始收听",
-                            color = Color.White,
-                            fontSize = if (isShort) 18.sp else 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(Modifier.height(5.dp))
-
-                    Text(
-                        text = if (displayStation != null) {
-                            "${displayStation.region} · ${displayStation.category} · 24h 实时广播"
-                        } else {
-                            "国内热门广播 · 免登录即点即听"
-                        },
-                        color = Color(0xB8CBD5E1),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Text(
-                        text = uiState.fmErrorMessage ?: (displayStation?.description ?: "右侧挑选任意电台即刻调频收听"),
-                        color = if (uiState.fmErrorMessage != null) fmAmberSoft else Color(0x88CBD5E1),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "助眠定时",
-                        color = Color(0x88CBD5E1),
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(end = 2.dp)
-                    )
-                    sleepOptions.forEach { (mins, label) ->
-                        val active = uiState.fmSleepMinutes == mins
-                        TvFocusCard(
-                            onClick = { viewModel.setFmSleepTimer(mins) },
-                            shape = Shape10,
-                            containerColor = if (active) fmCopper.copy(alpha = 0.28f) else Color(0x10FFFFFF),
-                            focusedColor = Color.White,
-                            selected = active,
-                            focusScale = 1.05f
-                        ) { isFocused ->
-                            Text(
-                                text = label,
-                                color = if (isFocused) TvBgDeep else if (active) fmAmberSoft else Color(0xB8CBD5E1),
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(if (isShort) 10.dp else 14.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    TvMusicIconButton(
-                        icon = TvMusicIconType.PREV,
-                        size = sideBtnSize,
-                        onClick = { viewModel.playFmPrevStation() }
-                    )
-                    TvMusicIconButton(
-                        icon = if (isLivePlaying) TvMusicIconType.PAUSE else TvMusicIconType.PLAY,
-                        size = primaryBtnSize,
-                        primary = true,
-                        onClick = { viewModel.toggleFmPlayPause() },
-                        modifier = if (fmEntryFocus != null) Modifier.focusRequester(fmEntryFocus) else Modifier
-                    )
-                    TvMusicIconButton(
-                        icon = TvMusicIconType.NEXT,
-                        size = sideBtnSize,
-                        onClick = { viewModel.playFmNextStation() }
-                    )
-                    if (displayStation != null) {
-                        TvFocusCard(
-                            onClick = { viewModel.toggleFmFavorite(displayStation) },
-                            shape = CircleShape,
-                            containerColor = if (isFavActive) fmCopper.copy(alpha = 0.26f) else Color(0x18FFFFFF),
-                            focusedColor = Color.White,
-                            selected = isFavActive,
-                            focusScale = 1.08f
-                        ) { isFocused ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(sideBtnSize)
-                            ) {
-                                Icon(
-                                    imageVector = if (isFavActive) {
-                                        Icons.Rounded.Favorite
-                                    } else {
-                                        Icons.Rounded.FavoriteBorder
-                                    },
-                                    contentDescription = if (isFavActive) "取消收藏" else "收藏电台",
-                                    tint = if (isFocused) {
-                                        TvBgDeep
-                                    } else if (isFavActive) {
-                                        fmAmberSoft
-                                    } else {
-                                        Color.White
-                                    },
-                                    modifier = Modifier.size(sideBtnSize * 0.42f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                    center = leftBloom,
+                    radius = size.width * 0.48f
+                ),
+                radius = size.width * 0.48f,
+                center = leftBloom
+            )
+            val rightBloom = Offset(size.width * 0.74f, size.height * 0.26f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ambientAccent.copy(alpha = 0.24f),
+                        ambientAccent.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = rightBloom,
+                    radius = size.width * 0.46f
+                ),
+                radius = size.width * 0.46f,
+                center = rightBloom
+            )
         }
 
         Column(
             modifier = Modifier
-                .weight(0.58f)
-                .fillMaxHeight()
+                .fillMaxSize()
+                .padding(top = metrics.headerHeight + 2.dp)
         ) {
-            TvSearchInputBar(
-                query = uiState.fmQuery,
-                onQueryChange = { viewModel.updateFmQuery(it) },
-                onSearch = { viewModel.searchFmOnline(it) },
-                onClear = { viewModel.clearFmQuery() },
-                placeholder = "搜索城市 / 电台名 / 频率",
-                actionLabel = "全网搜台",
-                isSearching = uiState.isSearchingFm,
-                accentColor = fmAmber,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(10.dp))
-
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = metrics.horizontalPadding, vertical = 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(categories, key = { "fm_cat_$it" }) { cat ->
@@ -5816,129 +6423,479 @@ private fun FmRadioScreen(
                     } else cat
                     TvFocusCard(
                         onClick = { viewModel.selectFmCategory(cat) },
-                        shape = Shape10,
-                        containerColor = if (selected) fmCopper.copy(alpha = 0.28f) else Color(0x12FFFFFF),
+                        shape = CircleShape,
+                        containerColor = if (selected) Color.White else Color.Transparent,
                         focusedColor = Color.White,
                         selected = selected,
-                        focusScale = 1.04f
+                        focusScale = 1.06f
                     ) { isFocused ->
                         Text(
                             text = label,
-                            color = if (isFocused) TvBgDeep else if (selected) fmAmberSoft else Color(0xCCCBD5E1),
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            color = when {
+                                isFocused || selected -> Color(0xFF0A0E17)
+                                else -> Color(0x8FF5F7FA)
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            if (uiState.isSearchingFm) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CinemaFluidSpinner(size = 36.dp, accentColor = fmAmber)
-                        Spacer(Modifier.height(10.dp))
-                        Text("正在检索更多国内在线广播电台...", color = TvTextSecondary, fontSize = 13.sp)
+            if (heroStation != null) {
+                val stageHeight = if (metrics.isCompact) 216.dp else 248.dp
+                val (freqMain, freqUnit) = remember(heroStation) {
+                    val mhz = heroStation.frequencyMhz
+                    val label = heroStation.frequencyLabel
+                    when {
+                        mhz != null && mhz.isFinite() -> String.format(java.util.Locale.US, "%.1f", mhz) to "FM MHz"
+                        label.startsWith("AM") -> label.removePrefix("AM").trim().ifEmpty { "AM" } to "AM kHz"
+                        label == "央视伴音" -> "CCTV" to "AUDIO"
+                        else -> heroStation.name.take(2) to "LIVE FM"
                     }
                 }
-            } else if (filteredStations.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (uiState.fmCategory == "收藏") {
-                            "还没有收藏电台，收听时点击左侧爱心图标即可加入收藏"
-                        } else {
-                            "未找到匹配电台，可点击「全网搜台」检索更多地方频率"
-                        },
-                        color = TvTextSecondary,
-                        fontSize = 13.5.sp,
-                        textAlign = TextAlign.Center
-                    )
+                val statusText = when {
+                    isHeroBuffering -> "信号缓冲中"
+                    isHeroPlaying -> "FM STEREO · 正在直播"
+                    isHeroActive -> "已暂停"
+                    else -> "待机调谐 · 按确认键收听"
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 36.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth()
+
+                // Open, borderless, immersive Modern Radio Stage (zero card box, zero middle gap)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(stageHeight)
+                        .padding(
+                            start = metrics.horizontalPadding,
+                            end = metrics.horizontalPadding,
+                            top = 4.dp
+                        )
                 ) {
-                    items(filteredStations, key = { it.id }) { station ->
-                        val isCurrent = activeStation?.id == station.id
-                        val isFav = station.id in uiState.fmFavoriteIds
-                        TvFocusCard(
-                            onClick = { viewModel.playFmStation(station) },
-                            shape = Shape12,
-                            containerColor = if (isCurrent) Color(0x2EF59E0B) else Color(0x9911141C),
-                            focusedColor = Color.White,
-                            selected = isCurrent,
-                            focusScale = 1.015f,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { isFocused ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 20.dp else 28.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Left/Center Modern Radio Console (Frequency Readout + Title + Wide Tuning Scale + Large Controls)
+                        Column(
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .weight(1.18f)
+                                .fillMaxHeight()
+                                .padding(vertical = 6.dp)
+                        ) {
+                            // Top unboxed radio telemetry line
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-
                                 Box(
-                                    contentAlignment = Alignment.CenterStart,
-                                    modifier = Modifier.width(76.dp)
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isHeroPlaying -> Color(0xFFFF453A)
+                                                isHeroBuffering -> Color(0xFF38BDF8)
+                                                else -> ambientAccent.copy(alpha = 0.65f)
+                                            }
+                                        )
+                                )
+                                Text(
+                                    text = "${heroStation.region} · ${heroStation.category} · $statusText",
+                                    color = if (isHeroPlaying) Color.White.copy(alpha = 0.90f) else Color(0xA8F5F7FA),
+                                    fontSize = 12.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Giant Digital Radio Frequency Readout + Station Title side-by-side
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = station.frequencyLabel,
-                                        color = if (isFocused) TvBgDeep else if (isCurrent) fmAmberSoft else Color(0xDDFDE68A),
-                                        fontSize = 13.sp,
+                                        text = freqMain,
+                                        color = Color.White,
+                                        fontSize = if (metrics.isCompact) 42.sp else 54.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        letterSpacing = (-1.5).sp
                                     )
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = station.name,
-                                        color = if (isFocused) TvBgDeep else if (isCurrent) Color.White else Color(0xF0F8FAFC),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "${station.region} · ${station.category} · ${station.description}",
-                                        color = if (isFocused) Color(0xFF334155) else Color(0x99CBD5E1),
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (isFav) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Favorite,
-                                            contentDescription = "已收藏",
-                                            tint = if (isFocused) fmCopper else fmAmberSoft,
-                                            modifier = Modifier.size(13.dp)
+                                    Column(
+                                        modifier = Modifier.padding(bottom = if (metrics.isCompact) 6.dp else 9.dp)
+                                    ) {
+                                        Text(
+                                            text = freqUnit,
+                                            color = ambientAccent,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
                                         )
                                     }
-                                    if (isCurrent) {
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(if (metrics.isCompact) 38.dp else 46.dp)
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                )
+
+                                Column(
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = heroStation.name,
+                                        color = Color.White,
+                                        fontSize = if (metrics.isCompact) 24.sp else 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.5).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = uiState.fmErrorMessage ?: heroStation.description,
+                                        color = if (uiState.fmErrorMessage != null) Color(0xFFFF9F0A) else Color(0x9EF5F7FA),
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            // Full-width Braun / B&O Linear Radio Tuning Scale
+                            FmBraunTuner(
+                                station = heroStation,
+                                accent = heroPalette.accent,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Oversized Tactile Radio Transport & Utility Controls
+                            val primaryBtnH = if (metrics.isCompact) 46.dp else 54.dp
+                            val circleBtnSize = if (metrics.isCompact) 44.dp else 50.dp
+                            val secBtnH = if (metrics.isCompact) 42.dp else 46.dp
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                TvFocusCard(
+                                    onClick = { viewModel.playFmPrevStation() },
+                                    shape = CircleShape,
+                                    containerColor = Color(0x1FFFFFFF),
+                                    focusedColor = Color.White,
+                                    focusScale = 1.08f
+                                ) { isFocused ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(circleBtnSize)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipPrevious,
+                                            contentDescription = "上一台",
+                                            tint = if (isFocused) Color(0xFF0A0E17) else Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+
+                                TvFocusCard(
+                                    onClick = {
+                                        if (isHeroActive) viewModel.toggleFmPlayPause()
+                                        else viewModel.playFmStation(heroStation)
+                                    },
+                                    shape = CircleShape,
+                                    containerColor = Color.White,
+                                    focusedColor = Color.White,
+                                    focusScale = 1.07f
+                                ) { _ ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier
+                                            .height(primaryBtnH)
+                                            .padding(horizontal = if (metrics.isCompact) 22.dp else 30.dp)
+                                    ) {
+                                        if (isHeroBuffering) {
+                                            CinemaFluidSpinner(size = 18.dp, accentColor = Color(0xFF0A0E17))
+                                        } else {
+                                            Icon(
+                                                imageVector = if (isHeroPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0A0E17),
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
                                         Text(
-                                            text = if (playerState.isPlaying) "ON AIR" else "PAUSED",
-                                            color = if (isFocused) TvBgDeep else fmAmberSoft,
-                                            fontSize = 10.5.sp,
-                                            fontFamily = FontFamily.Monospace,
+                                            text = when {
+                                                isHeroBuffering -> "缓冲中"
+                                                isHeroPlaying -> "暂停播放"
+                                                else -> "立即收听"
+                                            },
+                                            color = Color(0xFF0A0E17),
+                                            fontSize = if (metrics.isCompact) 14.5.sp else 16.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
+
+                                TvFocusCard(
+                                    onClick = { viewModel.playFmNextStation() },
+                                    shape = CircleShape,
+                                    containerColor = Color(0x1FFFFFFF),
+                                    focusedColor = Color.White,
+                                    focusScale = 1.08f
+                                ) { isFocused ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(circleBtnSize)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = "下一台",
+                                            tint = if (isFocused) Color(0xFF0A0E17) else Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+
+                                TvFocusCard(
+                                    onClick = { viewModel.toggleFmFavorite(heroStation) },
+                                    shape = CircleShape,
+                                    containerColor = if (isHeroFav) Color(0x2EFF453A) else Color(0x1AFFFFFF),
+                                    focusedColor = Color.White,
+                                    selected = isHeroFav,
+                                    focusScale = 1.06f
+                                ) { isFocused ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .height(secBtnH)
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isHeroFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            contentDescription = null,
+                                            tint = when {
+                                                isFocused -> if (isHeroFav) Color(0xFFFF453A) else Color(0xFF0A0E17)
+                                                isHeroFav -> Color(0xFFFF453A)
+                                                else -> Color(0xE8F5F7FA)
+                                            },
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Text(
+                                            text = if (isHeroFav) "已收藏" else "收藏",
+                                            color = if (isFocused) Color(0xFF0A0E17) else Color(0xE8F5F7FA),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                val hasSleep = uiState.fmSleepRemainingSec > 0
+                                TvFocusCard(
+                                    onClick = { viewModel.cycleFmSleepTimer() },
+                                    shape = CircleShape,
+                                    containerColor = if (hasSleep) Color(0x2EFFFFFF) else Color(0x1AFFFFFF),
+                                    focusedColor = Color.White,
+                                    selected = hasSleep,
+                                    focusScale = 1.06f
+                                ) { isFocused ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .height(secBtnH)
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bedtime,
+                                            contentDescription = null,
+                                            tint = if (isFocused) Color(0xFF0A0E17) else Color(0xE8F5F7FA),
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Text(
+                                            text = if (hasSleep) formatFmSleepMMSS(uiState.fmSleepRemainingSec) else "定时",
+                                            color = if (isFocused) Color(0xFF0A0E17) else Color(0xE8F5F7FA),
+                                            fontSize = 13.5.sp,
+                                            fontFamily = if (hasSleep) FontFamily.Monospace else FontFamily.Default,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                if (heroRoutes.size > 1) {
+                                    val rIdx = if (isHeroActive) uiState.activeFmRouteIdx else 0
+                                    TvFocusCard(
+                                        onClick = { viewModel.switchFmRoute(heroStation) },
+                                        shape = CircleShape,
+                                        containerColor = Color(0x1AFFFFFF),
+                                        focusedColor = Color.White,
+                                        focusScale = 1.06f
+                                    ) { isFocused ->
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .height(secBtnH)
+                                                .padding(horizontal = 15.dp)
+                                        ) {
+                                            Text(
+                                                text = "线路 ${rIdx + 1}/${heroRoutes.size}",
+                                                color = if (isFocused) Color(0xFF0A0E17) else Color(0xE8F5F7FA),
+                                                fontSize = 13.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (activeStation != null) {
+                                    TvFocusCard(
+                                        onClick = { viewModel.stopFm() },
+                                        shape = CircleShape,
+                                        containerColor = Color(0x1AFFFFFF),
+                                        focusedColor = Color.White,
+                                        focusScale = 1.08f
+                                    ) { isFocused ->
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.size(secBtnH)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Stop,
+                                                contentDescription = "停止",
+                                                tint = if (isFocused) Color(0xFF0A0E17) else Color(0xE8F5F7FA),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
+
+                        // Right Open Acoustic & Rotary Radio Dial Field (No border box, fills remaining width seamlessly)
+                        FmCinematicVisualStage(
+                            station = heroStation,
+                            palette = heroPalette,
+                            isPlaying = playerState.isPlaying && activeStation != null,
+                            isBuffering = playerState.isBuffering && activeStation != null,
+                            modifier = Modifier
+                                .weight(0.88f)
+                                .fillMaxHeight()
+                        )
+                    }
+
+                    // Subtle bottom horizon hairline separating upper radio stage from Dock
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.08f),
+                                        ambientAccent.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when {
+                    uiState.isSearchingFm -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(bottom = 18.dp)
+                        ) {
+                            CinemaFluidSpinner(size = 34.dp, accentColor = Color(0xFF38BDF8))
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "正在全网检索中文在线电台...",
+                                color = Color(0x94F5F7FA),
+                                fontSize = 13.5.sp
+                            )
+                        }
+                    }
+
+                    filteredStations.isEmpty() -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(bottom = 18.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                tint = Color(0x55F5F7FA),
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = if (uiState.fmCategory == "收藏") {
+                                    "暂无收藏电台，点击任意电台「收藏」即可加入"
+                                } else {
+                                    "未找到匹配的电台，可点击顶部「搜索」检索全网频率"
+                                },
+                                color = Color(0x94F5F7FA),
+                                fontSize = 13.5.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val dockCardSize = if (metrics.isCompact) 110.dp else 128.dp
+                        FmDockWall(
+                            stations = filteredStations,
+                            selectedIdx = selectedDockIdx.coerceIn(0, filteredStations.lastIndex),
+                            activeStationId = activeStation?.id,
+                            isPlayingAudio = playerState.isPlaying,
+                            cardSize = dockCardSize,
+                            coverMode = FmCoverMode.DOCK,
+                            onSelectIndex = { idx -> selectedDockIdx = idx },
+                            onActivateStation = { idx, station ->
+                                val alreadyActive = activeStation?.id == station.id
+                                selectedDockIdx = idx
+                                if (alreadyActive) {
+                                    viewModel.toggleFmPlayPause()
+                                } else {
+                                    viewModel.playFmStation(station)
+                                }
+                            },
+                            entryFocusRequester = fmEntryFocus
+                        )
                     }
                 }
             }

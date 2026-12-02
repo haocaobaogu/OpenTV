@@ -1530,6 +1530,27 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun cycleFmSleepTimer() {
+        val options = listOf(0, 15, 30, 60)
+        val curIdx = options.indexOf(_uiState.value.fmSleepMinutes)
+        val nextMins = options[(curIdx + 1) % options.size]
+        setFmSleepTimer(nextMins)
+    }
+
+    fun switchFmRoute(station: FmStation? = null) {
+        val st = _uiState.value
+        val target = station ?: st.activeFmStation ?: return
+        val routes = target.allRoutes
+        if (routes.size <= 1) {
+            showToast("当前电台仅 1 条线路")
+            return
+        }
+        val curIdx = if (st.activeFmStation?.id == target.id) st.activeFmRouteIdx else 0
+        val nextIdx = (curIdx + 1) % routes.size
+        playFmStation(target, nextIdx)
+        showToast("已切换至线路 ${nextIdx + 1}/${routes.size}")
+    }
+
     fun toggleLiveSource(sourceId: String) {
         val current = _uiState.value.liveSources
         val target = current.find { it.id == sourceId } ?: return
@@ -1767,6 +1788,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 DoubleBackExitGuard.Result.ARM_AND_PROMPT -> showToast("再按一次返回键退出播放", durationMs = 3000L)
                 DoubleBackExitGuard.Result.IGNORE_BOUNCE -> Unit
             }
+            return true
+        }
+        if (st.activeTab == NavTab.FM && st.fmQuery.isNotBlank()) {
+            clearFmQuery()
             return true
         }
         if (st.activeFmStation != null && st.activeTab == NavTab.FM) {

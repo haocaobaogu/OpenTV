@@ -1307,388 +1307,874 @@
         gap: 6px;
       }
 
-      /* FM Radio Tuner Layout */
-      .fm-layout {
-        display: grid;
-        grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.35fr);
-        gap: 22px;
-        align-items: start;
+      /* ============================================================
+         FM RADIO: APPLE TV / macOS DOCK IMMERSIVE DESIGN
+      ============================================================ */
+      #tab-fm {
+        --fm-ambient: #38bdf8;
+        --fm-surface: rgba(255, 255, 255, 0.075);
+        --fm-surface-hover: rgba(255, 255, 255, 0.14);
+        --fm-ease: cubic-bezier(0.22, 1, 0.36, 1);
       }
 
-      @media (max-width: 960px) {
-        .fm-layout {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .fm-tuner-console {
-        background: radial-gradient(circle at 50% 18%, rgba(245, 158, 11, 0.14), transparent 62%), #0c0f15;
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        border-radius: 18px;
-        padding: 22px 22px 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        position: sticky;
-        top: 16px;
-      }
-
-      .fm-tuner-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        font-size: 12px;
-        color: var(--text-secondary);
-        letter-spacing: 0.06em;
-      }
-
-      .fm-tuner-status {
-        font-weight: 600;
-        color: var(--accent-amber);
-      }
-
-      .fm-tuner-status.idle {
-        color: var(--text-secondary);
-      }
-
-      .fm-sleep-readout {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-variant-numeric: tabular-nums;
-        color: var(--accent-amber);
-        font-weight: 600;
-      }
-
-      .fm-freq-hero {
-        display: flex;
-        align-items: baseline;
-        justify-content: center;
-        gap: 8px;
-        padding: 2px 0;
-      }
-
-      .fm-freq-value {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-variant-numeric: tabular-nums;
-        font-size: 52px;
-        line-height: 1;
-        font-weight: 700;
-        letter-spacing: -0.03em;
-        color: var(--text-primary);
-      }
-
-      .fm-freq-unit {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 15px;
-        font-weight: 600;
-        color: var(--accent-amber);
-      }
-
-      .fm-dial-well {
-        background: #07090d;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 12px 14px 9px;
-      }
-
-      .fm-dial-track {
+      .fm-stage-shell {
         position: relative;
-        height: 44px;
         display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-        padding-bottom: 1px;
+        flex-direction: column;
+        min-height: calc(100vh - 118px);
+        background: linear-gradient(180deg, #0a0e17 0%, #060910 100%);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 22px;
+        padding: 20px 36px 0;
+        overflow: hidden;
       }
 
-      .fm-dial-tick {
-        width: 1px;
-        height: 14px;
-        background: rgba(255, 255, 255, 0.22);
-        border-radius: 1px;
-      }
-
-      .fm-dial-tick.major {
-        width: 1.5px;
-        height: 26px;
-        background: rgba(255, 255, 255, 0.62);
-      }
-
-      .fm-dial-needle {
+      .fm-ambient-glow {
         position: absolute;
-        top: 0;
-        bottom: -4px;
-        width: 2.5px;
-        background: var(--accent-amber);
-        border-radius: 2px;
-        box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
-        transform: translateX(-50%);
-        transition: left 360ms cubic-bezier(0.22, 1, 0.36, 1);
-        pointer-events: none;
-      }
-
-      .fm-dial-needle::after {
-        content: '';
-        position: absolute;
-        bottom: -2px;
+        top: -220px;
         left: 50%;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--accent-amber);
         transform: translateX(-50%);
+        width: 110%;
+        height: 440px;
+        background: radial-gradient(ellipse at 50% 25%, var(--fm-ambient) 0%, transparent 66%);
+        opacity: 0.24;
+        filter: blur(84px);
+        pointer-events: none;
+        transition: background 0.7s var(--fm-ease), opacity 0.6s ease;
+        z-index: 0;
       }
 
-      .fm-dial-scale {
+      .fm-topbar {
+        position: relative;
+        z-index: 20;
         display: flex;
+        align-items: center;
         justify-content: space-between;
-        margin-top: 6px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-variant-numeric: tabular-nums;
-        font-size: 10.5px;
-        color: rgba(154, 168, 188, 0.72);
+        gap: 16px;
+        height: 46px;
+        margin-bottom: 12px;
+        flex-shrink: 0;
       }
 
-      .fm-station-meta {
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .fm-station-heading {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-      }
-
-      .fm-eq-bars {
+      .fm-brand-pill {
         display: inline-flex;
-        align-items: flex-end;
-        gap: 2.5px;
-        height: 15px;
-        opacity: 0;
-        transition: opacity 200ms ease;
-      }
-
-      .fm-eq-bars.playing {
-        opacity: 1;
-      }
-
-      .fm-eq-bars span {
-        width: 2.5px;
-        height: 5px;
-        border-radius: 2px;
-        background: var(--accent-amber);
-      }
-
-      .fm-eq-bars.playing span:nth-child(1) { animation: fmEq 0.75s ease-in-out infinite alternate; }
-      .fm-eq-bars.playing span:nth-child(2) { animation: fmEq 0.55s ease-in-out 0.15s infinite alternate; }
-      .fm-eq-bars.playing span:nth-child(3) { animation: fmEq 0.90s ease-in-out 0.05s infinite alternate; }
-      .fm-eq-bars.playing span:nth-child(4) { animation: fmEq 0.62s ease-in-out 0.25s infinite alternate; }
-
-      @keyframes fmEq {
-        from { height: 4px; }
-        to { height: 15px; }
-      }
-
-      .fm-station-title {
-        font-size: 19px;
+        align-items: center;
+        gap: 9px;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 999px;
+        border: none;
+        background: var(--fm-surface);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        font-size: 14.5px;
         font-weight: 700;
-        color: var(--text-primary);
+        letter-spacing: 0.02em;
+        color: #f5f7fa;
+        flex-shrink: 0;
+        cursor: pointer;
       }
 
-      .fm-station-sub {
-        font-size: 12.5px;
-        color: var(--text-secondary);
+      .fm-brand-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--fm-ambient);
+        transition: background 0.5s ease;
       }
 
-      .fm-station-desc {
-        font-size: 12.5px;
-        line-height: 1.5;
-        color: rgba(154, 168, 188, 0.82);
-        min-height: 36px;
-      }
-
-      .fm-transport {
+      .fm-top-center {
+        flex: 1;
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 10px;
-      }
-
-      .fm-ctrl-btn {
-        height: 42px;
-        min-width: 42px;
-        padding: 0 14px;
-        border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text-primary);
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
-      }
-
-      .fm-ctrl-btn:hover {
-        background: rgba(255, 255, 255, 0.14);
-      }
-
-      .fm-ctrl-btn.primary {
-        height: 48px;
-        padding: 0 24px;
-        background: linear-gradient(135deg, #f59e0b, #d97706);
-        border-color: transparent;
-        color: #0b0d12;
-        font-weight: 700;
-      }
-
-      .fm-ctrl-btn.primary:hover {
-        filter: brightness(1.08);
-      }
-
-      .fm-ctrl-btn.fav-on {
-        border-color: rgba(251, 191, 36, 0.5);
-        color: var(--accent-amber);
-        background: rgba(245, 158, 11, 0.14);
-      }
-
-      .fm-sleep-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-      }
-
-      .fm-sleep-label {
-        font-size: 12px;
-        color: var(--text-secondary);
-        white-space: nowrap;
-      }
-
-      .fm-sleep-btns {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .fm-sleep-btn {
-        padding: 5px 10px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(255, 255, 255, 0.04);
-        color: var(--text-secondary);
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      .fm-sleep-btn.active {
-        border-color: rgba(251, 191, 36, 0.45);
-        background: rgba(245, 158, 11, 0.18);
-        color: var(--accent-amber);
-      }
-
-      .fm-directory {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .fm-station-list {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-height: 68vh;
-        overflow-y: auto;
-        padding-right: 4px;
-      }
-
-      .fm-station-row {
-        display: grid;
-        grid-template-columns: 84px minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 12px;
-        padding: 11px 14px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        cursor: pointer;
-        transition: background 140ms ease, border-color 140ms ease;
-      }
-
-      .fm-station-row:hover {
-        background: var(--surface-raised);
-      }
-
-      .fm-station-row.active {
-        border-color: rgba(251, 191, 36, 0.52);
-        background: rgba(245, 158, 11, 0.12);
-      }
-
-      .fm-row-freq {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-variant-numeric: tabular-nums;
-        font-size: 13px;
-        font-weight: 700;
-        color: #fde68a;
-        white-space: nowrap;
-      }
-
-      .fm-row-body {
         min-width: 0;
       }
 
-      .fm-row-name {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--text-primary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .fm-row-meta {
-        font-size: 12px;
-        color: var(--text-secondary);
-        margin-top: 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .fm-row-actions {
+      .fm-search-shell {
         display: flex;
         align-items: center;
-        gap: 8px;
+        height: 40px;
+        width: 380px;
+        max-width: 100%;
+        padding: 0 10px 0 15px;
+        border-radius: 999px;
+        background: var(--fm-surface);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        transition: background 200ms ease, box-shadow 200ms ease;
       }
 
-      .fm-onair-text {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
-        font-weight: 700;
-        color: var(--accent-amber);
-        letter-spacing: 0.04em;
+      .fm-search-shell:focus-within {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.72);
       }
 
-      .fm-fav-icon {
+      .fm-search-icon {
+        width: 15px;
+        height: 15px;
+        color: rgba(245, 247, 250, 0.56);
+        flex-shrink: 0;
+        margin-right: 9px;
+      }
+
+      .fm-search-shell input {
+        flex: 1;
+        min-width: 0;
         background: transparent;
         border: none;
-        color: rgba(154, 168, 188, 0.65);
-        font-size: 16px;
+        outline: none;
+        color: #f5f7fa;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+      }
+
+      .fm-search-shell input::placeholder {
+        color: rgba(245, 247, 250, 0.48);
+      }
+
+      .fm-search-clear {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.15);
+        color: #f5f7fa;
+        font-size: 13px;
+        display: none;
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
-        padding: 2px 4px;
+        flex-shrink: 0;
+      }
+
+      .fm-search-shell.has-value .fm-search-clear {
+        display: inline-flex;
+      }
+
+      .fm-search-submit {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(56, 189, 248, 0.18);
+        color: #bae6fd;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 180ms ease, transform 180ms var(--fm-ease);
+      }
+
+      .fm-search-submit:hover {
+        background: rgba(56, 189, 248, 0.28);
+        transform: scale(1.03);
+      }
+
+      .fm-clock {
+        font-size: 16px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        color: rgba(245, 247, 250, 0.9);
+        min-width: 78px;
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      /* 9 Borderless Apple Category Pills */
+      .fm-cat-strip {
+        position: relative;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 4px 2px 10px;
+        scrollbar-width: none;
+        flex-shrink: 0;
+      }
+
+      .fm-cat-strip::-webkit-scrollbar {
+        display: none;
+      }
+
+      .fm-cat-pill {
+        height: 34px;
+        padding: 0 15px;
+        border-radius: 999px;
+        border: none;
+        background: transparent;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: rgba(245, 247, 250, 0.56);
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background 180ms ease, color 180ms ease, transform 180ms var(--fm-ease);
+      }
+
+      .fm-cat-pill:hover {
+        color: #f5f7fa;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .fm-cat-pill.is-active {
+        background: #ffffff;
+        color: #0a0e17;
+        font-weight: 700;
+      }
+
+      /* Main Stage: Borderless Serene Modern Radio Stage + Full-width macOS Dock */
+      .fm-main-stage {
+        position: relative;
+        z-index: 10;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 4px;
+        min-height: 0;
+      }
+
+      .fm-radio-stage {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        justify-content: space-between;
+        gap: 32px;
+        min-height: 264px;
+        padding: 14px 4px 20px;
+        flex-shrink: 0;
+      }
+
+      .fm-radio-stage::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0) 0%,
+          rgba(255, 255, 255, 0.09) 22%,
+          var(--fm-ambient) 50%,
+          rgba(255, 255, 255, 0.09) 78%,
+          rgba(255, 255, 255, 0) 100%
+        );
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      .fm-radio-console {
+        position: relative;
+        z-index: 2;
+        flex: 1.18;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .fm-hero-eyebrow {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        color: rgba(245, 247, 250, 0.68);
+      }
+
+      .fm-live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--fm-ambient);
+        flex-shrink: 0;
+        transition: background 240ms ease, box-shadow 240ms ease;
+      }
+
+      .fm-live-dot.is-live {
+        background: #ff453a;
+        box-shadow: 0 0 12px rgba(255, 69, 58, 0.85);
+        animation: fmLivePulse 1.8s ease-in-out infinite;
+      }
+
+      .fm-live-dot.is-buffering {
+        background: #38bdf8;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+        animation: fmLivePulse 1.1s ease-in-out infinite;
+      }
+
+      @keyframes fmLivePulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.36; transform: scale(0.84); }
+      }
+
+      /* Modern Digital Radio Frequency + Station Title Lockup */
+      .fm-radio-lockup {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        min-width: 0;
+      }
+
+      .fm-freq-display {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .fm-freq-number {
+        font-size: 64px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.045em;
+        line-height: 0.95;
+        color: #ffffff;
+        text-shadow: 0 0 36px rgba(255, 255, 255, 0.14);
+      }
+
+      .fm-freq-unit {
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.12em;
+        color: var(--fm-ambient);
+        text-transform: uppercase;
+        transition: color 360ms ease;
+      }
+
+      .fm-lockup-divider {
+        width: 1px;
+        height: 52px;
+        background: rgba(255, 255, 255, 0.15);
+        flex-shrink: 0;
+      }
+
+      .fm-station-copy {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .fm-hero-title {
+        margin: 0 0 6px;
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.15;
+        color: #f5f7fa;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fm-hero-desc {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.45;
+        color: rgba(245, 247, 250, 0.62);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Wide Interactive Braun / B&O Linear Radio Tuning Scale */
+      .fm-tuner-rail-wrap {
+        width: 100%;
+        padding: 2px 0 4px;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .fm-tuner-svg {
+        width: 100%;
+        height: 58px;
+        display: block;
+        overflow: visible;
+      }
+
+      .fm-tuner-needle {
+        transition: transform 420ms var(--fm-ease);
+      }
+
+      /* Oversized Tactile Radio Transport & Utility Controls */
+      .fm-hero-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .fm-btn-white {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        height: 58px;
+        padding: 0 34px;
+        border-radius: 999px;
+        border: none;
+        background: #ffffff;
+        color: #0a0e17;
+        font-family: inherit;
+        font-size: 16.5px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.78), 0 0 28px -8px var(--fm-ambient);
+        transition: transform 180ms var(--fm-ease), box-shadow 220ms ease;
+      }
+
+      .fm-btn-white:hover {
+        transform: scale(1.045);
+      }
+
+      .fm-btn-white:active {
+        transform: scale(0.98);
+      }
+
+      .fm-btn-circle {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.09);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        color: rgba(245, 247, 250, 0.94);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background 180ms ease, transform 180ms var(--fm-ease), color 180ms ease, border-color 180ms ease;
+      }
+
+      .fm-btn-circle:hover {
+        background: rgba(255, 255, 255, 0.18);
+        border-color: rgba(255, 255, 255, 0.24);
+        color: #ffffff;
+        transform: scale(1.07);
+      }
+
+      .fm-btn-frosted {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 48px;
+        padding: 0 19px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        color: rgba(245, 247, 250, 0.92);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background 180ms ease, transform 180ms var(--fm-ease), color 180ms ease, border-color 180ms ease;
+      }
+
+      .fm-btn-frosted:hover {
+        background: rgba(255, 255, 255, 0.16);
+        border-color: rgba(255, 255, 255, 0.22);
+        transform: scale(1.04);
+      }
+
+      .fm-btn-frosted.is-active {
+        background: rgba(255, 255, 255, 0.18);
+        border-color: rgba(255, 255, 255, 0.28);
+        color: #ffffff;
+      }
+
+      .fm-spinner-ring {
+        width: 18px;
+        height: 18px;
+        border: 2.4px solid rgba(10, 14, 23, 0.25);
+        border-top-color: #0a0e17;
+        border-radius: 50%;
+        animation: fmSpin 0.7s linear infinite;
+        display: inline-block;
+      }
+
+      @keyframes fmSpin {
+        to { transform: rotate(360deg); }
+      }
+
+      /* Right Open Acoustic & Rotary Radio Dial Field (Borderless, Seamlessly Blended) */
+      .fm-visual-stage {
+        position: relative;
+        z-index: 1;
+        flex: 0.92;
+        min-width: 320px;
+        min-height: 236px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .fm-visual-canvas-wrap {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        min-height: 236px;
+      }
+
+      #fm-visual-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Animated Wave Group (Used in Dock Active Badge) */
+      .fm-wave-group {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2.5px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+
+      .fm-wave-bar {
+        width: 2.5px;
+        border-radius: 999px;
+        background: currentColor;
+        height: 24%;
+      }
+
+      .fm-wave-group.is-playing .fm-wave-bar:nth-child(1) { animation: fmWaveBounce 0.78s ease-in-out infinite 0s; }
+      .fm-wave-group.is-playing .fm-wave-bar:nth-child(2) { animation: fmWaveBounce 0.62s ease-in-out infinite 0.14s; }
+      .fm-wave-group.is-playing .fm-wave-bar:nth-child(3) { animation: fmWaveBounce 0.88s ease-in-out infinite 0.28s; }
+      .fm-wave-group.is-playing .fm-wave-bar:nth-child(4) { animation: fmWaveBounce 0.72s ease-in-out infinite 0.42s; }
+      .fm-wave-group.is-paused .fm-wave-bar { height: 22% !important; animation: none !important; }
+
+      @keyframes fmWaveBounce {
+        0%, 100% { height: 22%; }
+        50% { height: 100%; }
+      }
+
+      /* Full-width macOS Dock Horizontal Stacked Card Wall */
+      .fm-dock-stage {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        margin: 0 -36px;
+        min-height: 242px;
+        overflow: visible;
+      }
+
+      .fm-dock-edge-btn {
+        position: absolute;
+        bottom: 84px;
+        z-index: 45;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.09);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        color: rgba(255, 255, 255, 0.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+      }
+
+      .fm-dock-edge-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+        color: #ffffff;
+        transform: scale(1.08);
+      }
+
+      .fm-dock-edge-left { left: 16px; }
+      .fm-dock-edge-right { right: 16px; }
+
+      .fm-dock-scroll {
+        width: 100%;
+        display: flex;
+        align-items: flex-end;
+        overflow-x: auto;
+        overflow-y: visible;
+        padding: 72px calc(50% - 69px) 48px;
+        scroll-behavior: smooth;
+        scrollbar-width: none;
+      }
+
+      .fm-dock-scroll::-webkit-scrollbar {
+        display: none;
+      }
+
+      .fm-dock-track {
+        display: flex;
+        align-items: flex-end;
+      }
+
+      .fm-dock-card {
+        position: relative;
+        width: 138px;
+        height: 138px;
+        margin-left: -24px;
+        flex-shrink: 0;
+        border-radius: 19px;
+        cursor: pointer;
+        transform-origin: center bottom;
+        transition: transform 250ms var(--fm-ease), margin 250ms var(--fm-ease), filter 250ms ease;
+        will-change: transform, margin;
+      }
+
+      .fm-dock-card:first-child {
+        margin-left: 0;
+      }
+
+      .fm-dock-card-shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 19px;
+        overflow: hidden;
+        background: #141b29;
+        box-shadow: -10px 16px 30px rgba(0, 0, 0, 0.78);
+        transition: box-shadow 220ms ease;
+      }
+
+      .fm-dock-card.is-playing-station .fm-dock-card-shell {
+        box-shadow: 0 0 0 2px var(--card-accent, #38bdf8), 0 16px 34px rgba(0, 0, 0, 0.85);
+      }
+
+      .fm-dock-card.is-dock-active .fm-dock-card-shell {
+        box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.96), 0 24px 48px -10px rgba(0, 0, 0, 0.95), 0 0 30px -8px var(--card-accent, #38bdf8);
+      }
+
+      .fm-dock-caption {
+        position: absolute;
+        left: 50%;
+        top: calc(100% + 10px);
+        transform: translateX(-50%);
+        text-align: center;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 180ms ease;
+      }
+
+      .fm-dock-card.is-dock-active .fm-dock-caption {
+        opacity: 1;
+      }
+
+      .fm-caption-name {
+        font-size: 12px;
+        font-weight: 700;
+        color: #ffffff;
+        max-width: 190px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+      }
+
+      .fm-caption-freq {
+        font-size: 10.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: rgba(245, 247, 250, 0.62);
+        margin-top: 2px;
+      }
+
+      .fm-dock-empty {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 46px 20px 72px;
+        color: rgba(245, 247, 250, 0.56);
+        font-size: 14px;
+      }
+
+      /* Pure Typography 1:1 Cover Art */
+      .fm-type-cover {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 12px;
+      }
+
+      .fm-type-cover-glow {
+        position: absolute;
+        width: 115%;
+        height: 115%;
+        top: -38%;
+        left: -25%;
+        border-radius: 50%;
+        filter: blur(36px);
+        opacity: 0.46;
+        pointer-events: none;
+      }
+
+      .fm-type-cover-rings {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0.09;
+        pointer-events: none;
+      }
+
+      .fm-type-cover-region {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        z-index: 3;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: rgba(255, 255, 255, 0.58);
+      }
+
+      .fm-type-cover-online {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 3;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(10, 14, 23, 0.52);
+        font-size: 9px;
+        font-weight: 600;
+        color: #7dd3fc;
+      }
+
+      .fm-type-cover-num {
+        position: relative;
+        z-index: 2;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.04em;
+        color: rgba(255, 255, 255, 0.96);
         line-height: 1;
       }
 
-      .fm-fav-icon.on {
-        color: var(--accent-amber);
+      .fm-type-cover-unit {
+        position: relative;
+        z-index: 2;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        color: rgba(255, 255, 255, 0.54);
+        margin-top: 6px;
+        text-transform: uppercase;
       }
+
+      .fm-type-cover-name {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        z-index: 3;
+        font-size: 11px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.8);
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fm-card-wave-badge {
+        position: absolute;
+        bottom: 10px;
+        right: 10px;
+        z-index: 4;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: rgba(10, 14, 23, 0.62);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+      }
+
+      /* Dynamic Island Style FM Toast */
+      #fm-toast {
+        position: fixed;
+        top: 18px;
+        left: 50%;
+        transform: translate(-50%, -22px) scale(0.92);
+        z-index: 220;
+        padding: 9px 18px;
+        border-radius: 999px;
+        background: rgba(16, 20, 30, 0.92);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.1);
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      #fm-toast.is-shown {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+      }
+
+      @media (max-width: 1120px) {
+        .fm-radio-stage {
+          gap: 20px;
+          min-height: 240px;
+        }
+        .fm-freq-number {
+          font-size: 50px;
+        }
+        .fm-hero-title {
+          font-size: 28px;
+        }
+      }
+
+      @media (max-width: 960px) {
+        .fm-stage-shell { padding: 16px 20px 0; }
+        .fm-dock-stage { margin: 0 -20px; }
+        .fm-radio-stage { flex-direction: column; align-items: stretch; gap: 16px; }
+        .fm-visual-stage { width: 100%; min-height: 180px; }
+        .fm-freq-number { font-size: 44px; }
+        .fm-hero-title { font-size: 26px; }
+      }
+
 
       /* Settings cards */
       .settings-grid {
@@ -1965,82 +2451,117 @@
           </div>
         </section>
 
-        <!-- FM RADIO TAB -->
+        <!-- FM RADIO TAB (Apple TV / macOS Dock Design) -->
         <section class="tab-panel" id="tab-fm">
-          <div class="fm-layout">
-            <!-- Left: Analog-Digital FM Tuner Console -->
-            <div class="fm-tuner-console">
-              <div class="fm-tuner-top">
-                <span class="fm-tuner-status idle" id="fm-tuner-status">FM STEREO · 待机调谐</span>
-                <span class="fm-sleep-readout" id="fm-sleep-readout"></span>
-              </div>
+          <div class="fm-stage-shell">
+            <div class="fm-ambient-glow" id="fm-ambient-glow"></div>
 
-              <div class="fm-freq-hero">
-                <span class="fm-freq-value" id="fm-freq-value">101.7</span>
-                <span class="fm-freq-unit" id="fm-freq-unit">MHz</span>
-              </div>
+            <div class="fm-topbar">
+              <button class="fm-brand-pill" id="fm-brand-reset" type="button" title="回到全部电台">
+                <span class="fm-brand-dot"></span>
+                <span>在线FM</span>
+              </button>
 
-              <div class="fm-dial-well">
-                <div class="fm-dial-track" id="fm-dial-track">
-                  <div class="fm-dial-needle" id="fm-dial-needle" style="left: 69%"></div>
+              <div class="fm-top-center">
+                <div class="fm-search-shell" id="fm-search-shell">
+                  <svg class="fm-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7.5"></circle>
+                    <path d="M20 20l-3.6-3.6"></path>
+                  </svg>
+                  <input id="fm-search-input" type="text" placeholder="搜索电台、频点、地区..." autocomplete="off" />
+                  <button class="fm-search-clear" id="fm-clear-btn" type="button" aria-label="清空">×</button>
                 </div>
-                <div class="fm-dial-scale">
-                  <span>88</span>
-                  <span>93</span>
-                  <span>98</span>
-                  <span>103</span>
-                  <span>108</span>
-                </div>
+
+                <button class="fm-search-submit" id="fm-search-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7.5"></circle>
+                    <path d="M20 20l-3.6-3.6"></path>
+                  </svg>
+                  <span id="fm-search-btn-label">搜索</span>
+                </button>
               </div>
 
-              <div class="fm-station-meta">
-                <div class="fm-station-heading">
-                  <div class="fm-eq-bars" id="fm-eq-bars" aria-hidden="true">
-                    <span></span><span></span><span></span><span></span>
+              <time class="fm-clock" id="fm-top-clock">00:00:00</time>
+            </div>
+
+            <nav class="fm-cat-strip" id="fm-categories" aria-label="电台分类"></nav>
+
+            <div class="fm-main-stage">
+              <section class="fm-radio-stage" aria-label="现代沉静式收音机调谐舞台">
+                <div class="fm-radio-console">
+                  <div class="fm-hero-eyebrow">
+                    <span class="fm-live-dot" id="fm-hero-live-dot"></span>
+                    <span id="fm-hero-eyebrow-text">上海 · 音乐调频 · 待机调谐</span>
                   </div>
-                  <div class="fm-station-title" id="fm-now-title">上海动感 101</div>
+
+                  <div class="fm-radio-lockup">
+                    <div class="fm-freq-display">
+                      <span class="fm-freq-number" id="fm-hero-freq-num">101.7</span>
+                      <span class="fm-freq-unit" id="fm-hero-freq-unit">FM MHz</span>
+                    </div>
+                    <div class="fm-lockup-divider" aria-hidden="true"></div>
+                    <div class="fm-station-copy">
+                      <h2 class="fm-hero-title" id="fm-hero-title">上海动感 101</h2>
+                      <p class="fm-hero-desc" id="fm-hero-desc">东方风云榜 · 华语与欧美流行热歌人气音乐台</p>
+                    </div>
+                  </div>
+
+                  <div class="fm-tuner-rail-wrap" id="fm-hero-tuner-slot" title="点击刻度尺可快速调谐至对应频点电台"></div>
+
+                  <div class="fm-hero-actions">
+                    <button class="fm-btn-circle" id="fm-prev-btn" type="button" aria-label="上一台" title="上一台">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+                    </button>
+                    <button class="fm-btn-white" id="fm-play-btn" type="button">
+                      <span id="fm-hero-play-icon">▶</span>
+                      <span id="fm-hero-play-label">立即收听</span>
+                    </button>
+                    <button class="fm-btn-circle" id="fm-next-btn" type="button" aria-label="下一台" title="下一台">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                    </button>
+                    <button class="fm-btn-frosted" id="fm-fav-btn" type="button">
+                      <svg id="fm-hero-fav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                      </svg>
+                      <span id="fm-hero-fav-label">收藏</span>
+                    </button>
+                    <button class="fm-btn-frosted" id="fm-sleep-cycle-btn" type="button">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                      </svg>
+                      <span id="fm-hero-sleep-label">定时</span>
+                    </button>
+                    <button class="fm-btn-frosted" id="fm-route-btn" type="button" style="display: none">
+                      <span id="fm-hero-route-label">线路 1/2</span>
+                    </button>
+                    <button class="fm-btn-frosted" id="fm-stop-btn" type="button" style="display: none">
+                      <span>停止</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="fm-station-sub" id="fm-now-meta">上海 · 音乐调频 · 24h 实时广播</div>
-                <div class="fm-station-desc" id="fm-now-desc">点击播放或右侧挑选全国热门电台即刻调频收听</div>
-              </div>
 
-              <div class="fm-transport">
-                <button class="fm-ctrl-btn" id="fm-prev-btn" title="上一台">上一台</button>
-                <button class="fm-ctrl-btn primary" id="fm-play-btn">播放</button>
-                <button class="fm-ctrl-btn" id="fm-next-btn" title="下一台">下一台</button>
-                <button class="fm-ctrl-btn" id="fm-fav-btn" title="收藏电台">☆ 收藏</button>
-              </div>
-
-              <audio id="fm-audio" controls style="width: 100%; height: 36px"></audio>
-
-              <div class="fm-sleep-row">
-                <span class="fm-sleep-label">助眠定时关机</span>
-                <div class="fm-sleep-btns" id="fm-sleep-btns">
-                  <button class="fm-sleep-btn active" data-fm-sleep="0">关闭</button>
-                  <button class="fm-sleep-btn" data-fm-sleep="15">15 分钟</button>
-                  <button class="fm-sleep-btn" data-fm-sleep="30">30 分钟</button>
-                  <button class="fm-sleep-btn" data-fm-sleep="60">60 分钟</button>
+                <div class="fm-visual-stage" aria-hidden="true">
+                  <div class="fm-visual-canvas-wrap">
+                    <canvas id="fm-visual-canvas"></canvas>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </section>
 
-            <!-- Right: Chinese FM Directory -->
-            <div class="fm-directory">
-              <div class="toolbar" style="margin-bottom: 0">
-                <input
-                  type="search"
-                  id="fm-search-input"
-                  class="search-input"
-                  placeholder="搜索城市、电台名或频率（如 上海 / 103.9 / 交通 / 粤语 / 故事）..."
-                />
-                <button class="btn btn-primary" id="fm-search-btn">全网搜台</button>
-                <button class="btn" id="fm-clear-btn">重置</button>
-              </div>
-              <div class="category-row" id="fm-categories" style="margin-bottom: 0"></div>
-              <div class="fm-station-list" id="fm-station-list">
-                <div class="status-note">正在加载国内热门 FM 电台...</div>
-              </div>
+              <section class="fm-dock-stage" aria-label="电台 Dock 卡片墙">
+                <button class="fm-dock-edge-btn fm-dock-edge-left" id="fm-dock-prev" type="button" aria-label="向左切换">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <button class="fm-dock-edge-btn fm-dock-edge-right" id="fm-dock-next" type="button" aria-label="向右切换">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+                <div class="fm-dock-scroll" id="fm-main-dock-scroll">
+                  <div class="fm-dock-track" id="fm-main-dock-track">
+                    <div class="fm-dock-empty">正在加载国内热门 FM 电台...</div>
+                  </div>
+                </div>
+              </section>
             </div>
+            <audio id="fm-audio" preload="none" style="display: none"></audio>
           </div>
         </section>
 
@@ -2117,6 +2638,9 @@
         <div class="episode-grid" id="vod-modal-episodes"></div>
       </div>
     </div>
+
+    <!-- FM Dynamic Island Toast -->
+    <div id="fm-toast" role="status" aria-live="polite"></div>
 
     <script>
       const state = {
@@ -3343,16 +3867,37 @@
         }
       });
 
-      // FM Radio Tuner (Curated Popular Chinese FM Stations + Online CN/HK Search + Sleep Timer)
+      // FM Radio (Unified Single-Screen Movie-Poster Hero + Cinematic Visualizer + macOS Dock)
+      const FM_CAT_PALETTES = {
+        '国家电台': { bg1: '#2D1622', bg2: '#120C16', accent: '#FF453A' },
+        '音乐调频': { bg1: '#182442', bg2: '#0E1220', accent: '#38BDF8' },
+        '经典怀旧': { bg1: '#302216', bg2: '#14100D', accent: '#FF9F0A' },
+        '交通都市': { bg1: '#12292A', bg2: '#0B1318', accent: '#30D158' },
+        '新闻财经': { bg1: '#162538', bg2: '#0B111C', accent: '#64D2FF' },
+        '粤语港澳': { bg1: '#2A1936', bg2: '#120D1B', accent: '#BF5AF2' },
+        '故事曲艺': { bg1: '#2B1F28', bg2: '#130F16', accent: '#FF6482' },
+      };
+      const FM_SLEEP_CYCLE = [0, 15, 30, 60];
+
       state.fmCategories = ['全部', '收藏', '国家电台', '音乐调频', '经典怀旧', '交通都市', '新闻财经', '粤语港澳', '故事曲艺'];
       state.fmStations = [];
       state.fmOnlineStations = [];
       state.fmCategory = '全部';
       state.fmQuery = '';
+      state.fmIsSearching = false;
       state.fmActiveStation = null;
+      state.fmHeroStationId = '';
+      state.fmMainDockIdx = 0;
+      state.fmIsPlaying = false;
+      state.fmIsBuffering = false;
       state.fmRouteIdx = 0;
+      state.fmSleepMinutes = 0;
       state.fmSleepTimerId = null;
       state.fmSleepRemainingSec = 0;
+      state.fmToastTimerId = null;
+      state.fmVisualRafId = null;
+      state.fmVisualPhase = 0;
+      state.fmVisualAccent = '#38BDF8';
       state.fmFavorites = new Set(
         (() => {
           try {
@@ -3369,20 +3914,64 @@
         } catch {}
       }
 
-      // Build graduated 41-tick FM dial once
-      (function buildFmDialTicks() {
-        const track = document.getElementById('fm-dial-track');
-        if (!track) return;
-        const needle = document.getElementById('fm-dial-needle');
-        for (let i = 0; i <= 40; i += 1) {
-          const tick = document.createElement('span');
-          tick.className = `fm-dial-tick${i % 5 === 0 ? ' major' : ''}`;
-          track.insertBefore(tick, needle);
-        }
-      })();
+      function getFmPalette(category) {
+        return FM_CAT_PALETTES[category] || FM_CAT_PALETTES['音乐调频'];
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = String(hex || '#38BDF8').replace('#', '');
+        const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+        const n = parseInt(full, 16);
+        const r = (n >> 16) & 255;
+        const g = (n >> 8) & 255;
+        const b = n & 255;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function getFmRoutes(station) {
+        if (!station) return [];
+        const urls = [station.streamUrl, ...(station.fallbackUrls || [])].filter(Boolean);
+        return [...new Set(urls)];
+      }
+
+      function formatFmMMSS(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function escapeFmHtml(text) {
+        return String(text || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showFmToast(msg) {
+        const el = document.getElementById('fm-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('is-shown');
+        clearTimeout(state.fmToastTimerId);
+        state.fmToastTimerId = setTimeout(() => el.classList.remove('is-shown'), 2200);
+      }
+
+      function getAllFmStations() {
+        const map = new Map();
+        state.fmStations.forEach((s) => map.set(s.id, s));
+        state.fmOnlineStations.forEach((s) => {
+          if (!map.has(s.id)) map.set(s.id, s);
+        });
+        return [...map.values()];
+      }
+
+      function getFmStationById(id) {
+        return getAllFmStations().find((s) => s.id === id) || state.fmActiveStation || state.fmStations[0] || null;
+      }
 
       function getFilteredFmStations() {
-        const combined = [...state.fmStations, ...state.fmOnlineStations];
+        const combined = getAllFmStations();
         const q = state.fmQuery.trim().toLowerCase();
         return combined.filter((st) => {
           if (state.fmCategory === '收藏' && !state.fmFavorites.has(st.id)) return false;
@@ -3396,159 +3985,644 @@
         });
       }
 
-      function updateFmTunerDisplay(station, statusText, isPlaying) {
-        const st = station || state.fmActiveStation || getFilteredFmStations()[0] || state.fmStations[0];
-        if (!st) return;
+      function buildFmCoverHtml(station, mode = 'dock') {
+        const pal = getFmPalette(station.category);
+        let mainText = '';
+        let subUnit = '';
+        const label = String(station.frequencyLabel || '');
 
-        const freqValEl = document.getElementById('fm-freq-value');
-        const freqUnitEl = document.getElementById('fm-freq-unit');
-        const needleEl = document.getElementById('fm-dial-needle');
-        const titleEl = document.getElementById('fm-now-title');
-        const metaEl = document.getElementById('fm-now-meta');
-        const descEl = document.getElementById('fm-now-desc');
-        const statusEl = document.getElementById('fm-tuner-status');
-        const eqEl = document.getElementById('fm-eq-bars');
-        const playBtn = document.getElementById('fm-play-btn');
-        const favBtn = document.getElementById('fm-fav-btn');
-
-        if (typeof st.frequencyMhz === 'number' && Number.isFinite(st.frequencyMhz)) {
-          freqValEl.textContent = st.frequencyMhz.toFixed(1);
-          freqUnitEl.textContent = 'MHz';
-          const norm = Math.max(0.02, Math.min(0.98, (st.frequencyMhz - 87.5) / (108.0 - 87.5)));
-          needleEl.style.left = `${(norm * 100).toFixed(1)}%`;
+        if (typeof station.frequencyMhz === 'number' && Number.isFinite(station.frequencyMhz)) {
+          mainText = station.frequencyMhz.toFixed(1);
+          subUnit = 'FM';
+        } else if (label.startsWith('AM')) {
+          mainText = label.replace('AM', '').trim() || 'AM';
+          subUnit = 'AM';
+        } else if (label === '央视伴音') {
+          mainText = 'CCTV';
+          subUnit = 'AUDIO';
         } else {
-          freqValEl.textContent = st.frequencyLabel || '网络 FM';
-          freqUnitEl.textContent = 'ONLINE';
-          needleEl.style.left = '50%';
+          mainText = String(station.name || 'FM').slice(0, 2);
+          subUnit = 'LIVE';
         }
 
-        titleEl.textContent = st.name;
-        metaEl.textContent = `${st.region} · ${st.category} · 24h 实时广播`;
-        descEl.textContent = st.description || '免登录 24 小时实时在线广播';
+        const isPoster = mode === 'poster';
+        const numSize = isPoster ? '54px' : '33px';
+        const unitSize = isPoster ? '12px' : '9.5px';
 
-        if (statusText) {
-          statusEl.textContent = statusText;
+        return `
+          <div class="fm-type-cover" style="background: linear-gradient(145deg, ${pal.bg1} 0%, ${pal.bg2} 100%);">
+            <div class="fm-type-cover-glow" style="background: ${pal.accent};"></div>
+            <svg class="fm-type-cover-rings" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="80" cy="80" r="34" fill="none" stroke="#FFFFFF" stroke-width="0.8"/>
+              <circle cx="80" cy="80" r="54" fill="none" stroke="#FFFFFF" stroke-width="0.7"/>
+              <circle cx="80" cy="80" r="74" fill="none" stroke="#FFFFFF" stroke-width="0.6"/>
+            </svg>
+            ${station.isOnlineResult ? '<span class="fm-type-cover-online">在线</span>' : ''}
+            <span class="fm-type-cover-region">${escapeFmHtml(station.region || '中国')}</span>
+            <div class="fm-type-cover-num" style="font-size: ${numSize};">${escapeFmHtml(mainText)}</div>
+            <div class="fm-type-cover-unit" style="font-size: ${unitSize};">${subUnit}</div>
+            ${!isPoster ? `<div class="fm-type-cover-name">${escapeFmHtml(station.name)}</div>` : ''}
+          </div>
+        `;
+      }
+
+      function buildFmTunerSvg(station) {
+        if (!station) return '';
+        const pal = getFmPalette(station.category);
+        const spanW = 580;
+        const padX = 16;
+        const totalW = spanW + padX * 2;
+
+        if (typeof station.frequencyMhz !== 'number' || !Number.isFinite(station.frequencyMhz)) {
+          return `
+            <svg class="fm-tuner-svg" viewBox="0 0 ${totalW} 56" xmlns="http://www.w3.org/2000/svg">
+              <line x1="${padX}" y1="26" x2="${totalW - padX}" y2="26" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <path d="M 180 26 L 245 26 L 262 12 L 278 40 L 296 8 L 312 44 L 328 12 L 344 38 L 360 26 L 430 26"
+                    fill="none" stroke="${pal.accent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+              <circle cx="306" cy="26" r="3.5" fill="#FFFFFF"/>
+              <text x="${totalW / 2}" y="50" text-anchor="middle" fill="rgba(255,255,255,0.48)" font-size="11" font-weight="600" letter-spacing="0.1em">${escapeFmHtml(station.frequencyLabel || '网络数字广播')} · DIGITAL DIRECT STREAM</text>
+            </svg>
+          `;
         }
-        statusEl.classList.toggle('idle', !isPlaying);
-        eqEl.classList.toggle('playing', Boolean(isPlaying));
-        playBtn.textContent = isPlaying ? '暂停' : '播放';
 
-        const isFav = state.fmFavorites.has(st.id);
-        favBtn.textContent = isFav ? '★ 已收藏' : '☆ 收藏';
-        favBtn.classList.toggle('fav-on', isFav);
+        const minF = 87.0;
+        const maxF = 108.5;
+        const clamped = Math.max(minF, Math.min(maxF, station.frequencyMhz));
+        const needleX = ((clamped - minF) / (maxF - minF)) * spanW + padX;
+
+        let ticks = '';
+        for (let i = 0; i <= 86; i++) {
+          const f = minF + i * 0.25;
+          const x = ((f - minF) / (maxF - minF)) * spanW + padX;
+          const isWhole = Math.abs(f - Math.round(f)) < 0.01;
+          const isHalf = Math.abs(f * 2 - Math.round(f * 2)) < 0.01 && !isWhole;
+          const isMajor = isWhole && Math.round(f) % 2 === 0;
+          const prox = Math.max(0, 1 - Math.abs(x - needleX) / (spanW * 0.085));
+          const y1 = isMajor ? 11 - prox * 4 : isWhole ? 18 - prox * 3 : isHalf ? 23 - prox * 2 : 27;
+          const baseAlpha = isMajor ? 0.46 : isWhole ? 0.28 : isHalf ? 0.18 : 0.10;
+          const stroke = prox > 0.15 ? hexToRgba(pal.accent, Math.min(0.96, baseAlpha + prox * 0.5)) : `rgba(255,255,255,${baseAlpha})`;
+          const sw = isMajor || prox > 0.4 ? '1.5' : '1';
+          ticks += `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="35" stroke="${stroke}" stroke-width="${sw}"/>`;
+        }
+
+        // Station frequency dots along the FM band
+        const bandDots = getFilteredFmStations()
+          .filter((s) => typeof s.frequencyMhz === 'number' && Number.isFinite(s.frequencyMhz))
+          .map((s) => {
+            const sx = (((Math.max(minF, Math.min(maxF, s.frequencyMhz)) - minF) / (maxF - minF)) * spanW + padX).toFixed(1);
+            const isCurrent = s.id === station.id;
+            return `<circle cx="${sx}" cy="35" r="${isCurrent ? '3' : '1.6'}" fill="${isCurrent ? '#FFFFFF' : 'rgba(255,255,255,0.34)'}"/>`;
+          })
+          .join('');
+
+        const labels = [88, 92, 96, 100, 104, 108]
+          .map((val) => {
+            const x = (((val - minF) / (maxF - minF)) * spanW + padX).toFixed(1);
+            const suffix = val === 108 ? '108 MHz' : String(val);
+            return `<text x="${x}" y="51" text-anchor="middle" fill="rgba(255,255,255,0.44)" font-size="10.5" font-weight="600">${suffix}</text>`;
+          })
+          .join('');
+
+        return `
+          <svg class="fm-tuner-svg" id="fm-tuner-interactive-svg" viewBox="0 0 ${totalW} 56" xmlns="http://www.w3.org/2000/svg">
+            <line x1="${padX}" y1="35" x2="${totalW - padX}" y2="35" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+            ${ticks}
+            ${bandDots}
+            ${labels}
+            <g class="fm-tuner-needle" style="transform: translateX(${needleX.toFixed(1)}px);">
+              <line x1="0" y1="4" x2="0" y2="39" stroke="${hexToRgba(pal.accent, 0.32)}" stroke-width="7" stroke-linecap="round"/>
+              <line x1="0" y1="4" x2="0" y2="39" stroke="${pal.accent}" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="0" cy="5" r="3.5" fill="#FFFFFF"/>
+            </g>
+          </svg>
+        `;
+      }
+
+      // Open Right-Stage Modern Radio Rotary Dial + 28-Bar Panoramic Acoustic Visualizer
+      function drawFmVisualFrame() {
+        const canvas = document.getElementById('fm-visual-canvas');
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const accent = state.fmVisualAccent || '#38BDF8';
+        const isLive = state.fmIsPlaying || state.fmIsBuffering;
+        const phase = state.fmVisualPhase;
+        const cx = w * 0.54;
+        const cy = h * 0.50;
+        const dialR = Math.min(w * 0.36, h * 0.43);
+        const horizonY = h * 0.58;
+
+        // 1. Soft atmospheric radial bloom (no box border, pure open space)
+        const bloom = ctx.createRadialGradient(cx, cy, 8, cx, cy, dialR * 2.1);
+        bloom.addColorStop(0, hexToRgba(accent, isLive ? 0.32 : 0.16));
+        bloom.addColorStop(0.55, hexToRgba(accent, isLive ? 0.09 : 0.04));
+        bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. Modern Radio Rotary Tuning Wheel (48 degree ticks + concentric precision rings)
+        ctx.beginPath();
+        ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, dialR * 0.72, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(accent, 0.16);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        const tickCount = 48;
+        for (let t = 0; t < tickCount; t++) {
+          const rad = ((t / tickCount) * 360 - 90) * (Math.PI / 180);
+          const isMajor = t % 4 === 0;
+          const innerR = dialR * (isMajor ? 0.86 : 0.91);
+          const outerR = dialR * 0.96;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(rad) * innerR, cy + Math.sin(rad) * innerR);
+          ctx.lineTo(cx + Math.cos(rad) * outerR, cy + Math.sin(rad) * outerR);
+          ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.11)';
+          ctx.lineWidth = isMajor ? 1.4 : 1;
+          ctx.stroke();
+        }
+
+        // Rotary tuning pointer dot on wheel
+        const heroSt = getFmStationById(state.fmHeroStationId);
+        const dialNorm =
+          heroSt && typeof heroSt.frequencyMhz === 'number' && Number.isFinite(heroSt.frequencyMhz)
+            ? Math.max(0.05, Math.min(0.95, (heroSt.frequencyMhz - 87.0) / (108.5 - 87.0)))
+            : 0.52;
+        const pointerRad = (-140 + dialNorm * 280) * (Math.PI / 180);
+        const px = cx + Math.cos(pointerRad) * (dialR * 0.86);
+        const py = cy + Math.sin(pointerRad) * (dialR * 0.86);
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(accent, 0.36);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+
+        // 3. Concentric expanding broadcast sonar rings
+        const ringCount = 4;
+        for (let i = 0; i < ringCount; i++) {
+          const progress = isLive ? (phase * 0.13 + i / ringCount) % 1 : 0.22 + i * 0.22;
+          const r = dialR * (0.35 + progress * 1.15);
+          const alpha = isLive ? (1 - progress) * 0.30 : (1 - progress) * 0.10;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = hexToRgba(accent, Math.max(0, alpha));
+          ctx.lineWidth = isLive ? 1.3 : 1;
+          ctx.stroke();
+        }
+
+        // 4. Full-width luminous horizon line bridging console & acoustic field
+        const lineGrad = ctx.createLinearGradient(0, horizonY, w, horizonY);
+        lineGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        lineGrad.addColorStop(0.2, hexToRgba(accent, 0.34));
+        lineGrad.addColorStop(0.54, 'rgba(255, 255, 255, 0.52)');
+        lineGrad.addColorStop(0.85, hexToRgba(accent, 0.34));
+        lineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(w, horizonY);
+        ctx.stroke();
+
+        // 5. Wide 28-bar panoramic symmetric bell-curve spectrum + mirrored reflection
+        const barCount = 28;
+        const padX = 8;
+        const usableW = w - padX * 2;
+        const step = usableW / barCount;
+        const barW = Math.max(3, Math.min(6.5, step * 0.46));
+        const maxUpH = horizonY - 14;
+        const maxDownH = h - horizonY - 10;
+
+        for (let i = 0; i < barCount; i++) {
+          const norm = (i / (barCount - 1)) * 2 - 1;
+          const bell = Math.exp(-norm * norm * 2.2);
+          const wave1 = Math.sin(phase * 3.1 + i * 0.58) * 0.5 + 0.5;
+          const wave2 = Math.cos(phase * 2.15 - i * 0.91) * 0.5 + 0.5;
+          const wave3 = Math.sin(phase * 4.3 + i * 1.28) * 0.5 + 0.5;
+
+          const energy = isLive
+            ? state.fmIsBuffering
+              ? 0.22 + 0.32 * bell * (0.5 + 0.5 * Math.sin(phase * 2.4 + i * 0.45))
+              : 0.14 + bell * (0.28 + 0.58 * (wave1 * 0.5 + wave2 * 0.3 + wave3 * 0.2))
+            : 0.1 + bell * (0.15 + 0.08 * Math.sin(i * 0.65));
+
+          const barH = Math.max(4, energy * maxUpH);
+          const refH = Math.min(maxDownH, barH * 0.38);
+          const x = padX + i * step + (step - barW) * 0.5;
+
+          const gradUp = ctx.createLinearGradient(0, horizonY - barH, 0, horizonY);
+          gradUp.addColorStop(0, '#FFFFFF');
+          gradUp.addColorStop(0.32, hexToRgba(accent, isLive ? 0.96 : 0.65));
+          gradUp.addColorStop(1, hexToRgba(accent, isLive ? 0.34 : 0.2));
+          ctx.fillStyle = gradUp;
+          ctx.beginPath();
+          ctx.roundRect(x, horizonY - barH, barW, barH, [barW * 0.5, barW * 0.5, 1, 1]);
+          ctx.fill();
+
+          const gradDown = ctx.createLinearGradient(0, horizonY + 1, 0, horizonY + 1 + refH);
+          gradDown.addColorStop(0, hexToRgba(accent, isLive ? 0.34 : 0.16));
+          gradDown.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = gradDown;
+          ctx.beginPath();
+          ctx.roundRect(x, horizonY + 2, barW, refH, [1, 1, barW * 0.5, barW * 0.5]);
+          ctx.fill();
+        }
+      }
+
+      function syncFmVisualLoop() {
+        const shouldAnimate = state.fmIsPlaying || state.fmIsBuffering;
+        if (shouldAnimate && !state.fmVisualRafId) {
+          let lastTs = performance.now();
+          const tick = (ts) => {
+            const dt = Math.min(0.05, (ts - lastTs) / 1000);
+            lastTs = ts;
+            state.fmVisualPhase += dt;
+            drawFmVisualFrame();
+            if (state.fmIsPlaying || state.fmIsBuffering) {
+              state.fmVisualRafId = requestAnimationFrame(tick);
+            } else {
+              state.fmVisualRafId = null;
+            }
+          };
+          state.fmVisualRafId = requestAnimationFrame(tick);
+        } else if (!shouldAnimate) {
+          if (state.fmVisualRafId) {
+            cancelAnimationFrame(state.fmVisualRafId);
+            state.fmVisualRafId = null;
+          }
+          drawFmVisualFrame();
+        }
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const canvasEl = document.getElementById('fm-visual-canvas');
+        if (canvasEl && canvasEl.parentElement) {
+          const fmVisObserver = new ResizeObserver(() => drawFmVisualFrame());
+          fmVisObserver.observe(canvasEl.parentElement);
+        }
+      }
+
+      function applyFmDockFisheye(selector, activeIdx, shouldCenter, baseMargin) {
+        const items = document.querySelectorAll(selector);
+        if (!items.length) return;
+        const idxClamped = Math.max(0, Math.min(items.length - 1, activeIdx));
+
+        items.forEach((el, idx) => {
+          const dist = Math.abs(idx - idxClamped);
+          el.classList.toggle('is-dock-active', dist === 0);
+
+          if (dist === 0) {
+            el.style.transform = 'scale(1.3) translateY(-22px)';
+            el.style.zIndex = '40';
+            el.style.marginLeft = idx === 0 ? '0px' : '22px';
+            el.style.marginRight = '22px';
+            el.style.filter = 'brightness(1.06)';
+          } else if (dist === 1) {
+            el.style.transform = 'scale(1.13) translateY(-8px)';
+            el.style.zIndex = '30';
+            el.style.marginLeft = idx === 0 ? '0px' : '-2px';
+            el.style.marginRight = '0px';
+            el.style.filter = 'brightness(0.92)';
+          } else if (dist === 2) {
+            el.style.transform = 'scale(1.05) translateY(-2px)';
+            el.style.zIndex = '20';
+            el.style.marginLeft = idx === 0 ? '0px' : `${baseMargin + 8}px`;
+            el.style.marginRight = '0px';
+            el.style.filter = 'brightness(0.8)';
+          } else {
+            el.style.transform = 'scale(1) translateY(0)';
+            el.style.zIndex = String(10 - Math.min(9, dist));
+            el.style.marginLeft = idx === 0 ? '0px' : `${baseMargin}px`;
+            el.style.marginRight = '0px';
+            el.style.filter = 'brightness(0.68)';
+          }
+        });
+
+        if (shouldCenter && items[idxClamped]) {
+          items[idxClamped].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      }
+
+      function renderFmSearchChrome() {
+        const shell = document.getElementById('fm-search-shell');
+        if (shell) shell.classList.toggle('has-value', state.fmQuery.length > 0);
+        const btnLabel = document.getElementById('fm-search-btn-label');
+        if (btnLabel) btnLabel.textContent = state.fmIsSearching ? '搜索中…' : '搜索';
       }
 
       function renderFmCategories() {
         const el = document.getElementById('fm-categories');
+        if (!el) return;
         clearChildren(el);
         state.fmCategories.forEach((cat) => {
           const b = document.createElement('button');
-          b.className = `chip${state.fmCategory === cat ? ' active' : ''}`;
+          b.type = 'button';
+          b.className = `fm-cat-pill${state.fmCategory === cat ? ' is-active' : ''}`;
           b.textContent = cat === '收藏' && state.fmFavorites.size > 0 ? `收藏 (${state.fmFavorites.size})` : cat;
           b.addEventListener('click', () => {
             state.fmCategory = cat;
+            const list = getFilteredFmStations();
+            const playingIdx = state.fmActiveStation ? list.findIndex((s) => s.id === state.fmActiveStation.id) : -1;
+            state.fmMainDockIdx = playingIdx >= 0 ? playingIdx : Math.floor(list.length / 2);
+            if (list[state.fmMainDockIdx]) state.fmHeroStationId = list[state.fmMainDockIdx].id;
             renderFmCategories();
-            renderFmStationList();
+            renderFmHero();
+            renderFmMainDock(true);
           });
           el.appendChild(b);
         });
       }
 
-      function renderFmStationList() {
-        const listEl = document.getElementById('fm-station-list');
-        clearChildren(listEl);
-        const filtered = getFilteredFmStations();
+      function renderFmHero() {
+        const st = getFmStationById(state.fmHeroStationId);
+        if (!st) return;
+        const pal = getFmPalette(st.category);
+        const isThisActive = Boolean(state.fmActiveStation && state.fmActiveStation.id === st.id);
+        const isPlayingThis = isThisActive && state.fmIsPlaying;
+        const isBufferingThis = isThisActive && state.fmIsBuffering;
+        const isFav = state.fmFavorites.has(st.id);
+        const routes = getFmRoutes(st);
 
-        if (filtered.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'status-note';
-          empty.textContent =
+        const tabFm = document.getElementById('tab-fm');
+        if (tabFm) tabFm.style.setProperty('--fm-ambient', pal.accent);
+        state.fmVisualAccent = pal.accent;
+
+        // Digital Frequency Readout
+        let freqMain = '';
+        let freqUnit = '';
+        const label = String(st.frequencyLabel || '');
+        if (typeof st.frequencyMhz === 'number' && Number.isFinite(st.frequencyMhz)) {
+          freqMain = st.frequencyMhz.toFixed(1);
+          freqUnit = 'FM MHz';
+        } else if (label.startsWith('AM')) {
+          freqMain = label.replace('AM', '').trim() || 'AM';
+          freqUnit = 'AM kHz';
+        } else if (label === '央视伴音') {
+          freqMain = 'CCTV';
+          freqUnit = 'AUDIO';
+        } else {
+          freqMain = String(st.name || 'FM').slice(0, 2);
+          freqUnit = 'LIVE FM';
+        }
+        document.getElementById('fm-hero-freq-num').textContent = freqMain;
+        document.getElementById('fm-hero-freq-unit').textContent = freqUnit;
+
+        const liveDot = document.getElementById('fm-hero-live-dot');
+        liveDot.classList.toggle('is-live', isPlayingThis);
+        liveDot.classList.toggle('is-buffering', isBufferingThis);
+
+        const statusText = isBufferingThis
+          ? '信号缓冲中'
+          : isPlayingThis
+            ? 'FM STEREO · 正在直播'
+            : isThisActive
+              ? '已暂停'
+              : '待机调谐';
+        const onlineTag = st.isOnlineResult ? ' · 全网在线源' : '';
+        document.getElementById('fm-hero-eyebrow-text').textContent = `${st.region} · ${st.category} · ${statusText}${onlineTag}`;
+
+        document.getElementById('fm-hero-title').textContent = st.name;
+        document.getElementById('fm-hero-desc').textContent = st.description || '免登录 24 小时实时在线广播';
+
+        const playIcon = document.getElementById('fm-hero-play-icon');
+        const playLabel = document.getElementById('fm-hero-play-label');
+        if (isBufferingThis) {
+          playIcon.innerHTML = '<span class="fm-spinner-ring"></span>';
+          playLabel.textContent = '缓冲中';
+        } else {
+          playIcon.textContent = isPlayingThis ? '❚❚' : '▶';
+          playLabel.textContent = isPlayingThis ? '暂停播放' : '立即收听';
+        }
+
+        const favSvg = document.getElementById('fm-hero-fav-svg');
+        favSvg.setAttribute('fill', isFav ? '#FF453A' : 'none');
+        favSvg.setAttribute('stroke', isFav ? '#FF453A' : 'currentColor');
+        document.getElementById('fm-hero-fav-label').textContent = isFav ? '已收藏' : '收藏';
+
+        const sleepBtn = document.getElementById('fm-sleep-cycle-btn');
+        const sleepLabel = document.getElementById('fm-hero-sleep-label');
+        if (state.fmSleepRemainingSec > 0) {
+          sleepLabel.textContent = formatFmMMSS(state.fmSleepRemainingSec);
+          sleepBtn.classList.add('is-active');
+        } else {
+          sleepLabel.textContent = '定时';
+          sleepBtn.classList.remove('is-active');
+        }
+
+        const routeBtn = document.getElementById('fm-route-btn');
+        if (routes.length > 1) {
+          routeBtn.style.display = 'inline-flex';
+          const rIdx = isThisActive ? state.fmRouteIdx : 0;
+          document.getElementById('fm-hero-route-label').textContent = `线路 ${rIdx + 1}/${routes.length}`;
+        } else {
+          routeBtn.style.display = 'none';
+        }
+
+        const stopBtn = document.getElementById('fm-stop-btn');
+        if (stopBtn) {
+          stopBtn.style.display = state.fmActiveStation ? 'inline-flex' : 'none';
+        }
+
+        const tunerSlot = document.getElementById('fm-hero-tuner-slot');
+        tunerSlot.innerHTML = buildFmTunerSvg(st);
+        syncFmVisualLoop();
+      }
+
+      function focusFmMainDock(idx, shouldCenter = true) {
+        const list = getFilteredFmStations();
+        if (!list.length) return;
+        const clamped = Math.max(0, Math.min(list.length - 1, idx));
+        state.fmMainDockIdx = clamped;
+        const st = list[clamped];
+        if (st && st.id !== state.fmHeroStationId) {
+          state.fmHeroStationId = st.id;
+          renderFmHero();
+        }
+        applyFmDockFisheye('#fm-main-dock-track .fm-dock-card', clamped, shouldCenter, -24);
+      }
+
+      function renderFmMainDock(shouldCenter = false) {
+        const list = getFilteredFmStations();
+        const track = document.getElementById('fm-main-dock-track');
+        if (!track) return;
+
+        if (list.length === 0) {
+          const msg =
             state.fmCategory === '收藏'
-              ? '还没有收藏电台，点击电台右侧星标即可加入收藏'
-              : '未找到匹配电台，可点击「全网搜台」检索更多国内地方频率';
-          listEl.appendChild(empty);
+              ? '暂无收藏电台，点击任意电台「收藏」即可加入'
+              : '未找到匹配电台，可点击顶部「搜索」检索全网中文电台';
+          track.innerHTML = `<div class="fm-dock-empty"><span>${escapeFmHtml(msg)}</span></div>`;
           return;
         }
 
-        const fmAudio = document.getElementById('fm-audio');
-        filtered.forEach((st) => {
-          const isActive = state.fmActiveStation && state.fmActiveStation.id === st.id;
-          const isFav = state.fmFavorites.has(st.id);
+        state.fmMainDockIdx = Math.max(0, Math.min(list.length - 1, state.fmMainDockIdx));
+        track.innerHTML = list
+          .map((st, idx) => {
+            const pal = getFmPalette(st.category);
+            const isPlayingCard = state.fmActiveStation && state.fmActiveStation.id === st.id;
+            return `
+              <div class="fm-dock-card${isPlayingCard ? ' is-playing-station' : ''}" data-fm-dock-idx="${idx}" style="--card-accent: ${pal.accent};">
+                <div class="fm-dock-card-shell">
+                  ${buildFmCoverHtml(st, 'dock')}
+                  ${
+                    isPlayingCard
+                      ? `<div class="fm-card-wave-badge"><div class="fm-wave-group ${state.fmIsPlaying ? 'is-playing' : 'is-paused'}" style="height: 11px"><span class="fm-wave-bar"></span><span class="fm-wave-bar"></span><span class="fm-wave-bar"></span></div></div>`
+                      : ''
+                  }
+                </div>
+                <div class="fm-dock-caption">
+                  <div class="fm-caption-name">${escapeFmHtml(st.name)}</div>
+                  <div class="fm-caption-freq">${escapeFmHtml(st.frequencyLabel)}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
 
-          const row = document.createElement('div');
-          row.className = `fm-station-row${isActive ? ' active' : ''}`;
-
-          const freq = document.createElement('div');
-          freq.className = 'fm-row-freq';
-          freq.textContent = st.frequencyLabel;
-
-          const body = document.createElement('div');
-          body.className = 'fm-row-body';
-          const name = document.createElement('div');
-          name.className = 'fm-row-name';
-          name.textContent = st.name;
-          const meta = document.createElement('div');
-          meta.className = 'fm-row-meta';
-          meta.textContent = `${st.region} · ${st.category} · ${st.description}`;
-          body.appendChild(name);
-          body.appendChild(meta);
-
-          const actions = document.createElement('div');
-          actions.className = 'fm-row-actions';
-          if (isActive) {
-            const onair = document.createElement('span');
-            onair.className = 'fm-onair-text';
-            onair.textContent = !fmAudio.paused ? 'ON AIR' : 'PAUSED';
-            actions.appendChild(onair);
-          }
-
-          const favBtn = document.createElement('button');
-          favBtn.className = `fm-fav-icon${isFav ? ' on' : ''}`;
-          favBtn.textContent = isFav ? '★' : '☆';
-          favBtn.title = isFav ? '取消收藏' : '收藏电台';
-          favBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toggleFmFavorite(st);
+        track.querySelectorAll('.fm-dock-card').forEach((card, idx) => {
+          card.addEventListener('mouseenter', () => focusFmMainDock(idx, false));
+          card.addEventListener('click', () => {
+            const st = list[idx];
+            if (!st) return;
+            state.fmMainDockIdx = idx;
+            state.fmHeroStationId = st.id;
+            const isSameActive = state.fmActiveStation && state.fmActiveStation.id === st.id;
+            if (isSameActive && state.fmIsPlaying) {
+              fmAudioEl.pause();
+            } else if (isSameActive) {
+              playFmStation(st, state.fmRouteIdx);
+            } else {
+              playFmStation(st, 0);
+            }
+            renderFmMainDock(true);
           });
-          actions.appendChild(favBtn);
-
-          row.appendChild(freq);
-          row.appendChild(body);
-          row.appendChild(actions);
-          row.addEventListener('click', () => playFmStation(st, 0));
-          listEl.appendChild(row);
         });
+
+        applyFmDockFisheye('#fm-main-dock-track .fm-dock-card', state.fmMainDockIdx, shouldCenter, -24);
       }
 
       function toggleFmFavorite(station) {
         if (!station) return;
+        let added = false;
         if (state.fmFavorites.has(station.id)) {
           state.fmFavorites.delete(station.id);
         } else {
           state.fmFavorites.add(station.id);
+          added = true;
         }
         saveFmFavorites();
+        showFmToast(added ? `已收藏 ${station.name}` : `已取消收藏 ${station.name}`);
         renderFmCategories();
-        renderFmStationList();
-        const audio = document.getElementById('fm-audio');
-        updateFmTunerDisplay(state.fmActiveStation || station, null, Boolean(state.fmActiveStation && !audio.paused));
+        renderFmHero();
+        renderFmMainDock(false);
+      }
+
+      function cycleFmSleepTimer() {
+        const idx = FM_SLEEP_CYCLE.indexOf(state.fmSleepMinutes);
+        const mins = FM_SLEEP_CYCLE[(idx + 1) % FM_SLEEP_CYCLE.length];
+        state.fmSleepMinutes = mins;
+        if (state.fmSleepTimerId) {
+          clearInterval(state.fmSleepTimerId);
+          state.fmSleepTimerId = null;
+        }
+        if (mins <= 0) {
+          state.fmSleepRemainingSec = 0;
+          showFmToast('定时关机已关闭');
+          renderFmHero();
+          return;
+        }
+        state.fmSleepRemainingSec = mins * 60;
+        showFmToast(`将在 ${mins} 分钟后自动停止播放`);
+        renderFmHero();
+        state.fmSleepTimerId = setInterval(() => {
+          state.fmSleepRemainingSec = Math.max(0, state.fmSleepRemainingSec - 1);
+          renderFmHero();
+          if (state.fmSleepRemainingSec === 0) {
+            clearInterval(state.fmSleepTimerId);
+            state.fmSleepTimerId = null;
+            state.fmSleepMinutes = 0;
+            stopFmPlayback();
+            showFmToast('助眠定时已到，已自动停止广播');
+          }
+        }, 1000);
+      }
+
+      function switchFmRoute(targetStation) {
+        const st = targetStation || state.fmActiveStation || getFmStationById(state.fmHeroStationId);
+        if (!st) return;
+        const routes = getFmRoutes(st);
+        if (routes.length <= 1) {
+          showFmToast('当前电台仅有一条直播线路');
+          return;
+        }
+        const curIdx = state.fmActiveStation && state.fmActiveStation.id === st.id ? state.fmRouteIdx : 0;
+        const nextIdx = (curIdx + 1) % routes.length;
+        showFmToast(`切换至线路 ${nextIdx + 1}/${routes.length}`);
+        playFmStation(st, nextIdx);
+      }
+
+      function stopFmPlayback() {
+        const audioEl = document.getElementById('fm-audio');
+        if (state.fmHls) {
+          state.fmHls.destroy();
+          state.fmHls = null;
+        }
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+        state.fmActiveStation = null;
+        state.fmIsPlaying = false;
+        state.fmIsBuffering = false;
+        renderFmHero();
+        renderFmMainDock(false);
       }
 
       function playFmStation(station, routeIdx = 0) {
         if (!station) return;
-        const routes = [station.streamUrl, ...(station.fallbackUrls || [])].filter(Boolean);
+        const routes = getFmRoutes(station);
         if (routes.length === 0) return;
         const safeIdx = Math.max(0, Math.min(routeIdx, routes.length - 1));
         state.fmActiveStation = station;
+        state.fmHeroStationId = station.id;
         state.fmRouteIdx = safeIdx;
+        state.fmIsBuffering = true;
+        state.fmIsPlaying = false;
         try {
           localStorage.setItem('opentv_last_fm_id', station.id);
         } catch {}
 
+        const list = getFilteredFmStations();
+        const foundIdx = list.findIndex((s) => s.id === station.id);
+        if (foundIdx >= 0) {
+          state.fmMainDockIdx = foundIdx;
+        }
+
+        renderFmHero();
+        renderFmMainDock(false);
+
         const audioEl = document.getElementById('fm-audio');
         const url = routes[safeIdx];
-        updateFmTunerDisplay(station, 'FM STEREO · 正在连接电台...', false);
-        renderFmStationList();
 
         if (state.fmHls) {
           state.fmHls.destroy();
@@ -3560,9 +4634,14 @@
 
         const tryFallback = () => {
           if (state.fmActiveStation?.id === station.id && safeIdx + 1 < routes.length) {
+            showFmToast(`线路异常，自动切至备用线路 ${safeIdx + 2}/${routes.length}`);
             playFmStation(station, safeIdx + 1);
           } else if (state.fmActiveStation?.id === station.id) {
-            updateFmTunerDisplay(station, 'FM STEREO · 当前流暂不可用或受跨域限制，请切换电台', false);
+            state.fmIsBuffering = false;
+            state.fmIsPlaying = false;
+            showFmToast('当前电台流暂不可用，请切换其他频率');
+            renderFmHero();
+            renderFmMainDock(false);
           }
         };
 
@@ -3584,14 +4663,22 @@
         }
       }
 
+      function stepFmPlayingStation(delta) {
+        const list = getFilteredFmStations();
+        if (!list.length) return;
+        const refId = state.fmActiveStation?.id || state.fmHeroStationId;
+        const curIdx = list.findIndex((s) => s.id === refId);
+        const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + list.length) % list.length;
+        const nextSt = list[nextIdx];
+        state.fmMainDockIdx = nextIdx;
+        playFmStation(nextSt, 0);
+        renderFmMainDock(true);
+      }
+
       async function loadFmStations(q, online) {
-        const listEl = document.getElementById('fm-station-list');
         if (online) {
-          clearChildren(listEl);
-          const loading = document.createElement('div');
-          loading.className = 'status-note';
-          loading.textContent = `正在全网检索「${q}」相关中文 FM 电台...`;
-          listEl.appendChild(loading);
+          state.fmIsSearching = true;
+          renderFmSearchChrome();
         }
         try {
           const url = online
@@ -3605,82 +4692,175 @@
           if (online) {
             const existingIds = new Set(state.fmStations.map((s) => s.id));
             state.fmOnlineStations = (data.stations || []).filter((s) => !existingIds.has(s.id));
+            showFmToast(
+              state.fmOnlineStations.length > 0
+                ? `已检索到 ${state.fmOnlineStations.length} 个全网电台`
+                : '全网未发现更多新频点，已显示内置匹配电台'
+            );
           } else {
             state.fmStations = data.stations || [];
             state.fmOnlineStations = [];
           }
-          renderFmCategories();
-          renderFmStationList();
-          if (!state.fmActiveStation && state.fmStations.length > 0) {
-            let initial = state.fmStations[0];
+          state.fmIsSearching = false;
+          renderFmSearchChrome();
+
+          const filtered = getFilteredFmStations();
+          if (!state.fmHeroStationId && filtered.length > 0) {
+            let initialIdx = filtered.findIndex((s) => s.id === 'sh-101');
             try {
               const savedId = localStorage.getItem('opentv_last_fm_id');
-              const found = state.fmStations.find((s) => s.id === savedId);
-              if (found) initial = found;
+              const savedIdx = filtered.findIndex((s) => s.id === savedId);
+              if (savedIdx >= 0) initialIdx = savedIdx;
             } catch {}
-            updateFmTunerDisplay(initial, 'FM STEREO · 待机调谐', false);
+            if (initialIdx < 0) initialIdx = Math.floor(filtered.length / 2);
+            state.fmMainDockIdx = initialIdx;
+            state.fmHeroStationId = filtered[initialIdx].id;
+          } else if (online && filtered.length > 0) {
+            state.fmMainDockIdx = 0;
+            state.fmHeroStationId = filtered[0].id;
           }
+
+          renderFmCategories();
+          renderFmHero();
+          renderFmMainDock(true);
         } catch {
-          clearChildren(listEl);
-          const errEl = document.createElement('div');
-          errEl.className = 'status-note';
-          errEl.textContent = 'FM 电台列表加载失败，请稍后重试。';
-          listEl.appendChild(errEl);
+          state.fmIsSearching = false;
+          renderFmSearchChrome();
+          const track = document.getElementById('fm-main-dock-track');
+          if (track) track.innerHTML = '<div class="fm-dock-empty">FM 电台列表加载失败，请稍后重试。</div>';
         }
       }
 
       const fmAudioEl = document.getElementById('fm-audio');
       fmAudioEl.addEventListener('playing', () => {
+        state.fmIsPlaying = true;
+        state.fmIsBuffering = false;
+        renderFmHero();
+        renderFmMainDock(false);
+      });
+      fmAudioEl.addEventListener('waiting', () => {
         if (state.fmActiveStation) {
-          updateFmTunerDisplay(state.fmActiveStation, 'FM STEREO · 正在直播', true);
-          renderFmStationList();
+          state.fmIsBuffering = true;
+          renderFmHero();
         }
       });
       fmAudioEl.addEventListener('pause', () => {
-        if (state.fmActiveStation) {
-          updateFmTunerDisplay(state.fmActiveStation, 'FM STEREO · 已暂停', false);
-          renderFmStationList();
-        }
+        state.fmIsPlaying = false;
+        state.fmIsBuffering = false;
+        renderFmHero();
+        renderFmMainDock(false);
       });
 
+      // Live clock for FM top bar
+      (function startFmClock() {
+        const update = () => {
+          const now = new Date();
+          const txt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+          const topEl = document.getElementById('fm-top-clock');
+          if (topEl) topEl.textContent = txt;
+        };
+        update();
+        setInterval(update, 1000);
+      })();
+
+      document.getElementById('fm-brand-reset').addEventListener('click', () => {
+        state.fmCategory = '全部';
+        state.fmQuery = '';
+        state.fmOnlineStations = [];
+        document.getElementById('fm-search-input').value = '';
+        renderFmSearchChrome();
+        renderFmCategories();
+        const list = getFilteredFmStations();
+        if (list.length) {
+          const idx = list.findIndex((s) => s.id === (state.fmActiveStation?.id || 'sh-101'));
+          state.fmMainDockIdx = idx >= 0 ? idx : Math.floor(list.length / 2);
+          state.fmHeroStationId = list[state.fmMainDockIdx].id;
+        }
+        renderFmHero();
+        renderFmMainDock(true);
+      });
+
+      document.getElementById('fm-prev-btn').addEventListener('click', () => stepFmPlayingStation(-1));
+      document.getElementById('fm-next-btn').addEventListener('click', () => stepFmPlayingStation(1));
       document.getElementById('fm-play-btn').addEventListener('click', () => {
-        if (!state.fmActiveStation) {
-          const list = getFilteredFmStations();
-          if (list.length > 0) playFmStation(list[0], 0);
-          return;
-        }
-        if (fmAudioEl.paused) {
-          playFmStation(state.fmActiveStation, state.fmRouteIdx);
-        } else {
+        const heroSt = getFmStationById(state.fmHeroStationId);
+        if (!heroSt) return;
+        const isSame = state.fmActiveStation && state.fmActiveStation.id === heroSt.id;
+        if (isSame && state.fmIsPlaying) {
           fmAudioEl.pause();
+        } else if (isSame) {
+          playFmStation(heroSt, state.fmRouteIdx);
+        } else {
+          playFmStation(heroSt, 0);
         }
-      });
-
-      document.getElementById('fm-prev-btn').addEventListener('click', () => {
-        const list = getFilteredFmStations();
-        if (list.length === 0) return;
-        const idx = list.findIndex((s) => s.id === state.fmActiveStation?.id);
-        const prev = list[idx <= 0 ? list.length - 1 : idx - 1];
-        playFmStation(prev, 0);
-      });
-
-      document.getElementById('fm-next-btn').addEventListener('click', () => {
-        const list = getFilteredFmStations();
-        if (list.length === 0) return;
-        const idx = list.findIndex((s) => s.id === state.fmActiveStation?.id);
-        const next = list[(idx + 1) % list.length];
-        playFmStation(next, 0);
       });
 
       document.getElementById('fm-fav-btn').addEventListener('click', () => {
-        const target = state.fmActiveStation || getFilteredFmStations()[0] || state.fmStations[0];
+        const target = getFmStationById(state.fmHeroStationId);
         if (target) toggleFmFavorite(target);
       });
+      document.getElementById('fm-sleep-cycle-btn').addEventListener('click', cycleFmSleepTimer);
+      document.getElementById('fm-route-btn').addEventListener('click', () => {
+        switchFmRoute(getFmStationById(state.fmHeroStationId));
+      });
+      document.getElementById('fm-stop-btn').addEventListener('click', () => {
+        stopFmPlayback();
+        showFmToast('已停止播放');
+      });
+
+      // Interactive FM tuning scale: click anywhere on the frequency dial to tune to the nearest station
+      document.getElementById('fm-hero-tuner-slot').addEventListener('click', (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!rect.width) return;
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const targetMhz = 87.0 + ratio * (108.5 - 87.0);
+        const list = getFilteredFmStations();
+        let bestIdx = -1;
+        let bestDiff = Infinity;
+        list.forEach((st, idx) => {
+          if (typeof st.frequencyMhz === 'number' && Number.isFinite(st.frequencyMhz)) {
+            const diff = Math.abs(st.frequencyMhz - targetMhz);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              bestIdx = idx;
+            }
+          }
+        });
+        if (bestIdx >= 0) {
+          const targetSt = list[bestIdx];
+          state.fmMainDockIdx = bestIdx;
+          state.fmHeroStationId = targetSt.id;
+          playFmStation(targetSt, 0);
+          renderFmMainDock(true);
+          showFmToast(`已调谐至 ${targetSt.frequencyLabel} · ${targetSt.name}`);
+        }
+      });
+
+      document.getElementById('fm-dock-prev').addEventListener('click', () => focusFmMainDock(state.fmMainDockIdx - 1, true));
+      document.getElementById('fm-dock-next').addEventListener('click', () => focusFmMainDock(state.fmMainDockIdx + 1, true));
+
+      document.getElementById('fm-main-dock-scroll').addEventListener(
+        'wheel',
+        (e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            focusFmMainDock(state.fmMainDockIdx + (e.deltaY > 0 ? 1 : -1), true);
+          }
+        },
+        { passive: false }
+      );
 
       document.getElementById('fm-search-input').addEventListener('input', (e) => {
         state.fmQuery = e.target.value;
         if (!state.fmQuery.trim()) state.fmOnlineStations = [];
-        renderFmStationList();
+        renderFmSearchChrome();
+        const list = getFilteredFmStations();
+        if (list.length > 0) {
+          state.fmMainDockIdx = Math.min(state.fmMainDockIdx, list.length - 1);
+          state.fmHeroStationId = list[state.fmMainDockIdx].id;
+        }
+        renderFmHero();
+        renderFmMainDock(true);
       });
 
       document.getElementById('fm-search-input').addEventListener('keydown', (e) => {
@@ -3702,6 +4882,9 @@
           state.fmCategory = '全部';
           renderFmCategories();
           loadFmStations(q, true);
+        } else {
+          document.getElementById('fm-search-input').focus();
+          showFmToast('请输入关键词后搜索全网电台');
         }
       });
 
@@ -3710,46 +4893,42 @@
         state.fmQuery = '';
         state.fmOnlineStations = [];
         state.fmCategory = '全部';
+        renderFmSearchChrome();
         renderFmCategories();
-        renderFmStationList();
+        const list = getFilteredFmStations();
+        if (list.length > 0) {
+          const idx = list.findIndex((s) => s.id === (state.fmActiveStation?.id || 'sh-101'));
+          state.fmMainDockIdx = idx >= 0 ? idx : Math.floor(list.length / 2);
+          state.fmHeroStationId = list[state.fmMainDockIdx].id;
+        }
+        renderFmHero();
+        renderFmMainDock(true);
       });
 
-      // FM Sleep Timer
-      document.querySelectorAll('[data-fm-sleep]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const mins = Number(btn.dataset.fmSleep) || 0;
-          document.querySelectorAll('[data-fm-sleep]').forEach((b) => b.classList.toggle('active', b === btn));
-          if (state.fmSleepTimerId) {
-            clearInterval(state.fmSleepTimerId);
-            state.fmSleepTimerId = null;
+      document.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        const fmTabActive = document.getElementById('tab-fm')?.classList.contains('active');
+        if (!fmTabActive) return;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          focusFmMainDock(state.fmMainDockIdx - 1, true);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          focusFmMainDock(state.fmMainDockIdx + 1, true);
+        } else if (e.key === 'Enter') {
+          const list = getFilteredFmStations();
+          const st = list[state.fmMainDockIdx];
+          if (st) {
+            e.preventDefault();
+            const isSame = state.fmActiveStation && state.fmActiveStation.id === st.id;
+            if (isSame && state.fmIsPlaying) fmAudioEl.pause();
+            else if (isSame) playFmStation(st, state.fmRouteIdx);
+            else playFmStation(st, 0);
           }
-          const readout = document.getElementById('fm-sleep-readout');
-          if (mins <= 0) {
-            state.fmSleepRemainingSec = 0;
-            readout.textContent = '';
-            return;
-          }
-          state.fmSleepRemainingSec = mins * 60;
-          const renderTick = () => {
-            const m = Math.floor(state.fmSleepRemainingSec / 60);
-            const s = state.fmSleepRemainingSec % 60;
-            readout.textContent = `定时关机 ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-          };
-          renderTick();
-          state.fmSleepTimerId = setInterval(() => {
-            state.fmSleepRemainingSec = Math.max(0, state.fmSleepRemainingSec - 1);
-            renderTick();
-            if (state.fmSleepRemainingSec === 0) {
-              clearInterval(state.fmSleepTimerId);
-              state.fmSleepTimerId = null;
-              fmAudioEl.pause();
-              readout.textContent = '定时助眠已关闭电台';
-              document.querySelectorAll('[data-fm-sleep]').forEach((b) =>
-                b.classList.toggle('active', b.dataset.fmSleep === '0')
-              );
-            }
-          }, 1000);
-        });
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          document.getElementById('fm-play-btn').click();
+        }
       });
 
       // Child lock timer
