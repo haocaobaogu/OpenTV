@@ -2,8 +2,6 @@ package com.opentv.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,13 +24,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -145,9 +139,7 @@ fun <T> AppleDockCarousel(
     onDockFocusChanged: (Boolean) -> Unit = {},
     onMoveUp: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
-    showShelf: Boolean = true,
     bottomPadding: Dp = 14.dp,
-    shelfWidthFraction: Float = 0.84f,
     modifier: Modifier = Modifier,
     itemContent: @Composable BoxScope.(item: T, index: Int, isActive: Boolean, isDockFocused: Boolean) -> Unit
 ) {
@@ -281,28 +273,6 @@ fun <T> AppleDockCarousel(
             }
             .focusable()
     ) {
-        if (showShelf) {
-            val shelfShape = RoundedCornerShape(22.dp)
-            Box(
-                modifier = Modifier
-                    .padding(bottom = (bottomPadding - 6.dp).coerceAtLeast(2.dp))
-                    .fillMaxWidth(shelfWidthFraction)
-                    .height((cardHeight * 0.56f).coerceIn(48.dp, 86.dp))
-                    .clip(shelfShape)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color(0x361E293B),
-                            1.0f to Color(0x6E0B101B)
-                        )
-                    )
-                    .border(
-                        width = 0.8.dp,
-                        color = if (isDockFocused) Color(0x33FFFFFF) else Color(0x1FFFFFFF),
-                        shape = shelfShape
-                    )
-            )
-        }
-
         val minSlot = if (isLooping) centerSlot - DOCK_VISIBLE_RADIUS else (centerSlot - DOCK_VISIBLE_RADIUS).coerceAtLeast(0)
         val maxSlot = if (isLooping) centerSlot + DOCK_VISIBLE_RADIUS else (centerSlot + DOCK_VISIBLE_RADIUS).coerceAtMost(n - 1)
 
