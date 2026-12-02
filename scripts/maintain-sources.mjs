@@ -2,7 +2,7 @@
 /**
  * OpenTV Automated Daily Source Curator (High-Quality & Family-Safe)
  *
- * Runs daily via GitHub Actions (.github/workflows/update-sources.yml):
+ * Can be run manually via `node scripts/maintain-sources.mjs` to refresh `sources/manifest.json`:
  * 1. Downloads the single upstream config `niubihu1/tvbox/main/1.json`.
  * 2. Probes its `sites[]` MacCMS v10 VOD JSON APIs (type === 1 only), verifying JSON validity,
  *    direct playable .m3u8 streams, clean family-safe catalogs (strictly excluding adult/NSFW &
@@ -32,10 +32,11 @@ const BLOCKED_ADULT_RE =
 const BLOCKED_POLITICAL_RE =
   /(新唐人|大纪元|希望之声|法轮|明慧|干净世界|神韵|美国之音|自由亚洲|自由时报|民视新闻|三立新闻|年代新闻|壹电视|东森政治|看中国|阿波罗网|禁闻|翻墙|六四|反共|台独|港独|藏独|疆独|大外宣|政论|政治敏感|\b(?:NTDTV|NTD|Epoch\s*Times|SOH|VOA|RFA)\b)/i;
 
-// Single authoritative TVBox upstream: https://github.com/niubihu1/tvbox (1.json)
+// Single authoritative TVBox upstream: https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json
 // `sites[]` is the 点播 list (only standard MacCMS v10 JSON API sites, type === 1, are extracted;
 // type === 3 JAR/JS/Py spiders are skipped) and `lives[]` is the 直播 list. Nothing else is a source.
-const NIUBIHU_TVBOX_URL = 'https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json';
+const NIUBIHU_TVBOX_URL =
+  'https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json';
 
 // Loopback entries in lives[] point at a local TvBox helper daemon; unusable outside that machine.
 const LOOPBACK_HOST_RE = /^(127\.|localhost$|0\.0\.0\.0$|\[::1]$)/;
@@ -70,19 +71,17 @@ function stripJsonComments(raw) {
   return String(raw || '').replace(/^\s*\/\/.*$/gm, '').trim();
 }
 
-/** Downloads 1.json once; both the VOD and the live candidate lists are derived from it. */
+/** Downloads 1.json directly from gh-proxy.org; both VOD and Live candidate lists are derived from it. */
 async function fetchNiubihuConfig() {
-  for (const mirrorUrl of buildGithubMirrors(NIUBIHU_TVBOX_URL)) {
-    const res = await fetchWithTimeout(mirrorUrl, 9000);
-    if (res.ok && res.text) {
-      try {
-        return JSON.parse(stripJsonComments(res.text));
-      } catch {
-        // try next mirror
-      }
+  const res = await fetchWithTimeout(NIUBIHU_TVBOX_URL, 12000);
+  if (res.ok && res.text) {
+    try {
+      return JSON.parse(stripJsonComments(res.text));
+    } catch {
+      // invalid JSON
     }
   }
-  console.log('Warning: failed to fetch niubihu1/tvbox/main/1.json, falling back to pinned candidates.');
+  console.log('Warning: failed to fetch 1.json from gh-proxy.org, falling back to pinned candidates.');
   return null;
 }
 

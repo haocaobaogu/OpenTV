@@ -110,25 +110,223 @@ const CURATED_FM_STATIONS = [
   { id: 'jn-story', name: '济南故事广播', frequencyLabel: 'FM 104.3', frequencyMhz: 104.3, category: '故事曲艺', region: '山东', description: '齐鲁书场、评书相声与温情有声剧场', streamUrl: 'https://lhttp.qtfm.cn/live/1672/64k.mp3', fallbackUrls: [] },
 ];
 
-let manifestCache = { mtimeMs: 0, data: null };
-let liveChannelsCache = { updatedAt: 0, manifestMtimeMs: 0, channels: [] };
+const NIUBIHU_CONFIG_URL =
+  'https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json';
+const LOOPBACK_HOST_RE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost$|0\.0\.0\.0$|\[::1]$)/;
+const UPSTREAM_CACHE_TTL_MS = 10 * 60 * 1000;
 
-async function loadManifest() {
-  const st = await fs.stat(MANIFEST_PATH);
-  if (manifestCache.data && manifestCache.mtimeMs === st.mtimeMs) {
-    return manifestCache.data;
-  }
-  const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
-  manifestCache = { mtimeMs: st.mtimeMs, data: JSON.parse(raw) };
-  return manifestCache.data;
+let manifestCache = { updatedAt: 0, data: null };
+let liveChannelsCache = { updatedAt: 0, sourceVersion: 0, channels: [] };
+const inlineLiveChannelsMap = new Map();
+
+function stripJsonComments(raw) {
+  return String(raw || '').replace(/^\s*\/\/.*$/gm, '').trim();
 }
 
-async function fetchWithTimeout(url, timeoutMs = 8000) {
+function cleanSiteName(rawName, host) {
+  let s = String(rawName || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F❤]/gu, '')
+    .replace(/[┃丨•|]/g, ' ')
+    .replace(/采集/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s || s.length < 2) s = host.replace(/^www\.|^api\.|^cj\./, '').split('.')[0];
+  return s.slice(0, 14);
+}
+
+function cleanLiveSourceName(rawName, host) {
+  const cleaned = String(rawName || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F❤]/gu, '')
+    .replace(/[┃丨•|·]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length >= 2 ? cleaned.slice(0, 18) : host.replace(/^www\./, '');
+}
+
+function normalizeVodApiUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s.startsWith('http://') && !s.startsWith('https://')) return null;
+  if (/\/at\/xml/i.test(s)) return null;
+  const base = s
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/([^:])\/{2,}/g, '$1/')
+    .replace(/\/+$/, '');
+  if (!base) return null;
+  return base.endsWith('.php') || base.endsWith('.html') || base.endsWith('.json') ? base : `${base}/`;
+}
+
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+  return h;
+}
+
+function parseTvboxConfigToManifest(root) {
+  const vodSites = [];
+  const seenVodHosts = new Set();
+  for (const s of Array.isArray(root?.sites) ? root.sites : []) {
+    if (s?.type !== 1) continue;
+    const api = normalizeVodApiUrl(s?.api);
+    if (!api) continue;
+    const rawLabel = `${s?.name || ''} ${s?.key || ''} ${api}`;
+    if (!isSafeText(rawLabel)) continue;
+    let host = '';
+    try {
+      host = new URL(api).host.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!host || LOOPBACK_HOST_RE.test(host) || seenVodHosts.has(host)) continue;
+    seenVodHosts.add(host);
+    const name = cleanSiteName(s?.name || s?.key, host);
+    if (!isSafeText(name)) continue;
+    vodSites.push({
+      id: `niubihu-${host.replace(/[^a-z0-9]/g, '-').slice(0, 28)}`,
+      name,
+      api,
+      description: '来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连点播源',
+      enabled: true,
+      builtin: true,
+      latencyMs: 0,
+    });
+  }
+
+  const liveSources = [];
+  const seenLiveIds = new Set();
+  const seenLiveUrls = new Set();
+  inlineLiveChannelsMap.clear();
+
+  const livesArr = Array.isArray(root?.lives) ? root.lives : [];
+  for (let i = 0; i < livesArr.length; i++) {
+    const o = livesArr[i];
+    const rawName = String(o?.name || '').trim();
+    const ua = String(o?.ua || '').trim();
+    const rawUrl = String(o?.url || '').trim();
+
+    if (!rawUrl && Array.isArray(o?.channels) && o.channels.length > 0) {
+      const cleanName = cleanLiveSourceName(rawName || '内置频道组', `inline-${i}`);
+      if (!isSafeText(cleanName)) continue;
+      const id = `niubihu-live-inline-${i}`;
+      const entries = [];
+      for (const ch of o.channels) {
+        const chName = String(ch?.name || '').trim();
+        if (!chName || !isSafeText(chName)) continue;
+        for (const uRaw of Array.isArray(ch?.urls) ? ch.urls : []) {
+          const u = String(uRaw || '').split('$')[0].trim();
+          if (/^https?:\/\//i.test(u) && isSafeText(u)) {
+            entries.push({ name: chName, category: cleanName, logo: '', url: u, sourceName: cleanName });
+          }
+        }
+      }
+      if (entries.length === 0 || seenLiveIds.has(id)) continue;
+      seenLiveIds.add(id);
+      inlineLiveChannelsMap.set(id, entries);
+      liveSources.push({
+        id,
+        name: cleanName,
+        url: `inline://${id}`,
+        description: '来自 1.json lives[] 内置直播分组',
+        format: 'inline',
+        enabled: true,
+        builtin: true,
+        ua,
+      });
+      continue;
+    }
+
+    if (!/^https?:\/\//i.test(rawUrl)) continue;
+    let host = '';
+    let pathOnly = '';
+    try {
+      const parsed = new URL(rawUrl);
+      host = parsed.host.toLowerCase();
+      pathOnly = parsed.pathname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!host || LOOPBACK_HOST_RE.test(host)) continue;
+    if (pathOnly.endsWith('.html') || pathOnly.endsWith('.htm')) continue;
+    if (!isSafeText(`${rawName} ${rawUrl}`)) continue;
+    const name = cleanLiveSourceName(rawName, host);
+    if (!isSafeText(name)) continue;
+
+    const normUrl = rawUrl.toLowerCase();
+    if (seenLiveUrls.has(normUrl)) continue;
+    seenLiveUrls.add(normUrl);
+
+    const hostSlug = host.replace(/[^a-z0-9]/g, '-').replace(/^-+|-+$/g, '').slice(0, 22);
+    const pathSlug = pathOnly
+      .split('/')
+      .pop()
+      .replace(/\.[a-z0-9]+$/, '')
+      .replace(/[^a-z0-9]/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 18);
+    const id = `niubihu-live-${hostSlug || 'src'}-${pathSlug || Math.abs(hashCode(normUrl)).toString(16)}`;
+    if (seenLiveIds.has(id)) continue;
+    seenLiveIds.add(id);
+
+    liveSources.push({
+      id,
+      name,
+      url: rawUrl,
+      description: '来自 1.json lives[] 直播线路',
+      format: 'auto',
+      enabled: true,
+      builtin: true,
+      ua,
+    });
+  }
+
+  return {
+    schemaVersion: 2,
+    maintainedBy: 'OpenTV Direct 1.json Parser',
+    contentPolicy: 'family-safe-no-adult-no-political',
+    sourceUrl: NIUBIHU_CONFIG_URL,
+    updatedAt: new Date().toISOString(),
+    vodCount: vodSites.length,
+    liveCount: liveSources.length,
+    vodSites,
+    liveSources,
+  };
+}
+
+async function loadManifest(force = false) {
+  const now = Date.now();
+  if (!force && manifestCache.data && now - manifestCache.updatedAt < UPSTREAM_CACHE_TTL_MS) {
+    return manifestCache.data;
+  }
+
+  try {
+    const raw = await fetchWithTimeout(NIUBIHU_CONFIG_URL, 12000);
+    const parsed = JSON.parse(stripJsonComments(raw));
+    const liveManifest = parseTvboxConfigToManifest(parsed);
+    if (liveManifest.vodSites.length > 0 || liveManifest.liveSources.length > 0) {
+      manifestCache = { updatedAt: now, data: liveManifest };
+      return liveManifest;
+    }
+  } catch (err) {
+    console.warn(`Failed to fetch 1.json directly (${err?.message || err}), falling back to local manifest.`);
+  }
+
+  if (manifestCache.data) return manifestCache.data;
+  const rawFallback = await fs.readFile(MANIFEST_PATH, 'utf8');
+  const fallback = JSON.parse(rawFallback);
+  manifestCache = { updatedAt: now, data: fallback };
+  return fallback;
+}
+
+async function fetchWithTimeout(url, timeoutMs = 8000, extraHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: '*/*' },
+      headers: { 'User-Agent': USER_AGENT, Accept: '*/*', ...extraHeaders },
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -210,38 +408,81 @@ function parseMyTvbJson(content, sourceName) {
   return items;
 }
 
-function parseM3u(content, sourceName) {
-  const lines = content.split(/\r?\n/);
+function parseLivePlaylist(content, sourceName) {
+  const lines = String(content || '').replace(/\r/g, '').split('\n');
   const items = [];
-  let pending = null;
 
+  if (/#EXTINF/i.test(content)) {
+    let pending = null;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.toUpperCase().startsWith('#EXTINF')) {
+        const name = line.includes(',') ? line.slice(line.lastIndexOf(',') + 1).trim() : '未知频道';
+        const groupMatch = line.match(/group-title="([^"]*)"/i);
+        const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+        pending = {
+          name,
+          category: (groupMatch?.[1] || '综合频道').trim() || '综合频道',
+          logo: (logoMatch?.[1] || '').trim(),
+        };
+      } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+        const meta = pending || { name: '直播频道', category: '综合频道', logo: '' };
+        pending = null;
+        const cleanUrl = line.split('$')[0].trim();
+        const pathOnly = cleanUrl.toLowerCase().split('?')[0].split('#')[0];
+        if (
+          cleanUrl &&
+          !pathOnly.endsWith('.html') &&
+          !pathOnly.endsWith('.htm') &&
+          !meta.category.includes('更新时间') &&
+          !meta.name.includes('更新时间') &&
+          isSafeText(meta.name) &&
+          isSafeText(meta.category) &&
+          isSafeText(cleanUrl)
+        ) {
+          items.push({
+            name: meta.name,
+            category: meta.category,
+            logo: meta.logo,
+            url: cleanUrl,
+            sourceName,
+          });
+        }
+      }
+    }
+    return items;
+  }
+
+  // TVBox TXT playlist format: `分组,#genre#` and `频道名称,http://...#http://...`
+  let currentGroup = '综合频道';
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (!line) continue;
-    if (line.startsWith('#EXTINF:')) {
-      const name = line.includes(',') ? line.slice(line.lastIndexOf(',') + 1).trim() : '未知频道';
-      const groupMatch = line.match(/group-title="([^"]*)"/i);
-      const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
-      pending = {
-        name,
-        category: (groupMatch?.[1] || '综合频道').trim() || '综合频道',
-        logo: (logoMatch?.[1] || '').trim(),
-      };
-    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
-      const meta = pending || { name: '直播频道', category: '综合频道', logo: '' };
-      pending = null;
+    if (!line || line.startsWith('#')) continue;
+    if (/,?#genre#$/i.test(line)) {
+      currentGroup = line.replace(/,?#genre#$/i, '').trim() || '综合频道';
+      continue;
+    }
+    if (currentGroup.includes('更新时间')) continue;
+    const commaIdx = line.indexOf(',');
+    if (commaIdx <= 0) continue;
+    const name = line.slice(0, commaIdx).trim();
+    if (!name || name.includes('更新时间') || !isSafeText(name) || !isSafeText(currentGroup)) continue;
+    const urlsPart = line.slice(commaIdx + 1).trim();
+    for (const single of urlsPart.split('#')) {
+      const cleanUrl = single.split('$')[0].trim();
+      const pathOnly = cleanUrl.toLowerCase().split('?')[0].split('#')[0];
       if (
-        !meta.category.includes('更新时间') &&
-        !meta.name.includes('更新时间') &&
-        isSafeText(meta.name) &&
-        isSafeText(meta.category) &&
-        isSafeText(line)
+        /^https?:\/\//i.test(cleanUrl) &&
+        !pathOnly.endsWith('.html') &&
+        !pathOnly.endsWith('.htm') &&
+        isSafeText(cleanUrl)
       ) {
         items.push({
-          name: meta.name,
-          category: meta.category,
-          logo: meta.logo,
-          url: line,
+          name,
+          category: currentGroup,
+          logo: '',
+          url: cleanUrl,
           sourceName,
         });
       }
@@ -255,7 +496,7 @@ async function loadLiveChannels() {
   const manifest = await loadManifest();
   if (
     liveChannelsCache.channels.length > 0 &&
-    liveChannelsCache.manifestMtimeMs === manifestCache.mtimeMs &&
+    liveChannelsCache.sourceVersion === manifestCache.updatedAt &&
     now - liveChannelsCache.updatedAt < 5 * 60 * 1000
   ) {
     return liveChannelsCache.channels;
@@ -263,17 +504,21 @@ async function loadLiveChannels() {
 
   const byName = new Map();
   const enabledSources = (manifest.liveSources || []).filter(
-    (s) => s.enabled && /^https?:\/\//i.test(s.url)
+    (s) => s.enabled !== false && (/^https?:\/\//i.test(s.url) || String(s.url || '').startsWith('inline://'))
   );
 
   const results = await Promise.allSettled(
     enabledSources.map(async (src) => {
-      const text = await fetchWithTimeout(src.url, 8000);
+      if (String(src.url || '').startsWith('inline://')) {
+        return inlineLiveChannelsMap.get(src.id) || [];
+      }
+      const headers = src.ua ? { 'User-Agent': src.ua } : {};
+      const text = await fetchWithTimeout(src.url, 8500, headers);
       const trimmed = text.trimStart();
       if (src.format === 'tvbox-json' || (trimmed.startsWith('{') && trimmed.includes('"vods"'))) {
         return parseMyTvbJson(trimmed, src.name);
       }
-      return parseM3u(text, src.name);
+      return parseLivePlaylist(text, src.name);
     })
   );
 
@@ -300,7 +545,7 @@ async function loadLiveChannels() {
   }
 
   const channels = Array.from(byName.values());
-  liveChannelsCache = { updatedAt: now, manifestMtimeMs: manifestCache.mtimeMs, channels };
+  liveChannelsCache = { updatedAt: now, sourceVersion: manifestCache.updatedAt, channels };
   return channels;
 }
 

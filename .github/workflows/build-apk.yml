@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -112,3 +114,104 @@ jobs:
               --notes "$NOTES" \
               --latest
           fi
+
+      - name: Sync repository & Publish Gitee Release with APK (idaaa/open-tv)
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEETOKEN || secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::warning::GITEETOKEN secret is not set; skipping Gitee repository & Release sync."
+            exit 0
+          fi
+          echo "::add-mask::$GITEE_TOKEN"
+
+          VERSION="${{ steps.version.outputs.version }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          GITEE_OWNER="idaaa"
+          GITEE_REPO="open-tv"
+          GITEE_REMOTE="https://oauth2:${GITEE_TOKEN}@gitee.com/${GITEE_OWNER}/${GITEE_REPO}.git"
+          BRANCH="${GITHUB_REF_NAME:-main}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote remove gitee 2>/dev/null || true
+          git remote add gitee "$GITEE_REMOTE"
+
+          echo "Syncing branch ${BRANCH} and tag ${TAG} to Gitee (${GITEE_OWNER}/${GITEE_REPO})..."
+          git push gitee "HEAD:refs/heads/${BRANCH}" --force
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            git tag -f "$TAG" HEAD
+          fi
+          git push gitee "refs/tags/${TAG}:refs/tags/${TAG}" --force
+
+          PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          NOTES="OpenTV ${TAG}：1）源配置精简统一直连 https://gh-proxy.org/.../niubihu1/tvbox/main/1.json；2）新增 Gitee 国内仓库同步与发版加速；3）保留大屏电视直播、Lume 影视点播与沉静式现代 FM 电台。"
+          mkdir -p dist-apk/gitee-meta
+          jq -n \
+            --arg version "$VERSION" \
+            --arg tag "$TAG" \
+            --arg releaseName "OpenTV ${TAG}" \
+            --arg releaseNotes "$NOTES" \
+            --arg publishedAt "$PUBLISHED_AT" \
+            --arg downloadUrl "https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/download/${TAG}/OpenTV-release.apk" \
+            --arg releaseUrl "https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/tag/${TAG}" \
+            '{
+              version: $version,
+              tag: $tag,
+              releaseName: $releaseName,
+              releaseNotes: $releaseNotes,
+              publishedAt: $publishedAt,
+              downloadUrl: $downloadUrl,
+              releaseUrl: $releaseUrl
+            }' > dist-apk/gitee-meta/version.json
+
+          EXISTING_ID=$(curl -s "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" | jq -r '.id // empty')
+          PAYLOAD=$(jq -n \
+            --arg token "$GITEE_TOKEN" \
+            --arg tag "$TAG" \
+            --arg name "OpenTV ${TAG}" \
+            --arg body "$NOTES" \
+            --arg sha "${GITHUB_SHA}" \
+            '{
+              access_token: $token,
+              tag_name: $tag,
+              name: $name,
+              body: $body,
+              target_commitish: $sha,
+              prerelease: false
+            }')
+
+          if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "null" ]; then
+            echo "Updating existing Gitee Release id=${EXISTING_ID} for ${TAG}..."
+            curl -fsS -X PATCH "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/${EXISTING_ID}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" >/dev/null
+            RELEASE_ID="$EXISTING_ID"
+
+            ATTACHES_JSON=$(curl -fsS "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/${RELEASE_ID}/attach_files?access_token=${GITEE_TOKEN}" || echo "[]")
+            for fname in "OpenTV-release.apk" "OpenTV-v${VERSION}-release.apk" "version.json"; do
+              FILE_IDS=$(echo "$ATTACHES_JSON" | jq -r --arg n "$fname" '.[]? | select(.name == $n) | .id // empty' || true)
+              for fid in $FILE_IDS; do
+                curl -fsS -X DELETE "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/${RELEASE_ID}/attach_files/${fid}?access_token=${GITEE_TOKEN}" >/dev/null || true
+              done
+            done
+          else
+            echo "Creating new Gitee Release for ${TAG}..."
+            CREATE_RESP=$(curl -fsS -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD")
+            RELEASE_ID=$(echo "$CREATE_RESP" | jq -r '.id // empty')
+          fi
+
+          if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+            echo "::error::Failed to obtain Gitee Release ID for tag ${TAG}."
+            exit 1
+          fi
+
+          for fpath in "dist-apk/OpenTV-release.apk" "dist-apk/OpenTV-v${VERSION}-release.apk" "dist-apk/gitee-meta/version.json"; do
+            echo "Uploading $(basename "$fpath") to Gitee Release ${RELEASE_ID}..."
+            curl -fsS -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/${RELEASE_ID}/attach_files" \
+              -F "access_token=${GITEE_TOKEN}" \
+              -F "file=@${fpath}" >/dev/null
+          done
+          echo "Published OpenTV ${TAG} to Gitee: https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/tag/${TAG}"

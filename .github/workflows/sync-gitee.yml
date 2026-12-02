@@ -1,0 +1,40 @@
+name: Mirror Repository to Gitee
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  sync-gitee:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push commits and tags to Gitee (https://gitee.com/idaaa/open-tv.git)
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEETOKEN || secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::error::GITEETOKEN secret is not set. Add GITEETOKEN in GitHub Repository -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "::add-mask::$GITEE_TOKEN"
+
+          GITEE_REMOTE="https://oauth2:${GITEE_TOKEN}@gitee.com/idaaa/open-tv.git"
+          git remote remove gitee 2>/dev/null || true
+          git remote add gitee "$GITEE_REMOTE"
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            git push gitee "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" --force
+          else
+            BRANCH="${GITHUB_REF_NAME:-main}"
+            git push gitee "HEAD:refs/heads/${BRANCH}" --force
+            git push gitee --tags --force || true
+          fi
+          echo "Successfully mirrored ${GITHUB_REF_NAME} to https://gitee.com/idaaa/open-tv.git"

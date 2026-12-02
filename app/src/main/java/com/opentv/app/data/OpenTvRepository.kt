@@ -552,6 +552,7 @@ class OpenTvRepository(context: Context) {
         }
 
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
+        private const val GITEE_REPO = "idaaa/open-tv"
 
         const val NIUBIHU_CONFIG_URL =
             "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
@@ -1050,7 +1051,9 @@ class OpenTvRepository(context: Context) {
         if (!force && memo != null && System.currentTimeMillis() - configMemoAt < CONFIG_MEMO_TTL_MS) {
             return memo
         }
-        val raw = fetchTextWithMirrors(NIUBIHU_CONFIG_URL, timeoutMs = 15000, maxBytes = 2 * 1024 * 1024)
+        val raw = runCatching {
+            httpGetText(NIUBIHU_CONFIG_URL, timeoutMs = 15000, maxBytes = 2 * 1024 * 1024)
+        }.getOrNull()
         if (raw.isNullOrBlank()) {
             TvDiagnostics.log("CONFIG", "1.json fetch failed — keeping cached sources")
             return memo
@@ -1383,15 +1386,17 @@ class OpenTvRepository(context: Context) {
             return inlineLiveChannelMap[src.id].orEmpty()
         }
         val headers = if (src.userAgent.isNotBlank()) mapOf("User-Agent" to src.userAgent) else emptyMap()
-        val candidates = buildGithubMirrors(src.url)
-        for (candidate in candidates) {
-            val text = runCatching {
-                httpGetText(candidate, timeoutMs = 8000, maxBytes = 4 * 1024 * 1024, extraHeaders = headers)
-            }.getOrNull()
-            if (!text.isNullOrBlank()) {
-                val parsed = parsePlaylist(text)
-                if (parsed.isNotEmpty()) return parsed
-            }
+        val requestUrl = if (src.url.startsWith("https://raw.githubusercontent.com/")) {
+            "https://gh-proxy.org/${src.url}"
+        } else {
+            src.url
+        }
+        val text = runCatching {
+            httpGetText(requestUrl, timeoutMs = 10000, maxBytes = 4 * 1024 * 1024, extraHeaders = headers)
+        }.getOrNull()
+        if (!text.isNullOrBlank()) {
+            val parsed = parsePlaylist(text)
+            if (parsed.isNotEmpty()) return parsed
         }
         return emptyList()
     }
@@ -1753,6 +1758,53 @@ class OpenTvRepository(context: Context) {
 
     suspend fun checkForUpdate(): UpdateInfo = withContext(Dispatchers.IO) {
         val current = TvDiagnostics.APP_VERSION
+
+        // 1. Prefer mainland China Gitee public repository Releases directly
+        val giteeInfo = runCatching {
+            val obj = JSONObject(
+                httpGetText(
+                    "https://gitee.com/api/v5/repos/$GITEE_REPO/releases/latest",
+                    timeoutMs = 5000
+                )
+            )
+            val tagName = obj.optString("tag_name", "").trim()
+            val latest = normalizeSemver(tagName.ifBlank { current })
+            val assets = obj.optJSONArray("assets")
+            var preferredApkUrl: String? = null
+            var fallbackApkUrl: String? = null
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val a = assets.optJSONObject(i) ?: continue
+                    val name = a.optString("name", "")
+                    val url = a.optString("browser_download_url", "").trim()
+                    if (url.isNotEmpty() && name.endsWith(".apk", ignoreCase = true)) {
+                        if (name.equals("OpenTV-release.apk", ignoreCase = true)) {
+                            preferredApkUrl = url
+                            break
+                        }
+                        if (fallbackApkUrl == null) fallbackApkUrl = url
+                    }
+                }
+            }
+            val tagForUrl = tagName.ifBlank { "v$latest" }
+            val releasePage = "https://gitee.com/$GITEE_REPO/releases/tag/$tagForUrl"
+            if (latest != "0.0.0" || tagName.isNotBlank()) {
+                UpdateInfo(
+                    currentVersion = current,
+                    latestVersion = latest,
+                    hasUpdate = compareSemver(latest, current) > 0,
+                    releaseName = obj.optString("name", "OpenTV v$latest"),
+                    releaseNotes = obj.optString("body", "OpenTV 新版本已发布（Gitee 国内加速）。"),
+                    downloadUrl = preferredApkUrl ?: fallbackApkUrl ?: "https://gitee.com/$GITEE_REPO/releases/download/$tagForUrl/OpenTV-release.apk",
+                    releaseUrl = releasePage
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (giteeInfo != null && giteeInfo.hasUpdate) return@withContext giteeInfo
+
+        // 2. Fallback to GitHub version.json mirrors
         val manifestBase = "https://github.com/$GITHUB_REPO/releases/latest/download/version.json"
         val candidates = listOf(
             "https://ghfast.top/$manifestBase",
@@ -1776,6 +1828,8 @@ class OpenTvRepository(context: Context) {
             }.getOrNull()
             if (parsed != null) return@withContext parsed
         }
+
+        if (giteeInfo != null) return@withContext giteeInfo
 
         runCatching {
             val obj = JSONObject(
@@ -1814,8 +1868,8 @@ class OpenTvRepository(context: Context) {
                 hasUpdate = false,
                 releaseName = "OpenTV v$current",
                 releaseNotes = "当前为最新本地版本。",
-                downloadUrl = "https://github.com/$GITHUB_REPO/releases",
-                releaseUrl = "https://github.com/$GITHUB_REPO/releases"
+                downloadUrl = "https://gitee.com/$GITEE_REPO/releases",
+                releaseUrl = "https://gitee.com/$GITEE_REPO/releases"
             )
         }
     }
