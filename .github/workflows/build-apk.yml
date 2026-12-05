@@ -2,10 +2,8 @@ name: Build OpenTV Android APK
 
 on:
   push:
-    branches: [ main, master ]
-    paths-ignore:
-      - 'sources/manifest.json'
-      - 'README.md'
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
