@@ -93,7 +93,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：1）重构电视直播、影视点播与在线 FM 三大底部栏为纯 GPU Apple macOS 风格 Dock（AppleDockCarousel），采用单一焦点容器与零重组绘制层动画，解决安卓 9 电视切换掉帧并实现丝滑居中放大体验；2）优化视频缓冲加载弹窗，实时显示下行网速并移除底部加载进度条；3）移除「金鹰资源」推荐置顶与推荐角标，改按实测延迟与资源完整度排序。"
+          NOTES="OpenTV ${TAG}：1）重构直播、点播、FM 三大底部栏为等尺寸美式流媒体 Cinema Rail，新增直播「LIVE+画质」会员风融合徽标、3D 流体台式 FM 收音机及无背景跳动音柱；2）新增统一「我的收藏」页面（聚合直播/影视/FM 点击直达播放），影视点播新增大海报「最近观看」轨（同名影片自动融合且默认联动主视觉）；3）升级画面比例切换为电影感光学遮幕与 Cinema Viewfinder HUD，移除缓冲大圆底遮罩；4）优化播放器缓冲水位、读取超时与 BEHIND_LIVE_WINDOW 自动拉回，并植入全新 OpenTV 应用图标与电视桌面 Banner。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

@@ -4,10 +4,11 @@ enum class NavTab(val label: String, val subtitle: String) {
     LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
     VOD("影视点播", "GitHub 云端每日优选片源 · 融合全网秒搜与高清秒播"),
     FM("FM 电台", "全国热门广播电台 · 调频刻度与定时助眠"),
+    FAVORITES("我的收藏", "电视直播 · 影视电影 · FM 电台一站式收藏与直达播放"),
     SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新");
 
     companion object {
-        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, FM, SETTINGS)
+        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, FM, FAVORITES, SETTINGS)
     }
 }
 
@@ -165,6 +166,18 @@ data class VodWatchRecord(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long
+)
+
+data class VodFavoriteRecord(
+    val itemId: String,
+    val title: String,
+    val siteId: String,
+    val siteName: String,
+    val posterUrl: String,
+    val typeName: String = "",
+    val year: String = "",
+    val remarks: String = "",
+    val savedAt: Long = System.currentTimeMillis()
 )
 
 data class FmStation(

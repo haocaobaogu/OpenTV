@@ -10,7 +10,12 @@ import android.util.LruCache
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -57,6 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -75,12 +82,10 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -91,10 +96,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -126,29 +131,41 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.opentv.app.model.NavTab
+import com.opentv.app.player.PlaybackProgressState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import com.opentv.app.model.NavTab
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-val TvBgDeep = Color(0xFF060910)
-val TvSurface = Color(0x0BFFFFFF)
-val TvSurfaceRaised = Color(0x1CFFFFFF)
-val TvBorderSubtle = Color.Transparent
+val TvBgDeep = Color(0xFF05080F)
+val TvSurface = Color(0x14FFFFFF)
+val TvSurfaceRaised = Color(0x22FFFFFF)
+val TvBorderSubtle = Color(0x22FFFFFF)
 val TvTextPrimary = Color(0xFFF5F8FD)
 val TvTextSecondary = Color(0xFF9AA8BC)
 val TvAccentBlue = Color(0xFF38BDF8)
 val TvAccentEmerald = Color(0xFF34D399)
 val TvAccentAmber = Color(0xFFFBBF24)
+val TvAccentIndigo = Color(0xFF818CF8)
+val TvAccentRose = Color(0xFFFB7185)
+val TvGlassPanelTop = Color(0xEA0A1120)
+val TvGlassPanelBottom = Color(0xDC0E172A)
+val TvGlassBorder = Color(0x28FFFFFF)
+val TvGlassBrush = Brush.verticalGradient(listOf(TvGlassPanelTop, TvGlassPanelBottom))
 
 data class TvLayoutMetrics(
     val screenWidthDp: Int = 960,
@@ -232,18 +249,30 @@ object TvMotionScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
+/**
+ * Draw-phase frame clock (0f..2π) driven by Compose choreographer frames so live
+ * equalizers and the 3D FM deck stay smooth even when TV ANIMATOR_DURATION_SCALE = 0.
+ */
 @Composable
-fun rememberVSyncSeconds(): Float {
-    var elapsedSec by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val startNanos = System.nanoTime()
+fun rememberTvMotionPhase(
+    active: Boolean,
+    periodMs: Long = 1100L
+): State<Float> {
+    val phaseState = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(active, periodMs) {
+        if (!active) return@LaunchedEffect
+        val periodNs = (periodMs.coerceAtLeast(200L) * 1_000_000L).toDouble()
+        val fullRad = (2.0 * PI)
+        var startNs = 0L
         while (true) {
-            withFrameNanos { frameNanos ->
-                elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
+            withFrameNanos { frameNs ->
+                if (startNs == 0L) startNs = frameNs
+                val frac = ((frameNs - startNs).toDouble() % periodNs) / periodNs
+                phaseState.floatValue = (frac * fullRad).toFloat()
             }
         }
     }
-    return elapsedSec
+    return phaseState
 }
 
 private data class CinemaBackdropPalette(
@@ -267,6 +296,11 @@ private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
         primaryOrb = Color(0xFFD97706),
         secondaryOrb = Color(0xFF0EA5E9),
         horizonWash = Color(0xFF14110D)
+    )
+    NavTab.FAVORITES -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFFE11D48),
+        secondaryOrb = Color(0xFF0284C7),
+        horizonWash = Color(0xFF140D1B)
     )
     NavTab.SETTINGS -> CinemaBackdropPalette(
         primaryOrb = Color(0xFF6366F1),
@@ -301,12 +335,11 @@ fun CinemaAmbientBackdrop(
         }
     }
 
-    val p = blendAnim.value.coerceIn(0f, 1f)
-    val orb1 = lerp(fromPalette.primaryOrb, toPalette.primaryOrb, p)
-    val orb2 = lerp(fromPalette.secondaryOrb, toPalette.secondaryOrb, p)
-    val wash = lerp(fromPalette.horizonWash, toPalette.horizonWash, p)
-
     Canvas(modifier = modifier.fillMaxSize()) {
+        val p = blendAnim.value.coerceIn(0f, 1f)
+        val orb1 = lerp(fromPalette.primaryOrb, toPalette.primaryOrb, p)
+        val orb2 = lerp(fromPalette.secondaryOrb, toPalette.secondaryOrb, p)
+        val wash = lerp(fromPalette.horizonWash, toPalette.horizonWash, p)
         val w = size.width
         val h = size.height
 
@@ -442,170 +475,97 @@ fun TvFadeOverlay(
 }
 
 @Composable
-fun TvCinemaTopTab(
-    label: String,
-    selected: Boolean,
-    showBadgeDot: Boolean = false,
-    onFocusChange: (Boolean) -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val focusAnim = remember { Animatable(0f) }
-
-    LaunchedEffect(isFocused) {
-        withContext(TvMotionScale) {
-            focusAnim.animateTo(
-                targetValue = if (isFocused) 1f else 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = 420f
-                )
-            )
-        }
-    }
-
-    val p = focusAnim.value.coerceIn(0f, 1.1f)
-    val pClamped = p.coerceIn(0f, 1f)
-    val baseBg = if (selected) Color(0x22FFFFFF) else Color.Transparent
-    val bg = lerp(baseBg, Color.White, pClamped)
-    val baseText = if (selected) Color.White else Color(0xB8CBD5E1)
-    val textColor = lerp(baseText, TvBgDeep, pClamped)
-    val scale = 1f + 0.055f * p
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .zIndex(if (isFocused) 10f else 0f)
-            .scale(scale)
-            .shadow(
-                elevation = (14f * pClamped).dp,
-                shape = Shape16,
-                ambientColor = Color.White,
-                spotColor = Color(0xAA38BDF8)
-            )
-            .clip(Shape16)
-            .background(bg, Shape16)
-            .border(
-                width = if (pClamped > 0.2f) 1.5.dp else if (selected) 1.dp else 0.dp,
-                color = when {
-                    pClamped > 0.2f -> Color.White
-                    selected -> Color(0x36FFFFFF)
-                    else -> Color.Transparent
-                },
-                shape = Shape16
-            )
-            .onFocusChanged { state ->
-                val now = state.isFocused
-                if (now != isFocused) {
-                    isFocused = now
-                    onFocusChange(now)
-                }
-            }
-            .focusable()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = label,
-                    color = textColor,
-                    fontSize = 14.sp,
-                    fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
-                    letterSpacing = 0.3.sp,
-                    maxLines = 1
-                )
-                if (showBadgeDot) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (isFocused) Color(0xFF0284C7) else TvAccentBlue)
-                    )
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Box(
-                modifier = Modifier
-                    .width(if (selected && !isFocused) 20.dp else 0.dp)
-                    .height(2.5.dp)
-                    .clip(CircleShape)
-                    .background(TvAccentBlue)
-            )
-        }
-    }
-}
-
-@Composable
 fun CinemaFluidSpinner(
     size: Dp = 46.dp,
     accentColor: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
-    val t = rememberVSyncSeconds()
-    val outerRotation = (t * 265f) % 360f
-    val sweepWave = (sin(t * 3.1f) + 1f) * 0.5f
-    val sweepAngle = 42f + sweepWave * 195f
-    val innerRotation = (360f - (t * 165f) % 360f)
-    val auraAlpha = 0.24f + ((sin(t * 2.4f) + 1f) * 0.5f) * 0.30f
+    val infiniteTransition = rememberInfiniteTransition(label = "fluid_spinner")
+    val phaseAnim by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "spinner_phase"
+    )
 
-    Canvas(modifier = modifier.size(size)) {
-        val strokePx = size.toPx() * 0.068f
-        val inset = strokePx * 1.4f
-        val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accentColor.copy(alpha = auraAlpha * 0.45f), Color.Transparent),
-                center = center,
-                radius = this.size.minDimension * 0.72f
-            ),
-            radius = this.size.minDimension * 0.72f
-        )
-
-        drawArc(
-            color = accentColor.copy(alpha = 0.15f),
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = Stroke(width = strokePx * 0.9f)
-        )
-
-        rotate(degrees = outerRotation, pivot = center) {
-            drawArc(
-                brush = Brush.sweepGradient(
+    Box(
+        modifier = modifier
+            .size(size)
+            .drawWithCache {
+                val strokePx = this.size.minDimension * 0.068f
+                val inset = strokePx * 1.4f
+                val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
+                val innerInset = this.size.minDimension * 0.28f
+                val innerSize = Size(this.size.width - innerInset * 2f, this.size.height - innerInset * 2f)
+                val outerStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                val trackStroke = Stroke(width = strokePx * 0.9f)
+                val innerStroke = Stroke(width = strokePx * 0.55f, cap = StrokeCap.Round)
+                val sweepBrush = Brush.sweepGradient(
                     0.0f to Color.Transparent,
                     0.35f to accentColor.copy(alpha = 0.48f),
                     0.75f to Color(0xFFDCEEFF),
                     1.0f to accentColor
-                ),
-                startAngle = 0f,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
+                )
+                val centerOffset = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val auraBrush = Brush.radialGradient(
+                    colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
+                    center = centerOffset,
+                    radius = this.size.minDimension * 0.72f
+                )
 
-        val innerInset = this.size.minDimension * 0.28f
-        val innerSize = Size(this.size.width - innerInset * 2f, this.size.height - innerInset * 2f)
-        rotate(degrees = innerRotation, pivot = center) {
-            drawArc(
-                color = accentColor.copy(alpha = 0.36f),
-                startAngle = 0f,
-                sweepAngle = 82f,
-                useCenter = false,
-                topLeft = Offset(innerInset, innerInset),
-                size = innerSize,
-                style = Stroke(width = strokePx * 0.55f, cap = StrokeCap.Round)
-            )
-        }
-    }
+                onDrawBehind {
+                    val phase = phaseAnim
+                    val outerRotation = phase * 360f
+                    val sweepWave = (sin(phase * (2f * PI.toFloat())) + 1f) * 0.5f
+                    val sweepAngle = 64f + sweepWave * 175f
+                    val innerRotation = 360f - phase * 240f
+                    val auraScale = 0.6f + sweepWave * 0.4f
+
+                    drawCircle(
+                        brush = auraBrush,
+                        radius = this.size.minDimension * 0.72f,
+                        alpha = auraScale
+                    )
+
+                    drawArc(
+                        color = accentColor.copy(alpha = 0.16f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = trackStroke
+                    )
+
+                    rotate(degrees = outerRotation, pivot = center) {
+                        drawArc(
+                            brush = sweepBrush,
+                            startAngle = 0f,
+                            sweepAngle = sweepAngle,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = outerStroke
+                        )
+                    }
+
+                    rotate(degrees = innerRotation, pivot = center) {
+                        drawArc(
+                            color = accentColor.copy(alpha = 0.40f),
+                            startAngle = 0f,
+                            sweepAngle = 86f,
+                            useCenter = false,
+                            topLeft = Offset(innerInset, innerInset),
+                            size = innerSize,
+                            style = innerStroke
+                        )
+                    }
+                }
+            }
+    )
 }
 
 private fun readAppRxBytes(): Long {
@@ -680,26 +640,6 @@ fun CinemaBufferingOverlay(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 360.dp, height = 220.dp)
-                .drawWithCache {
-                    val glowCenter = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val glowBrush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xD2060A12),
-                            Color(0x70060A12),
-                            Color.Transparent
-                        ),
-                        center = glowCenter,
-                        radius = size.width * 0.55f
-                    )
-                    onDrawBehind {
-                        drawCircle(brush = glowBrush)
-                    }
-                }
-        )
-
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 24.dp)
@@ -810,37 +750,37 @@ fun TvFocusCard(
     }
 
     val p = focusProgress.value.coerceIn(0f, 1.15f)
-    val bg = lerp(containerColor, focusedColor, p.coerceIn(0f, 1f))
-    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.45f) else Color.Transparent
-    val borderColor = lerp(baseBorder, Color.White.copy(alpha = 0.92f), p.coerceIn(0f, 1f))
+    val pc = p.coerceIn(0f, 1f)
+    val bg = lerp(containerColor, focusedColor, pc)
+    val baseBorder = if (selected) TvAccentBlue.copy(alpha = 0.52f) else TvBorderSubtle
+    val borderColor = lerp(baseBorder, Color.White.copy(alpha = 0.94f), pc)
     val clampedFocusScale = focusScale.coerceAtMost(1.055f)
     val scale = 1f + (clampedFocusScale - 1f) * p
-    val elevation = (16f * p.coerceIn(0f, 1f)).dp
-    val showBorder = p > 0.15f || selected
-    val borderWidth = if (p > 0.25f) 2.dp else 1.dp
+    val borderWidth = if (pc > 0.25f) 2.dp else 1.dp
 
     Box(
         modifier = modifier
             .zIndex(if (isFocused) 12f else 0f)
-            .scale(scale)
-            .shadow(
-                elevation = elevation,
-                shape = shape,
-                ambientColor = Color.White,
-                spotColor = Color(0x6638BDF8)
-            )
-            .clip(shape)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = if (pc > 0.05f) 14.dp.toPx() * pc else 0f
+                this.shape = shape
+                clip = true
+                ambientShadowColor = Color.White
+                spotShadowColor = Color(0x6638BDF8)
+            }
             .background(bg, shape)
-            .then(if (showBorder) Modifier.border(borderWidth, borderColor, shape) else Modifier)
+            .border(borderWidth, borderColor, shape)
             .drawWithContent {
                 drawContent()
                 if (p > 0.05f) {
-                    val sheenH = 20.dp.toPx().coerceAtMost(size.height)
+                    val sheenH = 22.dp.toPx().coerceAtMost(size.height)
                     drawRect(
                         brush = FocusSheenBrush,
                         topLeft = Offset.Zero,
                         size = Size(size.width, sheenH),
-                        alpha = 0.55f * p.coerceIn(0f, 1f)
+                        alpha = 0.60f * pc
                     )
                 }
             }
@@ -882,37 +822,41 @@ fun TvActionButton(
     }
 
     val p = focusProgress.value
+    val pc = p.coerceIn(0f, 1f)
     val scale = 1f + 0.048f * p
     val baseBg = when {
-        accent != null -> accent.copy(alpha = 0.20f)
+        accent != null -> accent.copy(alpha = 0.22f)
         primary -> Color(0xFFEFF6FF)
-        else -> Color(0x16FFFFFF)
+        else -> Color(0x18FFFFFF)
     }
-    val bg = lerp(baseBg, Color.White, p.coerceIn(0f, 1f))
+    val bg = lerp(baseBg, Color.White, pc)
     val baseFg = when {
         primary -> Color(0xFF070A12)
         accent != null -> accent
         else -> Color.White
     }
-    val fg = lerp(baseFg, Color(0xFF070A12), p.coerceIn(0f, 1f))
+    val fg = lerp(baseFg, Color(0xFF070A12), pc)
+    val borderColor = when {
+        pc > 0.2f -> if (primary) TvAccentBlue else Color.White.copy(alpha = 0.95f)
+        accent != null -> accent.copy(alpha = 0.35f)
+        primary -> Color(0x40FFFFFF)
+        else -> TvBorderSubtle
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .zIndex(if (isFocused) 10f else 0f)
-            .scale(scale)
-            .shadow(
-                elevation = (14f * p.coerceIn(0f, 1f)).dp,
-                shape = Shape14,
-                spotColor = Color(0x7738BDF8)
-            )
-            .clip(Shape14)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = if (pc > 0.05f) 14.dp.toPx() * pc else 0f
+                shape = Shape14
+                clip = true
+                spotShadowColor = Color(0x8838BDF8)
+            }
             .background(bg, Shape14)
-            .then(
-                if (p > 0.2f) {
-                    Modifier.border(2.dp, Color.White.copy(alpha = 0.95f), Shape14)
-                } else Modifier
-            )
+            .border(if (pc > 0.2f) 2.dp else 1.dp, borderColor, Shape14)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 10.dp)
@@ -1042,14 +986,15 @@ fun TvBackButton(
         horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp),
         modifier = modifier
             .zIndex(if (isFocused) 12f else 0f)
-            .scale(scale)
-            .shadow(
-                elevation = (14f * pc).dp,
-                shape = CircleShape,
-                ambientColor = Color.White,
-                spotColor = Color(0x8838BDF8)
-            )
-            .clip(CircleShape)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = if (pc > 0.05f) 14.dp.toPx() * pc else 0f
+                shape = CircleShape
+                clip = true
+                ambientShadowColor = Color.White
+                spotShadowColor = Color(0x8838BDF8)
+            }
             .background(bg, CircleShape)
             .border(width = if (pc > 0.2f) 1.5.dp else 1.dp, color = rim, shape = CircleShape)
             .onFocusChanged { isFocused = it.isFocused }
@@ -1069,59 +1014,6 @@ fun TvBackButton(
             text = label,
             color = fg,
             fontSize = if (compact) 12.5.sp else 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-fun TvDismissButton(
-    label: String = "收起",
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val focusProgress = remember { Animatable(0f) }
-
-    LaunchedEffect(isFocused) {
-        withContext(TvMotionScale) {
-            focusProgress.animateTo(
-                targetValue = if (isFocused) 1f else 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = 420f
-                )
-            )
-        }
-    }
-
-    val p = focusProgress.value.coerceIn(0f, 1.1f)
-    val pc = p.coerceIn(0f, 1f)
-    val bg = lerp(Color(0x18FFFFFF), Color.White, pc)
-    val rim = lerp(Color(0x28FFFFFF), Color.White, pc)
-    val fg = lerp(Color(0xE8FFFFFF), TvBgDeep, pc)
-    val scale = 1f + 0.05f * p
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = modifier
-            .zIndex(if (isFocused) 12f else 0f)
-            .scale(scale)
-            .shadow(elevation = (12f * pc).dp, shape = CircleShape, spotColor = Color(0x7738BDF8))
-            .clip(CircleShape)
-            .background(bg, CircleShape)
-            .border(width = if (pc > 0.2f) 1.5.dp else 1.dp, color = rim, shape = CircleShape)
-            .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp)
-    ) {
-        TvCloseIcon(tint = fg, modifier = Modifier.size(12.dp))
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -1157,15 +1049,15 @@ fun TvToolbarPillButton(
     val pc = p.coerceIn(0f, 1f)
     val scale = 1f + 0.052f * p
     val baseBg = when {
-        accent != null -> accent.copy(alpha = 0.20f)
-        primary -> Color(0x3438BDF8)
-        else -> Color(0x1CFFFFFF)
+        accent != null -> accent.copy(alpha = 0.22f)
+        primary -> Color(0x3838BDF8)
+        else -> Color(0x1EFFFFFF)
     }
     val bg = lerp(baseBg, Color.White, pc)
     val baseFg = when {
         primary -> Color.White
         accent != null -> accent
-        else -> Color(0xF2FFFFFF)
+        else -> Color(0xF5FFFFFF)
     }
     val fg = lerp(baseFg, Color(0xFF070A12), pc)
 
@@ -1174,18 +1066,23 @@ fun TvToolbarPillButton(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = modifier
             .zIndex(if (isFocused) 10f else 0f)
-            .scale(scale)
-            .shadow(elevation = (14f * pc).dp, shape = CircleShape, spotColor = Color(0xAA38BDF8))
-            .clip(CircleShape)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = if (pc > 0.05f) 14.dp.toPx() * pc else 0f
+                shape = CircleShape
+                clip = true
+                spotShadowColor = Color(0xAA38BDF8)
+            }
             .background(bg, CircleShape)
             .then(
                 if (pc > 0.2f) Modifier.border(2.dp, TvAccentBlue, CircleShape)
-                else Modifier.border(1.dp, Color(0x20FFFFFF), CircleShape)
+                else Modifier.border(1.dp, TvGlassBorder, CircleShape)
             )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
             .padding(
-                horizontal = if (label.isEmpty() && icon != null) 11.dp else 13.dp,
+                horizontal = if (label.isEmpty() && icon != null) 11.dp else 14.dp,
                 vertical = 8.dp
             )
     ) {
@@ -1201,7 +1098,7 @@ fun TvToolbarPillButton(
             Text(
                 text = label,
                 color = fg,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
@@ -1210,13 +1107,13 @@ fun TvToolbarPillButton(
             Text(
                 text = activeBadge,
                 color = if (isFocused) Color.White else TvAccentBlue,
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(if (isFocused) TvBgDeep.copy(alpha = 0.85f) else Color(0x2A38BDF8))
-                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
             )
         }
     }
@@ -1486,7 +1383,7 @@ fun TvSearchInputBar(
                 Text(
                     text = "按确认键输入",
                     color = accentColor,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(CircleShape)
@@ -1617,14 +1514,15 @@ fun TvMusicIconButton(
         modifier = modifier
             .size(size)
             .zIndex(if (isFocused) 12f else 0f)
-            .scale(scale)
-            .shadow(
-                elevation = (if (pc > 0.05f) 12f * pc else 2f).dp,
-                shape = CircleShape,
-                ambientColor = Color.Black,
-                spotColor = Color(0x66000000)
-            )
-            .clip(CircleShape)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = if (pc > 0.05f) 12.dp.toPx() * pc else 2.dp.toPx()
+                shape = CircleShape
+                clip = true
+                ambientShadowColor = Color.Black
+                spotShadowColor = Color(0x66000000)
+            }
             .background(color = bgColor, shape = CircleShape)
             .border(width = if (pc > 0.2f) 2.dp else 1.dp, color = borderColor, shape = CircleShape)
             .onFocusChanged { isFocused = it.isFocused }
@@ -1639,33 +1537,34 @@ fun TvMusicIconButton(
     }
 }
 
+private val SeekProgressBrush = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF38BDF8), Color(0xFF60A5FA), Color.White)
+)
+
 @Composable
 fun TvImmersiveSeekBar(
-    positionMs: Long,
-    bufferedMs: Long,
-    durationMs: Long,
+    progressStateFlow: StateFlow<PlaybackProgressState>,
     onSeekTo: (Long) -> Unit,
+    onScrubBy: (Long) -> Unit,
     onScrubbing: () -> Unit,
     onCenterClick: () -> Unit,
     formatTime: (Long) -> String,
     modifier: Modifier = Modifier
 ) {
+    val progressState by progressStateFlow.collectAsState()
+    val positionMs = progressState.currentPositionMs
+    val bufferedMs = progressState.bufferedPositionMs
+    val durationMs = progressState.durationMs
+
     var isFocused by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var dragPreviewMs by remember { mutableLongStateOf(positionMs) }
-    var dpadScrubTargetMs by remember { mutableLongStateOf(-1L) }
     var barWidthPx by remember { mutableIntStateOf(1) }
     var lastDpadScrubAt by remember { mutableLongStateOf(0L) }
     var dpadRepeatCount by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(positionMs) {
-        if (!isDragging && android.os.SystemClock.elapsedRealtime() - lastDpadScrubAt > 650L) {
-            dpadScrubTargetMs = -1L
-        }
-    }
-
     val focusAnim = remember { Animatable(0f) }
-    val active = isFocused || isDragging
+    val active = isFocused || isDragging || progressState.previewSeekPositionMs != null
     LaunchedEffect(active) {
         withContext(TvMotionScale) {
             focusAnim.animateTo(
@@ -1676,18 +1575,43 @@ fun TvImmersiveSeekBar(
     }
 
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val displayPosMs = when {
+    val previewTargetMs = when {
         isDragging -> dragPreviewMs
-        dpadScrubTargetMs >= 0L -> dpadScrubTargetMs
-        else -> positionMs
+        progressState.previewSeekPositionMs != null -> progressState.previewSeekPositionMs
+        else -> null
     }
+    val displayPosMs = previewTargetMs ?: positionMs
     val progress = if (durationMs > 0L) (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
     val buffered = if (durationMs > 0L) (bufferedMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
     val f = focusAnim.value
     val trackHeight = (4.5f + 3.5f * f).dp
     val thumbDiameter = (12f + 8f * f).dp
+    val density = LocalDensity.current
 
     Column(modifier = modifier.fillMaxWidth()) {
+        if (previewTargetMs != null && durationMs > 0L) {
+            val pillHalfPx = with(density) { 42.dp.toPx() }
+            val pillX = (barWidthPx * progress - pillHalfPx)
+                .coerceIn(0f, (barWidthPx - pillHalfPx * 2f).coerceAtLeast(0f))
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(pillX.roundToInt(), 0) }
+                    .padding(bottom = 6.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEB0A1224))
+                    .border(1.dp, TvAccentBlue.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = formatTime(previewTargetMs),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
 
         Box(
             contentAlignment = Alignment.CenterStart,
@@ -1714,11 +1638,8 @@ fun TvImmersiveSeekBar(
                                 else -> 10_000L
                             }
                             val delta = if (ev.key == Key.DirectionRight) stepMs else -stepMs
-                            val basePos = if (dpadScrubTargetMs >= 0L) dpadScrubTargetMs else positionMs
-                            val target = (basePos + delta).coerceIn(0L, durationMs)
-                            dpadScrubTargetMs = target
                             onScrubbing()
-                            onSeekTo(target)
+                            onScrubBy(delta)
                             true
                         }
                         Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> {
@@ -1762,7 +1683,6 @@ fun TvImmersiveSeekBar(
                     )
                 }
         ) {
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1784,29 +1704,25 @@ fun TvImmersiveSeekBar(
                         .fillMaxHeight()
                         .fillMaxWidth(progress)
                         .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF38BDF8), Color(0xFF60A5FA), Color.White)
-                            )
-                        )
+                        .background(SeekProgressBrush)
                 )
             }
 
             if (durationMs > 0L) {
-                val thumbHalfPx = with(androidx.compose.ui.platform.LocalDensity.current) { (thumbDiameter / 2).toPx() }
+                val thumbHalfPx = with(density) { (thumbDiameter / 2).toPx() }
                 val thumbX = (barWidthPx * progress - thumbHalfPx)
                     .coerceIn(0f, (barWidthPx - thumbHalfPx * 2f).coerceAtLeast(0f))
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(thumbX.roundToInt(), 0) }
                         .size(thumbDiameter)
-                        .shadow(
-                            elevation = (6f + 10f * f).dp,
-                            shape = CircleShape,
-                            ambientColor = TvAccentBlue,
-                            spotColor = TvAccentBlue
-                        )
-                        .clip(CircleShape)
+                        .graphicsLayer {
+                            shadowElevation = (6f + 10f * f) * density.density
+                            shape = CircleShape
+                            clip = true
+                            ambientShadowColor = TvAccentBlue
+                            spotShadowColor = TvAccentBlue
+                        }
                         .background(Color.White)
                         .border(
                             width = if (active) 2.5.dp else 1.dp,
@@ -1821,12 +1737,22 @@ fun TvImmersiveSeekBar(
 
 @Composable
 fun CinemaSkeletonCard(modifier: Modifier = Modifier) {
-    val t = rememberVSyncSeconds()
-    val pulse = 0.06f + ((sin(t * 3.4f) + 1f) * 0.5f) * 0.08f
+    val infiniteTransition = rememberInfiniteTransition(label = "skeleton_pulse")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.13f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
     Box(
         modifier = modifier
             .clip(Shape16)
-            .background(Color.White.copy(alpha = pulse))
+            .drawBehind {
+                drawRect(Color.White.copy(alpha = pulse))
+            }
     )
 }
 
@@ -1895,9 +1821,10 @@ fun TvToastHud(message: String?) {
                 .graphicsLayer {
                     alpha = p
                     translationY = (1f - p) * -28f
+                    shadowElevation = 16.dp.toPx()
+                    shape = Shape14
+                    clip = true
                 }
-                .shadow(16.dp, Shape14)
-                .clip(Shape14)
                 .background(Color(0xE80C1220))
                 .border(1.dp, Color(0x30FFFFFF), Shape14)
                 .padding(horizontal = 22.dp, vertical = 10.dp)
@@ -1928,8 +1855,11 @@ private fun isBlockedPrivateHost(host: String): Boolean {
 }
 
 private object PosterBitmapCache {
-    private const val MAX_CACHE_KB = 48 * 1024
-    val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB) {
+    private val maxCacheKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 8L)
+        .toInt()
+        .coerceIn(20 * 1024, 48 * 1024)
+
+    val cache = object : LruCache<String, ImageBitmap>(maxCacheKb) {
         override fun sizeOf(key: String, value: ImageBitmap): Int {
             return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L)
                 .toInt()
@@ -1937,9 +1867,41 @@ private object PosterBitmapCache {
         }
     }
     val networkSemaphore = Semaphore(6)
+    val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+    private const val DISK_CACHE_LIMIT_BYTES = 50L * 1024L * 1024L
+    @Volatile
+    private var lastPrunedAtMs = 0L
+
+    fun cacheKey(url: String, maxDim: Int): String = "$url#$maxDim"
+
+    fun diskFile(context: Context, url: String): File {
+        val dir = File(context.applicationContext.cacheDir, "poster_cache")
+        if (!dir.exists()) dir.mkdirs()
+        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return File(dir, "$hex.img")
+    }
+
+    fun maybePruneDiskCache(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastPrunedAtMs < 120_000L) return
+        lastPrunedAtMs = now
+        runCatching {
+            val dir = File(context.applicationContext.cacheDir, "poster_cache")
+            val files = dir.listFiles() ?: return
+            var total = files.sumOf { it.length() }
+            if (total <= DISK_CACHE_LIMIT_BYTES) return
+            files.sortBy { it.lastModified() }
+            for (f in files) {
+                if (total <= DISK_CACHE_LIMIT_BYTES * 3 / 4) break
+                val len = f.length()
+                if (f.delete()) total -= len
+            }
+        }
+    }
 }
 
-private fun decodeScaledPoster(bytes: ByteArray, maxDim: Int = 960): ImageBitmap? {
+private fun decodeScaledPoster(bytes: ByteArray, maxDim: Int = 512): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     val w = bounds.outWidth
@@ -1949,9 +1911,10 @@ private fun decodeScaledPoster(bytes: ByteArray, maxDim: Int = 960): ImageBitmap
     while ((w / sample) > maxDim || (h / sample) > maxDim) {
         sample *= 2
     }
+    val isPng = bounds.outMimeType?.equals("image/png", ignoreCase = true) == true
     val opts = BitmapFactory.Options().apply {
         inSampleSize = sample
-        inPreferredConfig = Bitmap.Config.ARGB_8888
+        inPreferredConfig = if (isPng) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
     }
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }
@@ -1961,13 +1924,16 @@ fun TvPosterImage(
     url: String,
     title: String,
     modifier: Modifier = Modifier,
+    maxDim: Int = 512,
     contentScale: ContentScale = ContentScale.Crop,
     showFallbackText: Boolean = true
 ) {
-    var bitmap by remember(url) { mutableStateOf(PosterBitmapCache.cache.get(url)) }
-    val fadeAnim = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
+    val context = LocalContext.current
+    val memKey = remember(url, maxDim) { PosterBitmapCache.cacheKey(url, maxDim) }
+    var bitmap by remember(memKey) { mutableStateOf(PosterBitmapCache.cache.get(memKey)) }
+    val fadeAnim = remember(memKey) { Animatable(if (bitmap != null) 1f else 0f) }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(memKey) {
         if (bitmap != null) {
             fadeAnim.snapTo(1f)
             return@LaunchedEffect
@@ -1975,61 +1941,95 @@ fun TvPosterImage(
         if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
             return@LaunchedEffect
         }
-        val loaded = withContext(Dispatchers.IO) {
-            PosterBitmapCache.networkSemaphore.withPermit {
-                runCatching {
-                    var currentUrl = url
-                    var decoded: ImageBitmap? = null
-                    for (hop in 0 until 4) {
-                        val parsed = URL(currentUrl)
-                        val proto = parsed.protocol.lowercase()
-                        if (proto != "http" && proto != "https") break
-                        val host = parsed.host
-                        if (host.isNullOrBlank() || isBlockedPrivateHost(host)) break
-                        val conn = (parsed.openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 4500
-                            readTimeout = 5500
-                            instanceFollowRedirects = false
-                            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
+        val existingDeferred = PosterBitmapCache.inFlight[memKey]
+        val loaded = if (existingDeferred != null) {
+            existingDeferred.await()
+        } else {
+            val created = CompletableDeferred<ImageBitmap?>()
+            val race = PosterBitmapCache.inFlight.putIfAbsent(memKey, created)
+            if (race != null) {
+                race.await()
+            } else {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        // 1. Check disk cache first for instant cold-start hit
+                        val diskFile = runCatching { PosterBitmapCache.diskFile(context, url) }.getOrNull()
+                        if (diskFile != null && diskFile.exists() && diskFile.length() > 0L) {
+                            val diskBmp = runCatching {
+                                diskFile.setLastModified(System.currentTimeMillis())
+                                decodeScaledPoster(diskFile.readBytes(), maxDim)
+                            }.getOrNull()
+                            if (diskBmp != null) return@withContext diskBmp
                         }
-                        try {
-                            val code = conn.responseCode
-                            if (code in listOf(301, 302, 303, 307, 308)) {
-                                val loc = conn.getHeaderField("Location")?.trim()
-                                if (loc.isNullOrBlank()) break
-                                currentUrl = URL(parsed, loc).toString()
-                                continue
-                            }
-                            if (code in 200..299) {
-                                val maxBytes = 6 * 1024 * 1024
-                                val bytes = conn.inputStream.use { input ->
-                                    val out = ByteArrayOutputStream()
-                                    val buf = ByteArray(8192)
-                                    var total = 0
-                                    while (true) {
-                                        val n = input.read(buf)
-                                        if (n <= 0) break
-                                        total += n
-                                        if (total > maxBytes) return@use null
-                                        out.write(buf, 0, n)
+
+                        // 2. Network fetch under bounded semaphore
+                        PosterBitmapCache.networkSemaphore.withPermit {
+                            runCatching {
+                                var currentUrl = url
+                                var decoded: ImageBitmap? = null
+                                for (hop in 0 until 4) {
+                                    val parsed = URL(currentUrl)
+                                    val proto = parsed.protocol.lowercase()
+                                    if (proto != "http" && proto != "https") break
+                                    val host = parsed.host
+                                    if (host.isNullOrBlank() || isBlockedPrivateHost(host)) break
+                                    val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                                        connectTimeout = 4500
+                                        readTimeout = 5500
+                                        instanceFollowRedirects = false
+                                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
                                     }
-                                    out.toByteArray()
+                                    try {
+                                        val code = conn.responseCode
+                                        if (code in listOf(301, 302, 303, 307, 308)) {
+                                            val loc = conn.getHeaderField("Location")?.trim()
+                                            if (loc.isNullOrBlank()) break
+                                            currentUrl = URL(parsed, loc).toString()
+                                            continue
+                                        }
+                                        if (code in 200..299) {
+                                            val maxBytes = 6 * 1024 * 1024
+                                            val bytes = conn.inputStream.use { input ->
+                                                val out = ByteArrayOutputStream()
+                                                val buf = ByteArray(8192)
+                                                var total = 0
+                                                while (true) {
+                                                    val n = input.read(buf)
+                                                    if (n <= 0) break
+                                                    total += n
+                                                    if (total > maxBytes) return@use null
+                                                    out.write(buf, 0, n)
+                                                }
+                                                out.toByteArray()
+                                            }
+                                            if (bytes != null && bytes.isNotEmpty()) {
+                                                decoded = decodeScaledPoster(bytes, maxDim)
+                                                if (decoded != null && diskFile != null) {
+                                                    runCatching {
+                                                        diskFile.writeBytes(bytes)
+                                                        PosterBitmapCache.maybePruneDiskCache(context)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        break
+                                    } finally {
+                                        conn.disconnect()
+                                    }
                                 }
-                                if (bytes != null && bytes.isNotEmpty()) {
-                                    decoded = decodeScaledPoster(bytes)
-                                }
-                            }
-                            break
-                        } finally {
-                            conn.disconnect()
+                                decoded
+                            }.getOrNull()
                         }
                     }
-                    decoded
-                }.getOrNull()
+                    created.complete(result)
+                    result
+                } finally {
+                    PosterBitmapCache.inFlight.remove(memKey, created)
+                }
             }
         }
         if (loaded != null) {
-            PosterBitmapCache.cache.put(url, loaded)
+            PosterBitmapCache.cache.put(memKey, loaded)
             bitmap = loaded
             withContext(TvMotionScale) {
                 fadeAnim.animateTo(1f, tween(200))
@@ -2047,10 +2047,10 @@ fun TvPosterImage(
                 bitmap = bmp,
                 contentDescription = title,
                 contentScale = contentScale,
-                filterQuality = FilterQuality.High,
+                filterQuality = FilterQuality.Medium,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(fadeAnim.value)
+                    .graphicsLayer { alpha = fadeAnim.value }
             )
         } else if (showFallbackText) {
             Text(
@@ -2082,10 +2082,30 @@ fun ChildLockScreen(
         }
     }
 
-    val t = rememberVSyncSeconds()
-    val breath = (sin(t * 1.4f) + 1f) * 0.5f
-    val twinkle = t * 1.5f
-    val zzzFloat = (t / 3.0f) % 1f
+    val infiniteTransition = rememberInfiniteTransition(label = "child_lock_sleep")
+    val animCycle = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "child_lock_cycle"
+    )
+    val starPositions = remember {
+        listOf(
+            Triple(0.08f, 0.14f, 4.5f), Triple(0.16f, 0.28f, 3.2f), Triple(0.24f, 0.11f, 5.2f),
+            Triple(0.35f, 0.22f, 3.6f), Triple(0.48f, 0.09f, 4.0f), Triple(0.62f, 0.18f, 3.8f),
+            Triple(0.73f, 0.12f, 5.0f), Triple(0.86f, 0.24f, 4.2f), Triple(0.92f, 0.13f, 3.5f),
+            Triple(0.12f, 0.62f, 3.8f), Triple(0.22f, 0.78f, 4.4f), Triple(0.80f, 0.66f, 4.6f),
+            Triple(0.89f, 0.79f, 3.6f), Triple(0.68f, 0.84f, 3.2f), Triple(0.30f, 0.86f, 3.5f)
+        )
+    }
+    val blanketPath = remember { Path() }
+    val eyeStroke = remember { Stroke(width = 4.5f, cap = StrokeCap.Round) }
+    val blanketBrush = remember {
+        Brush.linearGradient(colors = listOf(Color(0xFF60A5FA), Color(0xFF818CF8)))
+    }
 
     Box(
         modifier = Modifier
@@ -2100,13 +2120,7 @@ fun ChildLockScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val starPositions = listOf(
-                Triple(0.08f, 0.14f, 4.5f), Triple(0.16f, 0.28f, 3.2f), Triple(0.24f, 0.11f, 5.2f),
-                Triple(0.35f, 0.22f, 3.6f), Triple(0.48f, 0.09f, 4.0f), Triple(0.62f, 0.18f, 3.8f),
-                Triple(0.73f, 0.12f, 5.0f), Triple(0.86f, 0.24f, 4.2f), Triple(0.92f, 0.13f, 3.5f),
-                Triple(0.12f, 0.62f, 3.8f), Triple(0.22f, 0.78f, 4.4f), Triple(0.80f, 0.66f, 4.6f),
-                Triple(0.89f, 0.79f, 3.6f), Triple(0.68f, 0.84f, 3.2f), Triple(0.30f, 0.86f, 3.5f)
-            )
+            val twinkle = animCycle.value * (2f * PI.toFloat())
             starPositions.forEachIndexed { idx, (fx, fy, r) ->
                 val a = (0.35f + 0.65f * ((sin(twinkle + idx * 0.9f) + 1f) * 0.5f)).coerceIn(0.2f, 1f)
                 drawCircle(
@@ -2152,6 +2166,7 @@ fun ChildLockScreen(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.54f
+                        val breath = (sin(animCycle.value * (2f * PI.toFloat())) + 1f) * 0.5f
                         val breathDy = (breath - 0.5f) * 8f
 
                         drawCircle(
@@ -2189,7 +2204,6 @@ fun ChildLockScreen(
                             size = Size(18f, 12f)
                         )
 
-                        val eyeStroke = Stroke(width = 4.5f, cap = StrokeCap.Round)
                         drawArc(
                             color = Color(0xFF4A2E1B),
                             startAngle = 20f,
@@ -2220,19 +2234,13 @@ fun ChildLockScreen(
                             size = Size(22f, 13f)
                         )
 
-                        val blanketPath = Path().apply {
-                            moveTo(cx - 88f, cy + 56f)
-                            quadraticTo(cx, cy + 8f + breathDy, cx + 88f, cy + 56f)
-                            lineTo(cx + 88f, cy + 84f)
-                            quadraticTo(cx, cy + 96f, cx - 88f, cy + 84f)
-                            close()
-                        }
-                        drawPath(
-                            path = blanketPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF60A5FA), Color(0xFF818CF8))
-                            )
-                        )
+                        blanketPath.reset()
+                        blanketPath.moveTo(cx - 88f, cy + 56f)
+                        blanketPath.quadraticTo(cx, cy + 8f + breathDy, cx + 88f, cy + 56f)
+                        blanketPath.lineTo(cx + 88f, cy + 84f)
+                        blanketPath.quadraticTo(cx, cy + 96f, cx - 88f, cy + 84f)
+                        blanketPath.close()
+                        drawPath(path = blanketPath, brush = blanketBrush)
 
                         drawCircle(bearBrown, radius = 15f, center = Offset(cx - 36f, cy + 36f + breathDy))
                         drawCircle(bearBrown, radius = 15f, center = Offset(cx + 36f, cy + 36f + breathDy))
@@ -2240,21 +2248,31 @@ fun ChildLockScreen(
 
                     Text(
                         text = "Z",
-                        color = Color(0xFFFDE68A).copy(alpha = (1f - zzzFloat).coerceIn(0.15f, 0.95f)),
+                        color = Color(0xFFFDE68A),
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = (42f - zzzFloat * 24f).dp, end = 24.dp)
+                            .padding(top = 42.dp, end = 24.dp)
+                            .graphicsLayer {
+                                val zzz = animCycle.value
+                                alpha = (1f - zzz).coerceIn(0.15f, 0.95f)
+                                translationY = -zzz * 24f * density
+                            }
                     )
                     Text(
                         text = "z",
-                        color = Color(0xFFBAE6FD).copy(alpha = (0.4f + cos(zzzFloat * 6.28f) * 0.4f).coerceIn(0.2f, 0.95f)),
+                        color = Color(0xFFBAE6FD),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = (66f - zzzFloat * 16f).dp, end = 48.dp)
+                            .padding(top = 66.dp, end = 48.dp)
+                            .graphicsLayer {
+                                val zzz = animCycle.value
+                                alpha = (0.4f + cos(zzz * 6.28f) * 0.4f).coerceIn(0.2f, 0.95f)
+                                translationY = -zzz * 16f * density
+                            }
                     )
                 }
 
@@ -2302,9 +2320,9 @@ fun ChildLockScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (wrongHint) "密码不正确，默认密码为 1234" else "使用遥控器方向键输入 4 位密码",
+                        text = if (wrongHint) "密码不正确，请重试（可在设置中修改或查看）" else "使用遥控器方向键输入 4 位密码",
                         color = if (wrongHint) Color(0xFFFCA5A5) else TvTextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 13.sp
                     )
 
                     Spacer(Modifier.height(18.dp))

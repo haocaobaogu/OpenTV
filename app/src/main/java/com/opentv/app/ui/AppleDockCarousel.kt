@@ -1,14 +1,15 @@
 package com.opentv.app.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -65,33 +67,34 @@ data class AppleDockSpec(
 )
 
 val LiveAppleDockSpec = AppleDockSpec(
-    scale0 = 1.38f, scale1 = 1.03f, scale2 = 0.94f, scale3 = 0.88f,
-    lift0Dp = -18f, lift1Dp = -5f, lift2Dp = -1f, lift3Dp = 0f,
-    push1Dp = 32f, push2Dp = 20f, push3Dp = 12f,
-    alpha0 = 1f, alpha1 = 0.86f, alpha2 = 0.70f, alpha3 = 0.54f
+    scale0 = 1.055f, scale1 = 1f, scale2 = 1f, scale3 = 1f,
+    lift0Dp = -3f, lift1Dp = 0f, lift2Dp = 0f, lift3Dp = 0f,
+    push1Dp = 0f, push2Dp = 0f, push3Dp = 0f,
+    alpha0 = 1f, alpha1 = 0.88f, alpha2 = 0.85f, alpha3 = 0.82f
 )
 
 val VodAppleDockSpec = AppleDockSpec(
-    scale0 = 1.32f, scale1 = 0.93f, scale2 = 0.85f, scale3 = 0.79f,
-    lift0Dp = -14f, lift1Dp = -2f, lift2Dp = 0f, lift3Dp = 0f,
-    push1Dp = 28f, push2Dp = 16f, push3Dp = 10f,
-    alpha0 = 1f, alpha1 = 0.78f, alpha2 = 0.60f, alpha3 = 0.44f
+    scale0 = 1.06f, scale1 = 1f, scale2 = 1f, scale3 = 1f,
+    lift0Dp = -4f, lift1Dp = 0f, lift2Dp = 0f, lift3Dp = 0f,
+    push1Dp = 0f, push2Dp = 0f, push3Dp = 0f,
+    alpha0 = 1f, alpha1 = 0.90f, alpha2 = 0.86f, alpha3 = 0.82f
 )
 
 val FmAppleDockSpec = AppleDockSpec(
-    scale0 = 1.42f, scale1 = 1.03f, scale2 = 0.93f, scale3 = 0.86f,
-    lift0Dp = -20f, lift1Dp = -6f, lift2Dp = -2f, lift3Dp = 0f,
-    push1Dp = 32f, push2Dp = 20f, push3Dp = 12f,
-    alpha0 = 1f, alpha1 = 0.86f, alpha2 = 0.70f, alpha3 = 0.52f
+    scale0 = 1.06f, scale1 = 1f, scale2 = 1f, scale3 = 1f,
+    lift0Dp = -4f, lift1Dp = 0f, lift2Dp = 0f, lift3Dp = 0f,
+    push1Dp = 0f, push2Dp = 0f, push3Dp = 0f,
+    alpha0 = 1f, alpha1 = 0.88f, alpha2 = 0.84f, alpha3 = 0.80f
 )
 
 private val AppleDockSpring = spring<Float>(
-    dampingRatio = 0.90f,
-    stiffness = 380f,
+    dampingRatio = 0.94f,
+    stiffness = 300f,
     visibilityThreshold = 0.001f
 )
 
-private const val DOCK_VISIBLE_RADIUS = 5
+private const val RAIL_TRAILING_SLOTS = 9
+private const val RAIL_LEADING_SLOTS = 1
 
 private fun dockSmoothstep(t: Float): Float {
     val c = t.coerceIn(0f, 1f)
@@ -117,11 +120,11 @@ private fun wrapDockIndex(slot: Int, count: Int, looping: Boolean): Int {
 }
 
 /**
- * Pure GPU, zero-LazyRow Apple macOS-style Dock carousel engineered for locked 60fps on Android 9+ TVs.
+ * Pure GPU, zero-LazyRow editorial Cinema Rail engineered for locked 60fps on Android TVs.
  *
- * Uses a single focusable container and a fixed 11-slot virtualized pool driven by one continuous
- * [Animatable] scroll position evaluated strictly inside [Modifier.graphicsLayer] (zero per-frame
- * Compose recompositions and zero per-card animation coroutines).
+ * Renders a uniform, left-anchored horizontal stream of equal-sized cards (Apple TV+ / Max /
+ * YouTube TV style) driven by one continuous [Animatable] evaluated strictly inside
+ * [Modifier.graphicsLayer] with zero per-frame recompositions.
  */
 @Composable
 fun <T> AppleDockCarousel(
@@ -130,7 +133,8 @@ fun <T> AppleDockCarousel(
     cardWidth: Dp,
     cardHeight: Dp,
     stageHeight: Dp,
-    overlapDp: Dp,
+    startPadding: Dp = 36.dp,
+    itemSpacing: Dp = 16.dp,
     spec: AppleDockSpec,
     looping: Boolean,
     itemKey: (T) -> Any,
@@ -138,15 +142,15 @@ fun <T> AppleDockCarousel(
     onActivate: (index: Int, item: T) -> Unit,
     onDockFocusChanged: (Boolean) -> Unit = {},
     onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
-    bottomPadding: Dp = 14.dp,
     modifier: Modifier = Modifier,
     itemContent: @Composable BoxScope.(item: T, index: Int, isActive: Boolean, isDockFocused: Boolean) -> Unit
 ) {
     if (items.isEmpty()) return
 
     val n = items.size
-    val isLooping = looping && n >= 3
+    val isLooping = looping && n >= 5
     val safeInitial = selectedIndex.coerceIn(0, n - 1)
     val baseSlot = if (isLooping) 100_000 else 0
 
@@ -159,16 +163,28 @@ fun <T> AppleDockCarousel(
     var lastSettledIndex by remember(n, isLooping) { mutableIntStateOf(-1) }
     var lastListKey by remember(n, isLooping) { mutableStateOf(itemKey(items.first())) }
     var isDockFocused by remember { mutableStateOf(false) }
+    val focusAnim = remember { Animatable(0f) }
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val stridePx = with(density) { (cardWidth - overlapDp).toPx() }
+    val stridePx = with(density) { (cardWidth + itemSpacing).toPx() }
+    val startPadPx = with(density) { startPadding.toPx() }
 
     val latestItems by rememberUpdatedState(items)
     val latestOnSelectSettled by rememberUpdatedState(onSelectSettled)
     val latestOnActivate by rememberUpdatedState(onActivate)
     val latestOnDockFocusChanged by rememberUpdatedState(onDockFocusChanged)
     val latestOnMoveUp by rememberUpdatedState(onMoveUp)
+    val latestOnMoveDown by rememberUpdatedState(onMoveDown)
+
+    LaunchedEffect(isDockFocused) {
+        withContext(TvMotionScale) {
+            focusAnim.animateTo(
+                targetValue = if (isDockFocused) 1f else 0f,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     // Sync external selection/category changes without fighting active D-pad navigation
     val firstKey = itemKey(items.first())
@@ -184,7 +200,6 @@ fun <T> AppleDockCarousel(
             return@LaunchedEffect
         }
         if (safeTarget == lastSettledIndex) {
-            // Ignore echo from our own onSelectSettled callback during rapid D-pad navigation
             return@LaunchedEffect
         }
         val curReal = wrapDockIndex(targetSlot, n, isLooping)
@@ -202,9 +217,9 @@ fun <T> AppleDockCarousel(
         }
     }
 
-    // Debounce Hero / ViewModel updates during rapid D-pad holds so Dock glides at locked 60fps
+    // Debounce Hero / ViewModel updates during rapid D-pad holds so Rail glides at locked 60fps
     LaunchedEffect(targetSlot, n, isLooping) {
-        delay(100L)
+        delay(95L)
         val curItems = latestItems
         if (curItems.isEmpty()) return@LaunchedEffect
         val realIdx = wrapDockIndex(targetSlot, curItems.size, isLooping)
@@ -221,12 +236,19 @@ fun <T> AppleDockCarousel(
         }
     }
 
+    val maxNonLoopCam = (n - 4).coerceAtLeast(0)
     val centerSlot by remember(scrollPos) {
         derivedStateOf { scrollPos.value.roundToInt() }
     }
+    val cameraCenterSlot by remember(scrollPos, isLooping, maxNonLoopCam) {
+        derivedStateOf {
+            if (isLooping) scrollPos.value.roundToInt()
+            else scrollPos.value.roundToInt().coerceIn(0, maxNonLoopCam)
+        }
+    }
 
     Box(
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .fillMaxWidth()
             .height(stageHeight)
@@ -258,7 +280,15 @@ fun <T> AppleDockCarousel(
                         }
                         true
                     }
-                    Key.DirectionDown -> true
+                    Key.DirectionDown -> {
+                        val handler = latestOnMoveDown
+                        if (handler != null) {
+                            handler()
+                            true
+                        } else {
+                            true
+                        }
+                    }
                     Key.DirectionUp -> {
                         val handler = latestOnMoveUp
                         if (handler != null) {
@@ -273,48 +303,58 @@ fun <T> AppleDockCarousel(
             }
             .focusable()
     ) {
-        val minSlot = if (isLooping) centerSlot - DOCK_VISIBLE_RADIUS else (centerSlot - DOCK_VISIBLE_RADIUS).coerceAtLeast(0)
-        val maxSlot = if (isLooping) centerSlot + DOCK_VISIBLE_RADIUS else (centerSlot + DOCK_VISIBLE_RADIUS).coerceAtMost(n - 1)
+        val minSlot = if (isLooping) cameraCenterSlot - RAIL_LEADING_SLOTS else (cameraCenterSlot - RAIL_LEADING_SLOTS).coerceAtLeast(0)
+        val maxSlot = if (isLooping) cameraCenterSlot + RAIL_TRAILING_SLOTS else (cameraCenterSlot + RAIL_TRAILING_SLOTS).coerceAtMost(n - 1)
 
         for (slotIdx in minSlot..maxSlot) {
             key(slotIdx) {
                 val realIdx = wrapDockIndex(slotIdx, n, isLooping)
                 val item = items[realIdx]
                 val isActive = slotIdx == centerSlot
-                val zOrder = 100f - abs(slotIdx - centerSlot) * 10f
+                val zOrder = if (isActive) 10f else 1f
 
                 Box(
-                    contentAlignment = Alignment.BottomCenter,
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .padding(bottom = bottomPadding)
                         .zIndex(zOrder)
                         .width(cardWidth)
                         .height(cardHeight)
                         .graphicsLayer {
-                            val rel = slotIdx - scrollPos.value
-                            val absRel = abs(rel)
-                            val scale = sampleAppleDockCurve(absRel, spec.scale0, spec.scale1, spec.scale2, spec.scale3)
-                            val liftDp = sampleAppleDockCurve(absRel, spec.lift0Dp, spec.lift1Dp, spec.lift2Dp, spec.lift3Dp)
-                            val pushMagDp = sampleAppleDockCurve(absRel, 0f, spec.push1Dp, spec.push2Dp, spec.push3Dp)
-                            val pushSignedDp = when {
-                                rel < -0.0001f -> -pushMagDp
-                                rel > 0.0001f -> pushMagDp
-                                else -> 0f
+                            val fp = focusAnim.value
+                            val camPos = if (isLooping) {
+                                scrollPos.value
+                            } else {
+                                scrollPos.value.coerceIn(0f, maxNonLoopCam.toFloat())
                             }
-                            val baseAlpha = sampleAppleDockCurve(absRel, spec.alpha0, spec.alpha1, spec.alpha2, spec.alpha3)
-                            val edgeFade = if (absRel > 3.6f) {
-                                (1f - (absRel - 3.6f) / 1.1f).coerceIn(0f, 1f)
+                            val camRel = slotIdx - camPos
+                            val absFocusRel = abs(slotIdx - scrollPos.value)
+
+                            val rawScale = sampleAppleDockCurve(absFocusRel, spec.scale0, spec.scale1, spec.scale2, spec.scale3)
+                            val scale = 1f + (rawScale - 1f) * fp
+                            val liftDp = sampleAppleDockCurve(absFocusRel, spec.lift0Dp, spec.lift1Dp, spec.lift2Dp, spec.lift3Dp) * fp
+                            val baseAlpha = sampleAppleDockCurve(absFocusRel, spec.alpha0, spec.alpha1, spec.alpha2, spec.alpha3)
+                            val effectiveAlpha = if (isDockFocused || fp > 0.05f) {
+                                baseAlpha
+                            } else {
+                                dockLerp(0.84f, baseAlpha, fp)
+                            }
+                            val leftFade = if (camRel < -0.10f) {
+                                (1f - (-camRel - 0.10f) / 0.72f).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                            val rightFade = if (camRel > 7.6f) {
+                                (1f - (camRel - 7.6f) / 1.2f).coerceIn(0f, 1f)
                             } else {
                                 1f
                             }
 
-                            val densityPx = this.density
-                            translationX = rel * stridePx + pushSignedDp * densityPx
-                            translationY = liftDp * densityPx
+                            translationX = startPadPx + camRel * stridePx
+                            translationY = liftDp * this.density
                             scaleX = scale
                             scaleY = scale
-                            alpha = baseAlpha * edgeFade
-                            transformOrigin = TransformOrigin(0.5f, 1.0f)
+                            alpha = effectiveAlpha * leftFade * rightFade
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
                         }
                         .pointerInput(slotIdx, n) {
                             detectTapGestures {

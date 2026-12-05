@@ -12,6 +12,7 @@ import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodAggregatedGroup
 import com.opentv.app.model.VodCategory
 import com.opentv.app.model.VodEpisode
+import com.opentv.app.model.VodFavoriteRecord
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPageResult
 import com.opentv.app.model.VodSite
@@ -576,6 +577,38 @@ class OpenTvRepository(context: Context) {
             }
         }
 
+        fun deduplicateVodHistory(records: List<VodWatchRecord>): List<VodWatchRecord> {
+            if (records.size <= 1) return records.take(20)
+            val sorted = records.sortedByDescending { it.updatedAt }
+            val merged = LinkedHashMap<String, VodWatchRecord>()
+            for (r in sorted) {
+                val key = normalizeVodTitle(r.title).ifBlank { r.itemId }
+                val existing = merged[key]
+                if (existing == null) {
+                    merged[key] = r
+                } else if (existing.posterUrl.isBlank() && r.posterUrl.isNotBlank()) {
+                    merged[key] = existing.copy(posterUrl = r.posterUrl)
+                }
+            }
+            return merged.values.take(20)
+        }
+
+        fun deduplicateVodFavorites(records: List<VodFavoriteRecord>): List<VodFavoriteRecord> {
+            if (records.size <= 1) return records.take(60)
+            val sorted = records.sortedByDescending { it.savedAt }
+            val merged = LinkedHashMap<String, VodFavoriteRecord>()
+            for (r in sorted) {
+                val key = normalizeVodTitle(r.title).ifBlank { r.itemId }
+                val existing = merged[key]
+                if (existing == null) {
+                    merged[key] = r
+                } else if (existing.posterUrl.isBlank() && r.posterUrl.isNotBlank()) {
+                    merged[key] = existing.copy(posterUrl = r.posterUrl)
+                }
+            }
+            return merged.values.take(60)
+        }
+
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
 
         val GITHUB_UPDATE_PROXY_PREFIXES = listOf(
@@ -1020,13 +1053,13 @@ class OpenTvRepository(context: Context) {
                     )
                 )
             }
-            list.sortedByDescending { it.updatedAt }.take(20)
+            deduplicateVodHistory(list)
         }.getOrDefault(emptyList())
     }
 
     fun saveVodHistory(records: List<VodWatchRecord>) {
         val arr = JSONArray()
-        records.take(20).forEach { r ->
+        deduplicateVodHistory(records).forEach { r ->
             arr.put(JSONObject().apply {
                 put("itemId", r.itemId)
                 put("title", r.title)
@@ -1045,6 +1078,56 @@ class OpenTvRepository(context: Context) {
 
     fun clearVodHistory() {
         prefs.edit().remove("vod_history_json").apply()
+    }
+
+    fun loadVodFavorites(): List<VodFavoriteRecord> {
+        val raw = prefs.getString("vod_favorites_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<VodFavoriteRecord>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("itemId", "")
+                val title = o.optString("title", "")
+                if (id.isBlank() || title.isBlank()) continue
+                list.add(
+                    VodFavoriteRecord(
+                        itemId = id,
+                        title = title,
+                        siteId = o.optString("siteId", ""),
+                        siteName = o.optString("siteName", ""),
+                        posterUrl = o.optString("posterUrl", ""),
+                        typeName = o.optString("typeName", ""),
+                        year = o.optString("year", ""),
+                        remarks = o.optString("remarks", ""),
+                        savedAt = o.optLong("savedAt", 0L)
+                    )
+                )
+            }
+            deduplicateVodFavorites(list)
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveVodFavorites(records: List<VodFavoriteRecord>) {
+        val arr = JSONArray()
+        deduplicateVodFavorites(records).forEach { r ->
+            arr.put(JSONObject().apply {
+                put("itemId", r.itemId)
+                put("title", r.title)
+                put("siteId", r.siteId)
+                put("siteName", r.siteName)
+                put("posterUrl", r.posterUrl)
+                put("typeName", r.typeName)
+                put("year", r.year)
+                put("remarks", r.remarks)
+                put("savedAt", r.savedAt)
+            })
+        }
+        prefs.edit().putString("vod_favorites_json", arr.toString()).apply()
+    }
+
+    fun clearVodFavorites() {
+        prefs.edit().remove("vod_favorites_json").apply()
     }
 
     fun loadSearchHistory(): List<String> {

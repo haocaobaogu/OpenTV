@@ -202,15 +202,13 @@ class MainActivity : ComponentActivity() {
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            viewModel.playerController.seekBy(-15_000L)
-                            viewModel.revealOsd()
-                            viewModel.showToast("快退 15 秒")
+                            viewModel.playerController.scrubBy(-15_000L)
+                            viewModel.revealOsd(4500L)
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            viewModel.playerController.seekBy(15_000L)
-                            viewModel.revealOsd()
-                            viewModel.showToast("快进 15 秒")
+                            viewModel.playerController.scrubBy(15_000L)
+                            viewModel.revealOsd(4500L)
                             return true
                         }
                         KeyEvent.KEYCODE_MENU -> {
@@ -223,20 +221,14 @@ class MainActivity : ComponentActivity() {
                         when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_LEFT -> {
                                 val stepMs = if (event.repeatCount >= 4) -30_000L else -15_000L
-                                viewModel.playerController.seekBy(stepMs)
+                                viewModel.playerController.scrubBy(stepMs)
                                 viewModel.revealOsd(4500L)
-                                if (event.repeatCount == 0 || event.repeatCount % 3 == 0) {
-                                    viewModel.showToast("快退 ${-stepMs / 1000L} 秒")
-                                }
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                                 val stepMs = if (event.repeatCount >= 4) 30_000L else 15_000L
-                                viewModel.playerController.seekBy(stepMs)
+                                viewModel.playerController.scrubBy(stepMs)
                                 viewModel.revealOsd(4500L)
-                                if (event.repeatCount == 0 || event.repeatCount % 3 == 0) {
-                                    viewModel.showToast("快进 ${stepMs / 1000L} 秒")
-                                }
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_DOWN -> {

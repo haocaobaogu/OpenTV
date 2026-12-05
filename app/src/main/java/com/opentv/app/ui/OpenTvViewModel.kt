@@ -21,6 +21,7 @@ import com.opentv.app.model.SubtitleSearchItem
 import com.opentv.app.model.SubtitleStyleSettings
 import com.opentv.app.model.UpdateInfo
 import com.opentv.app.model.VodCategory
+import com.opentv.app.model.VodFavoriteRecord
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.model.VodSite
@@ -87,6 +88,7 @@ data class OpenTvUiState(
     val isSearchingVodVariants: Boolean = false,
     val activeVodEpisodeIdx: Int = 0,
     val vodHistory: List<VodWatchRecord> = emptyList(),
+    val vodFavorites: List<VodFavoriteRecord> = emptyList(),
     val isFullscreenVod: Boolean = false,
     val isVodToolbarFocused: Boolean = false,
     val activeVodPanel: VodPlayerPanel = VodPlayerPanel.NONE,
@@ -143,6 +145,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     val playerState: StateFlow<PlayerUiState> = playerController.state
 
+    private val _fmSleepRemainingSec = MutableStateFlow(0)
+    val fmSleepRemainingSec: StateFlow<Int> = _fmSleepRemainingSec.asStateFlow()
+
     private var toastJob: Job? = null
     private var osdHideJob: Job? = null
     private var zapDebounceJob: Job? = null
@@ -172,6 +177,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val savedPin = repo.loadChildLockPin()
         val savedLastCh = repo.loadLastLiveChannelId()
         val savedVodHistory = repo.loadVodHistory()
+        val savedVodFavorites = repo.loadVodFavorites()
         val savedSearchHistory = repo.loadSearchHistory()
         val disabledVodIds = repo.loadDisabledVodSiteIds()
 
@@ -198,10 +204,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 fmFavoriteIds = savedFmFavs,
                 lastWatchedChannelId = savedLastCh,
                 vodHistory = savedVodHistory,
+                vodFavorites = savedVodFavorites,
                 recentSearches = savedSearchHistory,
-                childLock = ChildLockState(pin = savedPin),
-                diagnostics = TvDiagnostics.collectDiagnostics()
+                childLock = ChildLockState(pin = savedPin)
             )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val diag = TvDiagnostics.collectDiagnostics()
+            _uiState.update { it.copy(diagnostics = diag) }
         }
 
         syncLiveChannels(silent = true)
@@ -525,8 +536,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncingLive = true) }
 
-            val cached = repo.loadCachedLiveChannels()
-            val cachedAt = repo.liveCacheTimestampMs()
+            val (cached, cachedAt, hasDefaultSourceCached) = withContext(Dispatchers.IO) {
+                val ch = repo.loadCachedLiveChannels()
+                val at = repo.liveCacheTimestampMs()
+                val hasDef = repo.loadCachedLiveSources().any {
+                    it.id == OpenTvRepository.DEFAULT_LIVE_SOURCE_ID && it.lastCount > 0
+                } && ch.size <= 10_000
+                Triple(ch, at, hasDef)
+            }
             val cacheFresh = cached.isNotEmpty() && !OpenTvRepository.isCacheStaleForSchedule(cachedAt)
             if (cached.isNotEmpty() && _uiState.value.channels.isEmpty()) {
                 val availableCats = buildAvailableCategories(cached, _uiState.value.favoriteChannelIds)
@@ -548,9 +565,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
-            val hasDefaultSourceCached = repo.loadCachedLiveSources().any {
-                it.id == OpenTvRepository.DEFAULT_LIVE_SOURCE_ID && it.lastCount > 0
-            } && cached.size <= 10_000
             if (!force && cacheFresh && hasDefaultSourceCached) {
                 _uiState.update { it.copy(isSyncingLive = false) }
                 return@launch
@@ -560,12 +574,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             val declared = if (force || !sourcesFresh) {
                 repo.fetchNiubihuLiveSourcesPublic(force = force)
             } else emptyList()
-            val resolvedSources = if (declared.isNotEmpty()) {
-                repo.saveCachedLiveSources(declared)
-                val disabled = repo.loadDisabledLiveSourceIds()
-                declared.map { it.copy(enabled = it.id !in disabled) }
-            } else {
-                repo.loadLiveSources()
+            val resolvedSources = withContext(Dispatchers.IO) {
+                if (declared.isNotEmpty()) {
+                    repo.saveCachedLiveSources(declared)
+                    val disabled = repo.loadDisabledLiveSourceIds()
+                    declared.map { it.copy(enabled = it.id !in disabled) }
+                } else {
+                    repo.loadLiveSources()
+                }
             }
             if (resolvedSources.isEmpty()) {
                 _uiState.update { it.copy(isSyncingLive = false) }
@@ -581,8 +597,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 if (!silent) showToast("直播源拉取失败，已保留本地缓存")
                 return@launch
             }
-            repo.saveCachedLiveChannels(channels)
-            repo.saveCachedLiveSources(updatedSources)
+            withContext(Dispatchers.IO) {
+                repo.saveCachedLiveChannels(channels)
+                repo.saveCachedLiveSources(updatedSources)
+            }
             val streamCount = updatedSources.filter { it.enabled }.sumOf { it.lastCount }
             val fetchedAt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
                 .format(java.util.Date())
@@ -617,22 +635,23 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun syncVodSites(force: Boolean = false, silent: Boolean = true) {
         if (_uiState.value.isSyncingVod) return
-        val cached = repo.loadCachedVodSites()
-        val cacheFresh = cached.isNotEmpty() &&
-            !OpenTvRepository.isCacheStaleForSchedule(repo.vodCacheTimestampMs())
-        if (!force && cacheFresh) {
-            TvDiagnostics.log(
-                "VOD_CACHE",
-                "Hit: ${cached.size} sites, age=${repo.vodCacheAgeMs() / 60000L}min"
-            )
-            return
-        }
 
         viewModelScope.launch {
+            val cached = withContext(Dispatchers.IO) { repo.loadCachedVodSites() }
+            val cacheFresh = cached.isNotEmpty() &&
+                !OpenTvRepository.isCacheStaleForSchedule(repo.vodCacheTimestampMs())
+            if (!force && cacheFresh) {
+                TvDiagnostics.log(
+                    "VOD_CACHE",
+                    "Hit: ${cached.size} sites, age=${repo.vodCacheAgeMs() / 60000L}min"
+                )
+                return@launch
+            }
+
             _uiState.update { it.copy(isSyncingVod = true) }
             val fastSites = repo.fetchNiubihuVodSitesFast(force = force)
             if (fastSites.isNotEmpty()) {
-                val disabled = repo.loadDisabledVodSiteIds()
+                val disabled = withContext(Dispatchers.IO) { repo.loadDisabledVodSiteIds() }
                 // Preserve any previously known latency rankings for instant ordering
                 val cachedLatency = cached.associate { it.id to it.latencyMs }
                 val preRanked = fastSites
@@ -665,8 +684,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 vodProbeJob = viewModelScope.launch {
                     val probed = repo.probeAndRankVodSites(fastSites)
                     if (probed.isNotEmpty()) {
-                        repo.saveCachedVodSites(probed)
-                        val latestDisabled = repo.loadDisabledVodSiteIds()
+                        val latestDisabled = withContext(Dispatchers.IO) {
+                            repo.saveCachedVodSites(probed)
+                            repo.loadDisabledVodSiteIds()
+                        }
                         val mergedRanked = mergeVodSites(cloudSites = probed, disabledVodIds = latestDisabled)
                         val cur = _uiState.value
                         val keepActive = mergedRanked.find { it.id == cur.activeVodSiteId && it.enabled }
@@ -835,7 +856,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val target = list[nextIdx]
         val routeIdx = preferredLiveRouteIdx(target)
 
-        repo.saveLastLiveChannelId(target.id)
         _uiState.update {
             it.copy(
                 activeLiveChannel = target,
@@ -849,6 +869,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         zapDebounceJob?.cancel()
         zapDebounceJob = viewModelScope.launch {
             delay(120L)
+            withContext(Dispatchers.IO) {
+                repo.saveLastLiveChannelId(target.id)
+            }
             val url = target.routes.getOrNull(routeIdx) ?: target.routes.firstOrNull() ?: return@launch
             loadedLiveUrl = url
             playerController.play(
@@ -1114,7 +1137,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
             bySite.values.toList()
         }
-        val savedEp = st.vodHistory.find { it.itemId == item.id }?.episodeIdx ?: 0
+        val savedEp = findVodHistory(item)?.episodeIdx ?: 0
         val safeEp = savedEp.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
         failedVodSiteIds.clear()
         item.episodes.getOrNull(safeEp)?.url?.let { epUrl ->
@@ -1132,7 +1155,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun switchVodDetailVariant(variant: VodItem) {
         val st = _uiState.value
-        val savedEp = st.vodHistory.find { it.itemId == variant.id }?.episodeIdx ?: st.activeVodEpisodeIdx
+        val savedEp = findVodHistory(variant)?.episodeIdx ?: st.activeVodEpisodeIdx
         val safeEp = savedEp.coerceIn(0, (variant.episodes.size - 1).coerceAtLeast(0))
         _uiState.update {
             it.copy(
@@ -1154,7 +1177,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         saveCurrentVodProgress()
         val safeIdx = epIdx.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
         val ep = item.episodes.getOrNull(safeIdx) ?: return
-        val existingRecord = _uiState.value.vodHistory.find { it.itemId == item.id }
+        val existingRecord = findVodHistory(item)
         val resumePos = if (
             resumeFromHistory &&
             existingRecord != null &&
@@ -1232,20 +1255,29 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             while (true) {
                 delay(5000L)
                 if (!_uiState.value.isFullscreenVod) break
-                saveCurrentVodProgress()
+                saveCurrentVodProgress(updateUiState = false)
             }
         }
     }
 
-    private fun saveCurrentVodProgress() {
+    private fun saveCurrentVodProgress(updateUiState: Boolean = true) {
         val st = _uiState.value
         val item = st.selectedVodItem ?: return
         if (!st.isFullscreenVod) return
         val ep = item.episodes.getOrNull(st.activeVodEpisodeIdx) ?: return
-        val ps = playerState.value
+        val ps = playerController.progressState.value
         if (ps.currentPositionMs > 3_000L) {
-            recordVodHistory(item, st.activeVodEpisodeIdx, ep.name, ps.currentPositionMs, ps.durationMs)
+            recordVodHistory(item, st.activeVodEpisodeIdx, ep.name, ps.currentPositionMs, ps.durationMs, updateUiState = updateUiState)
         }
+    }
+
+    private fun findVodHistory(item: VodItem): VodWatchRecord? {
+        val hist = _uiState.value.vodHistory
+        val exact = hist.find { it.itemId == item.id }
+        if (exact != null) return exact
+        val key = OpenTvRepository.normalizeVodTitle(item.title)
+        if (key.isEmpty()) return null
+        return hist.find { OpenTvRepository.normalizeVodTitle(it.title) == key }
     }
 
     private fun recordVodHistory(
@@ -1253,7 +1285,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         epIdx: Int,
         epName: String,
         posMs: Long,
-        durMs: Long
+        durMs: Long,
+        updateUiState: Boolean = true
     ) {
         val record = VodWatchRecord(
             itemId = item.id,
@@ -1267,9 +1300,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             durationMs = durMs,
             updatedAt = System.currentTimeMillis()
         )
-        val next = (listOf(record) + _uiState.value.vodHistory.filterNot { it.itemId == item.id }).take(20)
-        repo.saveVodHistory(next)
-        _uiState.update { it.copy(vodHistory = next) }
+        val next = OpenTvRepository.deduplicateVodHistory(listOf(record) + _uiState.value.vodHistory)
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.saveVodHistory(next)
+        }
+        if (updateUiState) {
+            _uiState.update { it.copy(vodHistory = next) }
+        }
     }
 
     fun openVodPanel(panel: VodPlayerPanel) {
@@ -1343,7 +1380,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             showToast("「${variant.siteName}」暂无可播剧集")
             return
         }
-        val currentPos = playerState.value.currentPositionMs.coerceAtLeast(0L)
+        val progressSnapshot = playerController.progressState.value
+        val currentPos = progressSnapshot.currentPositionMs.coerceAtLeast(0L)
         val targetEpIdx = st.activeVodEpisodeIdx.coerceIn(0, variant.episodes.lastIndex)
         val ep = variant.episodes[targetEpIdx]
         backExitGuard.reset()
@@ -1356,7 +1394,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isVodToolbarFocused = false
             )
         }
-        recordVodHistory(variant, targetEpIdx, ep.name, currentPos, playerState.value.durationMs)
+        recordVodHistory(variant, targetEpIdx, ep.name, currentPos, progressSnapshot.durationMs)
         playerController.play(
             url = ep.url,
             isLive = false,
@@ -1635,6 +1673,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopFm() {
         fmSleepJob?.cancel()
+        _fmSleepRemainingSec.value = 0
         playerController.stop()
         _uiState.update {
             it.copy(
@@ -1661,22 +1700,126 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         showToast(if (added) "已收藏 ${station.name}" else "已取消收藏 ${station.name}")
     }
 
+    fun toggleVodFavorite(item: VodItem) {
+        val current = _uiState.value.vodFavorites
+        val key = OpenTvRepository.normalizeVodTitle(item.title)
+        val matchesItem = { r: VodFavoriteRecord ->
+            r.itemId == item.id || (key.isNotEmpty() && OpenTvRepository.normalizeVodTitle(r.title) == key)
+        }
+        val exists = current.any(matchesItem)
+        val next = if (exists) {
+            current.filterNot(matchesItem)
+        } else {
+            val record = VodFavoriteRecord(
+                itemId = item.id,
+                title = item.title,
+                siteId = item.siteId,
+                siteName = item.siteName,
+                posterUrl = item.posterUrl,
+                typeName = item.typeName,
+                year = item.year,
+                remarks = item.remarks,
+                savedAt = System.currentTimeMillis()
+            )
+            OpenTvRepository.deduplicateVodFavorites(listOf(record) + current)
+        }
+        viewModelScope.launch(Dispatchers.IO) { repo.saveVodFavorites(next) }
+        _uiState.update { it.copy(vodFavorites = next) }
+        showToast(if (!exists) "已收藏《${item.title}》" else "已取消收藏《${item.title}》")
+    }
+
+    fun playFavoriteLiveChannel(channel: LiveChannel) {
+        backExitGuard.reset()
+        zapDebounceJob?.cancel()
+        val safeIdx = preferredLiveRouteIdx(channel)
+        val url = channel.routes.getOrNull(safeIdx) ?: return
+        loadedLiveUrl = url
+        viewModelScope.launch(Dispatchers.IO) { repo.saveLastLiveChannelId(channel.id) }
+        _uiState.update { st ->
+            val nextCategory = if (st.selectedCategory == "全部" || st.selectedCategory == "我的收藏" || channel.category == st.selectedCategory) {
+                st.selectedCategory
+            } else {
+                "全部"
+            }
+            st.copy(
+                activeTab = NavTab.LIVE,
+                isNavRailOpen = false,
+                focusedRailTab = NavTab.LIVE,
+                selectedCategory = nextCategory,
+                activeLiveChannel = channel,
+                previewLiveChannelId = channel.id,
+                lastWatchedChannelId = channel.id,
+                activeLiveRouteIdx = safeIdx,
+                isFullscreenLive = false,
+                isFullscreenVod = false,
+                selectedVodItem = null,
+                selectedVodVariants = emptyList(),
+                isVodSearchOpen = false,
+                isVodSourcePickerOpen = false,
+                contentFocusRequestToken = st.contentFocusRequestToken + 1
+            )
+        }
+        playerController.play(
+            url = url,
+            isLive = true,
+            highestQuality = _uiState.value.settings.highestQuality,
+            playbackRate = 1.0f
+        )
+        showToast("正在直播：${channel.name}")
+    }
+
+    fun playFavoriteVod(record: VodFavoriteRecord) {
+        selectTab(NavTab.VOD)
+        val favKey = OpenTvRepository.normalizeVodTitle(record.title)
+        val historyEp = _uiState.value.vodHistory.find {
+            it.itemId == record.itemId || (favKey.isNotEmpty() && OpenTvRepository.normalizeVodTitle(it.title) == favKey)
+        }?.episodeIdx ?: 0
+        val loaded = _uiState.value.vodItems.find { it.id == record.itemId }
+        if (loaded != null) {
+            _uiState.update { it.copy(spotlightVodId = loaded.id) }
+            playVodEpisode(loaded, historyEp, resumeFromHistory = true)
+            return
+        }
+        viewModelScope.launch {
+            showToast("正在前往点播播放《${record.title}》...")
+            val sites = _uiState.value.vodSites.sortedByDescending { it.id == record.siteId }
+            val res = repo.searchVod(sites, record.title, page = 1)
+            val matched = res.items.find { it.id == record.itemId }
+                ?: res.items.find { it.title == record.title }
+                ?: res.items.firstOrNull()
+            if (matched != null) {
+                _uiState.update { it.copy(spotlightVodId = matched.id) }
+                playVodEpisode(matched, historyEp, resumeFromHistory = true)
+            } else {
+                showToast("暂未找到《${record.title}》可用片源，可在点播中手动搜索")
+            }
+        }
+    }
+
+    fun playFavoriteFmStation(station: FmStation) {
+        selectTab(NavTab.FM)
+        _uiState.update { it.copy(fmCategory = "全部") }
+        playFmStation(station, routeIdx = 0)
+    }
+
     fun setFmSleepTimer(minutes: Int) {
         fmSleepJob?.cancel()
         if (minutes <= 0) {
+            _fmSleepRemainingSec.value = 0
             _uiState.update { it.copy(fmSleepMinutes = 0, fmSleepRemainingSec = 0) }
             showToast("已关闭 FM 定时助眠")
             return
         }
         val totalSec = minutes * 60
-        _uiState.update { it.copy(fmSleepMinutes = minutes, fmSleepRemainingSec = totalSec) }
+        _fmSleepRemainingSec.value = totalSec
+        _uiState.update { it.copy(fmSleepMinutes = minutes, fmSleepRemainingSec = 0) }
         showToast("已开启 FM 定时关机：${minutes} 分钟后自动停止")
         fmSleepJob = viewModelScope.launch {
             var remaining = totalSec
             while (remaining > 0) {
                 delay(1000L)
                 remaining -= 1
-                _uiState.update { it.copy(fmSleepRemainingSec = remaining) }
+                _fmSleepRemainingSec.value = remaining
             }
             stopFm()
             showToast("定时助眠时间到，已自动关闭 FM 电台")
@@ -1864,7 +2007,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshDiagnostics() {
-        _uiState.update { it.copy(diagnostics = TvDiagnostics.collectDiagnostics()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val diag = TvDiagnostics.collectDiagnostics()
+            _uiState.update { it.copy(diagnostics = diag) }
+        }
     }
 
     fun exitFullscreenPlayer() {
