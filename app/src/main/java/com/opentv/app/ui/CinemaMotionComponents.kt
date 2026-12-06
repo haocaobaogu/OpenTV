@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -100,6 +101,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -480,58 +482,54 @@ fun CinemaFluidSpinner(
     accentColor: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "fluid_spinner")
-    val phaseAnim by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinner_phase"
-    )
+    val phaseAnim by rememberTvMotionPhase(active = true, periodMs = 1250L)
 
     Box(
         modifier = modifier
             .size(size)
             .drawWithCache {
-                val strokePx = this.size.minDimension * 0.068f
+                val strokePx = this.size.minDimension * 0.078f
                 val inset = strokePx * 1.4f
                 val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
-                val innerInset = this.size.minDimension * 0.28f
+                val innerInset = this.size.minDimension * 0.27f
                 val innerSize = Size(this.size.width - innerInset * 2f, this.size.height - innerInset * 2f)
                 val outerStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-                val trackStroke = Stroke(width = strokePx * 0.9f)
-                val innerStroke = Stroke(width = strokePx * 0.55f, cap = StrokeCap.Round)
-                val sweepBrush = Brush.sweepGradient(
+                val trackStroke = Stroke(width = strokePx * 0.72f)
+                val innerStroke = Stroke(width = strokePx * 0.62f, cap = StrokeCap.Round)
+                val cometBrush = Brush.sweepGradient(
                     0.0f to Color.Transparent,
-                    0.35f to accentColor.copy(alpha = 0.48f),
-                    0.75f to Color(0xFFDCEEFF),
+                    0.28f to Color(0x5538BDF8),
+                    0.68f to Color(0xFF60A5FA),
+                    1.0f to Color.White
+                )
+                val innerBrush = Brush.sweepGradient(
+                    0.0f to Color.Transparent,
+                    0.45f to Color(0x882DD4BF),
                     1.0f to accentColor
                 )
                 val centerOffset = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
                 val auraBrush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
+                    colors = listOf(Color(0x5538BDF8), Color(0x1860A5FA), Color.Transparent),
                     center = centerOffset,
-                    radius = this.size.minDimension * 0.72f
+                    radius = this.size.minDimension * 0.78f
                 )
 
                 onDrawBehind {
-                    val phase = phaseAnim
-                    val outerRotation = phase * 360f
-                    val sweepWave = (sin(phase * (2f * PI.toFloat())) + 1f) * 0.5f
-                    val sweepAngle = 64f + sweepWave * 175f
-                    val innerRotation = 360f - phase * 240f
-                    val auraScale = 0.6f + sweepWave * 0.4f
+                    val normPhase = (phaseAnim / (2f * PI.toFloat())).coerceIn(0f, 1f)
+                    val outerRotation = normPhase * 360f
+                    val sweepWave = (sin(phaseAnim) + 1f) * 0.5f
+                    val sweepAngle = 82f + sweepWave * 140f
+                    val innerRotation = 360f - normPhase * 540f
+                    val auraScale = 0.58f + sweepWave * 0.42f
 
                     drawCircle(
                         brush = auraBrush,
-                        radius = this.size.minDimension * 0.72f,
+                        radius = this.size.minDimension * 0.78f,
                         alpha = auraScale
                     )
 
                     drawArc(
-                        color = accentColor.copy(alpha = 0.16f),
+                        color = accentColor.copy(alpha = 0.14f),
                         startAngle = 0f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -542,7 +540,7 @@ fun CinemaFluidSpinner(
 
                     rotate(degrees = outerRotation, pivot = center) {
                         drawArc(
-                            brush = sweepBrush,
+                            brush = cometBrush,
                             startAngle = 0f,
                             sweepAngle = sweepAngle,
                             useCenter = false,
@@ -554,9 +552,9 @@ fun CinemaFluidSpinner(
 
                     rotate(degrees = innerRotation, pivot = center) {
                         drawArc(
-                            color = accentColor.copy(alpha = 0.40f),
+                            brush = innerBrush,
                             startAngle = 0f,
-                            sweepAngle = 86f,
+                            sweepAngle = 112f,
                             useCenter = false,
                             topLeft = Offset(innerInset, innerInset),
                             size = innerSize,
@@ -575,7 +573,7 @@ private fun readAppRxBytes(): Long {
 }
 
 private fun formatNetworkSpeed(bytesPerSec: Long): String = when {
-    bytesPerSec < 0L -> "正在测速..."
+    bytesPerSec < 0L -> "测速中..."
     bytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / (1024.0 * 1024.0))
     bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
     bytesPerSec > 0L -> "$bytesPerSec B/s"
@@ -594,129 +592,171 @@ fun CinemaBufferingOverlay(
         withContext(TvMotionScale) {
             visibilityAnim.animateTo(
                 targetValue = if (visible) 1f else 0f,
-                animationSpec = tween(durationMillis = if (visible) 220 else 180)
+                animationSpec = tween(durationMillis = if (visible) 200 else 160)
             )
         }
     }
 
     var speedBytesPerSec by remember { mutableLongStateOf(-1L) }
+    var stalledSamples by remember { mutableIntStateOf(0) }
+    var speedSamples by remember { mutableStateOf(FloatArray(8) { 0.14f }) }
+
     LaunchedEffect(visible) {
         if (!visible) {
             speedBytesPerSec = -1L
+            stalledSamples = 0
+            speedSamples = FloatArray(8) { 0.14f }
             return@LaunchedEffect
         }
-        var lastBytes = readAppRxBytes()
+        var emaSpeed = -1.0
+        var lastBytes = withContext(Dispatchers.IO) { readAppRxBytes() }
         var lastTimeMs = SystemClock.elapsedRealtime()
         while (true) {
-            delay(750L)
-            val nowBytes = readAppRxBytes()
+            delay(500L)
+            val nowBytes = withContext(Dispatchers.IO) { readAppRxBytes() }
             val nowTimeMs = SystemClock.elapsedRealtime()
             val dtMs = (nowTimeMs - lastTimeMs).coerceAtLeast(1L)
             val deltaBytes = (nowBytes - lastBytes).coerceAtLeast(0L)
-            speedBytesPerSec = (deltaBytes * 1000L) / dtMs
+            val instantSpeed = (deltaBytes * 1000L) / dtMs
             lastBytes = nowBytes
             lastTimeMs = nowTimeMs
+
+            emaSpeed = if (emaSpeed < 0.0) {
+                instantSpeed.toDouble()
+            } else {
+                emaSpeed * 0.45 + instantSpeed * 0.55
+            }
+            val smoothed = emaSpeed.roundToInt().toLong().coerceAtLeast(0L)
+            speedBytesPerSec = smoothed
+            stalledSamples = if (instantSpeed == 0L) stalledSamples + 1 else 0
+
+            // Normalize log-like scale against 3.5 MB/s for clean 8-bar sparkline
+            val barNorm = (smoothed.toFloat() / (3.5f * 1024f * 1024f)).coerceIn(0.08f, 1.0f)
+            val shifted = FloatArray(8)
+            for (i in 0 until 7) {
+                shifted[i] = speedSamples[i + 1]
+            }
+            shifted[7] = barNorm
+            speedSamples = shifted
         }
     }
 
     val alphaVal = visibilityAnim.value
     if (alphaVal <= 0.01f) return
 
-    val isStalled = speedBytesPerSec == 0L
-    val speedColor = when {
-        speedBytesPerSec < 0L -> Color(0xCCBAE6FD)
-        isStalled -> TvAccentAmber
-        else -> TvAccentBlue
+    val isStalled = speedBytesPerSec >= 0L && stalledSamples >= 5
+    val telemetryColor = when {
+        speedBytesPerSec < 0L -> Color(0xFF93C5FD)
+        isStalled || speedBytesPerSec < 100L * 1024L -> Color(0xFFF59E0B)
+        speedBytesPerSec >= 800L * 1024L -> Color(0xFF34D399)
+        else -> Color(0xFF38BDF8)
+    }
+
+    val textShadow = Shadow(
+        color = Color(0xDD000000),
+        offset = Offset(0f, 1.8f),
+        blurRadius = 10f
+    )
+    val stateLabel = if (isStalled) "信号波动" else if (isLive) "正在缓冲" else "高速加载"
+    val subLine = buildString {
+        append(stateLabel)
+        val cleanSub = subtitle.trim()
+        if (cleanSub.isNotEmpty()) {
+            append(" · ")
+            append(cleanSub)
+        }
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                alpha = alphaVal
-                val s = 0.94f + 0.06f * alphaVal
-                scaleX = s
-                scaleY = s
-            },
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 24.dp)
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = alphaVal
+                    val s = 0.93f + 0.07f * alphaVal
+                    scaleX = s
+                    scaleY = s
+                }
+                .padding(horizontal = 24.dp)
         ) {
-            CinemaFluidSpinner(size = 48.dp, accentColor = Color.White)
+            CinemaFluidSpinner(size = 52.dp, accentColor = Color.White)
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             Text(
                 text = title.ifBlank { "正在连接频道" },
                 style = TextStyle(
                     color = Color.White,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.4.sp,
-                    shadow = Shadow(
-                        color = Color(0xCC000000),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 10f
-                    )
+                    letterSpacing = 0.3.sp,
+                    shadow = textShadow
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
 
-            val statusLine = buildString {
-                append(if (isLive) "正在缓冲高清直播流" else "正在加载高清视频流")
-                if (subtitle.isNotBlank()) {
-                    append(" · ")
-                    append(subtitle)
-                }
-            }
             Text(
-                text = statusLine,
+                text = subLine,
                 style = TextStyle(
-                    color = Color(0xCCFFFFFF),
-                    fontSize = 13.sp,
-                    shadow = Shadow(
-                        color = Color(0xCC000000),
-                        offset = Offset(0f, 1f),
-                        blurRadius = 8f
-                    )
+                    color = if (isStalled) telemetryColor else Color(0xDCE2E8F0),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    shadow = textShadow
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xB80A111E))
-                    .border(
-                        width = 0.8.dp,
-                        color = speedColor.copy(alpha = 0.45f),
-                        shape = CircleShape
-                    )
-                    .padding(horizontal = 13.dp, vertical = 5.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(speedColor)
+                        .background(telemetryColor)
                 )
                 Text(
-                    text = "实时网速  ${formatNetworkSpeed(speedBytesPerSec)}",
-                    color = speedColor,
-                    fontSize = 12.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold
+                    text = formatNetworkSpeed(speedBytesPerSec),
+                    style = TextStyle(
+                        color = telemetryColor,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        shadow = textShadow
+                    )
                 )
+                // Bare 8-bar live throughput sparkline
+                Canvas(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(14.dp)
+                ) {
+                    val barCount = speedSamples.size
+                    val gap = 2.dp.toPx()
+                    val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2.dp.toPx())
+                    for (i in 0 until barCount) {
+                        val v = speedSamples[i].coerceIn(0.12f, 1.0f)
+                        val h = (size.height * v).coerceAtLeast(2.5.dp.toPx())
+                        val x = i * (barW + gap)
+                        val fade = 0.42f + (i.toFloat() / (barCount - 1)) * 0.58f
+                        drawRoundRect(
+                            color = telemetryColor.copy(alpha = fade),
+                            topLeft = Offset(x, size.height - h),
+                            size = Size(barW, h),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        )
+                    }
+                }
             }
         }
     }

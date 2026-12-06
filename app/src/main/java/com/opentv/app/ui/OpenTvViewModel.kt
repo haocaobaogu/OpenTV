@@ -960,7 +960,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun playLiveChannel(channel: LiveChannel, routeIdx: Int = -1) {
+    fun playLiveChannel(
+        channel: LiveChannel,
+        routeIdx: Int = -1,
+        keepDrawerOpen: Boolean = false
+    ) {
         backExitGuard.reset()
         zapDebounceJob?.cancel()
         val resolvedIdx = if (routeIdx >= 0) routeIdx else preferredLiveRouteIdx(channel)
@@ -983,7 +987,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isLiveToolbarFocused = false,
                 isLiveSearchOpen = false,
                 liveSearchQuery = "",
-                showLiveDrawer = false,
+                showLiveDrawer = if (keepDrawerOpen) it.showLiveDrawer else false,
                 showLiveMenu = false,
                 activeVodPanel = VodPlayerPanel.NONE
             )
@@ -2746,7 +2750,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 if (nextIdx != null) {
                     if (st.isFullscreenLive) {
                         showToast("线路 ${st.activeLiveRouteIdx + 1} 不可用，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
-                        playLiveChannel(ch, nextIdx)
+                        playLiveChannel(ch, nextIdx, keepDrawerOpen = true)
                     } else {
                         previewLiveInLobby(ch, nextIdx)
                     }
