@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.opentv.app.data.TvDiagnostics
 import com.opentv.app.model.VodPlayerPanel
+import com.opentv.app.ui.HoldFavoriteEndResult
 import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
 import java.io.File
@@ -24,6 +25,9 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val viewModel: OpenTvViewModel by viewModels()
+    private var okHoldCaptured = false
+    private var okDownEventCopy: KeyEvent? = null
+    private var replayingShortOk = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +125,66 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (replayingShortOk) {
+            return super.dispatchKeyEvent(event)
+        }
+
+        val isOkKey = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+        if (isOkKey && event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount == 0 && viewModel.hasHoldFavoriteTarget()) {
+                okHoldCaptured = true
+                okDownEventCopy = KeyEvent(event)
+                viewModel.beginHoldFavorite()
+                return true
+            }
+            if (event.repeatCount > 0 && okHoldCaptured) {
+                return true
+            }
+        }
+
+        if (isOkKey && event.action == KeyEvent.ACTION_UP && okHoldCaptured) {
+            okHoldCaptured = false
+            val savedDown = okDownEventCopy
+            okDownEventCopy = null
+            val res = viewModel.endHoldFavorite()
+            val canceled = (event.flags and KeyEvent.FLAG_CANCELED) != 0
+            if (canceled || res != HoldFavoriteEndResult.SHORT_PRESS) {
+                return true
+            }
+            val st = viewModel.uiState.value
+            val pState = viewModel.playerState.value
+            val hasOverlayBlockingShortcuts =
+                st.childLock.isLocked ||
+                    st.showChildLockModal ||
+                    st.showExitConfirmDialog ||
+                    pState.errorMessage != null
+            if (!hasOverlayBlockingShortcuts) {
+                if (st.isFullscreenLive && !st.showLiveDrawer && !st.showLiveMenu && !st.isLiveToolbarFocused) {
+                    viewModel.toggleLiveDrawer()
+                    return true
+                }
+                if (st.isFullscreenVod && st.activeVodPanel == VodPlayerPanel.NONE && !st.isVodToolbarFocused) {
+                    if (viewModel.playerController.commitPendingScrub()) {
+                        viewModel.revealOsd(4000L)
+                    } else {
+                        viewModel.toggleVodPlayPauseWithFeedback()
+                    }
+                    return true
+                }
+            }
+            replayingShortOk = true
+            try {
+                if (savedDown != null) super.dispatchKeyEvent(savedDown)
+                super.dispatchKeyEvent(event)
+            } finally {
+                replayingShortOk = false
+            }
+            return true
+        }
+
         if (event.action == KeyEvent.ACTION_DOWN) {
 
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount > 0) {
@@ -135,33 +199,14 @@ class MainActivity : ComponentActivity() {
                     pState.errorMessage != null
 
             if (!hasOverlayBlockingShortcuts) {
-                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.isVodSourcePickerOpen) {
+                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.isVodSourcePickerOpen && !st.isVodSearchOpen && !st.isFmSearchOpen && !st.isLiveSearchOpen) {
                     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                        if (st.isNavRailOpen) viewModel.closeNavRail(focusContent = true) else viewModel.openNavRail()
+                        if (st.isTopNavFocused) viewModel.returnFocusToContent() else viewModel.requestTopNavFocus()
                         return true
                     }
-                    if (st.isNavRailOpen) {
-                        when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP -> {
-                                viewModel.moveNavRailFocus(-1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                viewModel.moveNavRailFocus(1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                viewModel.confirmNavRailSelection()
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                viewModel.closeNavRail(focusContent = true)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                return true
-                            }
-                        }
+                    if (event.keyCode == KeyEvent.KEYCODE_SEARCH) {
+                        viewModel.openContextualSearch()
+                        return true
                     }
                 }
                 if (st.isFullscreenLive) {
@@ -197,38 +242,37 @@ class MainActivity : ComponentActivity() {
 
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            viewModel.playerController.togglePlayPause()
-                            viewModel.revealOsd()
+                            viewModel.toggleVodPlayPauseWithFeedback()
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_REWIND -> {
                             viewModel.playerController.scrubBy(-15_000L)
-                            viewModel.revealOsd(4500L)
+                            viewModel.revealOsd(4200L)
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                             viewModel.playerController.scrubBy(15_000L)
-                            viewModel.revealOsd(4500L)
+                            viewModel.revealOsd(4200L)
                             return true
                         }
                         KeyEvent.KEYCODE_MENU -> {
-                            viewModel.openVodEpisodeDrawer()
+                            viewModel.openVodPanel(VodPlayerPanel.SOURCES)
                             return true
                         }
                     }
 
                     if (!st.isVodToolbarFocused) {
                         when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                val stepMs = if (event.repeatCount >= 4) -30_000L else -15_000L
-                                viewModel.playerController.scrubBy(stepMs)
-                                viewModel.revealOsd(4500L)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                val stepMs = if (event.repeatCount >= 4) 30_000L else 15_000L
-                                viewModel.playerController.scrubBy(stepMs)
-                                viewModel.revealOsd(4500L)
+                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                val stepMs = when {
+                                    event.repeatCount >= 12 -> 90_000L
+                                    event.repeatCount >= 7 -> 45_000L
+                                    event.repeatCount >= 3 -> 20_000L
+                                    else -> 10_000L
+                                }
+                                val signedStep = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) stepMs else -stepMs
+                                viewModel.playerController.scrubBy(signedStep)
+                                viewModel.revealOsd(4000L)
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -236,26 +280,31 @@ class MainActivity : ComponentActivity() {
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_UP -> {
-                                viewModel.openVodEpisodeDrawer()
+                                if ((st.selectedVodItem?.episodes?.size ?: 0) > 1) {
+                                    viewModel.openVodEpisodeDrawer()
+                                } else {
+                                    viewModel.openVodPanel(VodPlayerPanel.SOURCES)
+                                }
                                 return true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                viewModel.playerController.togglePlayPause()
-                                viewModel.revealOsd(4500L)
+                                if (viewModel.playerController.commitPendingScrub()) {
+                                    viewModel.revealOsd(4000L)
+                                } else {
+                                    viewModel.toggleVodPlayPauseWithFeedback()
+                                }
                                 return true
                             }
                         }
                     } else {
                         when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP -> {
-                                viewModel.blurVodToolbar()
-                                viewModel.revealOsd(3500L)
-                                return true
-                            }
+                            KeyEvent.KEYCODE_DPAD_UP,
+                            KeyEvent.KEYCODE_DPAD_DOWN,
                             KeyEvent.KEYCODE_DPAD_LEFT,
                             KeyEvent.KEYCODE_DPAD_RIGHT,
-                            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                viewModel.revealOsd(8000L)
+                            KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_ENTER -> {
+                                viewModel.revealOsd(7500L)
                             }
                         }
                     }
@@ -267,6 +316,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (okHoldCaptured) {
+            okHoldCaptured = false
+            okDownEventCopy = null
+            viewModel.endHoldFavorite()
+        }
         viewModel.playerController.pause()
     }
 

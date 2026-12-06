@@ -3,6 +3,7 @@ package com.opentv.app.player
 import android.app.ActivityManager
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -61,7 +62,8 @@ data class PlaybackProgressState(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
-    val previewSeekPositionMs: Long? = null
+    val previewSeekPositionMs: Long? = null,
+    val scrubDeltaMs: Long = 0L
 )
 
 @OptIn(UnstableApi::class)
@@ -70,7 +72,7 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(10_000, 30_000, 1_500, 3_500)
+        .setBufferDurationsMs(12_000, 32_000, 1_200, 2_800)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -78,15 +80,15 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
     private val vodControl = if (memoryClassMb <= 128) {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(22_000, 55_000, 2_000, 4_500)
-            .setBackBuffer(15_000, true)
+            .setBufferDurationsMs(25_000, 65_000, 1_200, 3_000)
+            .setBackBuffer(18_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     } else {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(30_000, 90_000, 2_000, 5_000)
-            .setBackBuffer(15_000, true)
+            .setBufferDurationsMs(35_000, 120_000, 1_200, 3_000)
+            .setBackBuffer(25_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     }
@@ -219,22 +221,40 @@ class TvPlayerController(
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(5_000)
         .setReadTimeoutMs(12_000)
-        .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
+        .setDefaultRequestProperties(
+            mapOf(
+                "Connection" to "keep-alive",
+                "Accept" to "*/*",
+                "Accept-Encoding" to "identity"
+            )
+        )
         .setUserAgent(defaultUserAgent)
 
     private val vodHttpFactory = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(8_000)
         .setReadTimeoutMs(22_000)
-        .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
+        .setDefaultRequestProperties(
+            mapOf(
+                "Connection" to "keep-alive",
+                "Accept" to "*/*",
+                "Accept-Encoding" to "identity"
+            )
+        )
         .setUserAgent(defaultUserAgent)
 
     private val liveHlsMediaSourceFactory = HlsMediaSource.Factory(liveHttpFactory)
         .setAllowChunklessPreparation(true)
+        .setTimestampAdjusterInitializationTimeoutMs(5_000L)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
+
+    private val vodHlsPlaylistParserFactory = AdFilteringHlsPlaylistParserFactory { count, secs ->
+        TvDiagnostics.log("AD_FILTER", "Stripped $count ad segments (${"%.1f".format(secs)}s)")
+    }
 
     private val vodHlsMediaSourceFactory = HlsMediaSource.Factory(vodHttpFactory)
         .setAllowChunklessPreparation(true)
+        .setPlaylistParserFactory(vodHlsPlaylistParserFactory)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     private val liveDefaultMediaSourceFactory = DefaultMediaSourceFactory(context.applicationContext)
@@ -264,6 +284,7 @@ class TvPlayerController(
     private var lastRenderedFrameCount: Int = -1
     private var lastPlayRequest: PlayRequest? = null
     private var pendingScrubTargetMs: Long? = null
+    private var scrubOriginPositionMs: Long? = null
     private var behindLiveRecoveryCount: Int = 0
     private var lastBehindLiveRecoveryMs: Long = 0L
 
@@ -276,9 +297,9 @@ class TvPlayerController(
     val exoPlayer: ExoPlayer
 
     private fun stallTimeoutMs(): Long = when (currentMode) {
-        PlaybackMode.LIVE -> 9_000L
-        PlaybackMode.FM -> 8_000L
-        PlaybackMode.VOD -> 22_000L
+        PlaybackMode.LIVE -> 7_000L
+        PlaybackMode.FM -> 7_500L
+        PlaybackMode.VOD -> 18_000L
     }
 
     private val stallWatchdog = Runnable {
@@ -294,10 +315,7 @@ class TvPlayerController(
     }
 
     private val scrubCommitRunnable = Runnable {
-        val target = pendingScrubTargetMs ?: return@Runnable
-        pendingScrubTargetMs = null
-        exoPlayer.seekTo(target)
-        _progressState.update { it.copy(currentPositionMs = target, previewSeekPositionMs = null) }
+        commitPendingScrub()
     }
 
     private val videoFreezeWatchdog = object : Runnable {
@@ -360,7 +378,7 @@ class TvPlayerController(
                     )
                 }
             }
-            mainHandler.postDelayed(this, 500L)
+            mainHandler.postDelayed(this, 300L)
         }
     }
 
@@ -369,6 +387,11 @@ class TvPlayerController(
         val renderersFactory = DefaultRenderersFactory(appCtx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    forceEnableMediaCodecAsynchronousQueueing()
+                }
+            }
             .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 val infos = MediaCodecSelector.DEFAULT.getDecoderInfos(
                     mimeType,
@@ -728,8 +751,11 @@ class TvPlayerController(
             if (mode != PlaybackMode.VOD) {
                 hlsBuilder.setLiveConfiguration(
                     MediaItem.LiveConfiguration.Builder()
-                        .setMinPlaybackSpeed(0.97f)
-                        .setMaxPlaybackSpeed(1.03f)
+                        .setTargetOffsetMs(4_000L)
+                        .setMinOffsetMs(2_000L)
+                        .setMaxOffsetMs(14_000L)
+                        .setMinPlaybackSpeed(0.96f)
+                        .setMaxPlaybackSpeed(1.04f)
                         .build()
                 )
             }
@@ -750,7 +776,7 @@ class TvPlayerController(
             mainHandler.postDelayed(stallWatchdog, timeout)
         }
         if (mode == PlaybackMode.VOD) {
-            mainHandler.postDelayed(progressTicker, 500L)
+            mainHandler.postDelayed(progressTicker, 300L)
         }
         if (mode != PlaybackMode.FM && !shouldPreferSoftwareVideo()) {
             mainHandler.postDelayed(videoFreezeWatchdog, 2_500L)
@@ -768,6 +794,7 @@ class TvPlayerController(
     fun seekTo(positionMs: Long) {
         mainHandler.removeCallbacks(scrubCommitRunnable)
         pendingScrubTargetMs = null
+        scrubOriginPositionMs = null
         val dur = exoPlayer.duration
         val safePos = if (dur > 0L && dur != C.TIME_UNSET) {
             positionMs.coerceIn(0L, dur)
@@ -775,7 +802,9 @@ class TvPlayerController(
             positionMs.coerceAtLeast(0L)
         }
         exoPlayer.seekTo(safePos)
-        _progressState.update { it.copy(currentPositionMs = safePos, previewSeekPositionMs = null) }
+        _progressState.update {
+            it.copy(currentPositionMs = safePos, previewSeekPositionMs = null, scrubDeltaMs = 0L)
+        }
     }
 
     fun seekBy(deltaMs: Long) {
@@ -789,12 +818,31 @@ class TvPlayerController(
         val rawDur = exoPlayer.duration
         val dur = if (rawDur > 0L && rawDur != C.TIME_UNSET) rawDur else _progressState.value.durationMs
         if (dur <= 0L) return
-        val base = _progressState.value.previewSeekPositionMs ?: exoPlayer.currentPosition.coerceAtLeast(0L)
+        val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        if (scrubOriginPositionMs == null || _progressState.value.previewSeekPositionMs == null) {
+            scrubOriginPositionMs = currentPos
+        }
+        val base = _progressState.value.previewSeekPositionMs ?: currentPos
         val target = (base + deltaMs).coerceIn(0L, dur)
+        val totalDelta = target - (scrubOriginPositionMs ?: currentPos)
         pendingScrubTargetMs = target
-        _progressState.update { it.copy(previewSeekPositionMs = target, durationMs = dur) }
+        _progressState.update {
+            it.copy(previewSeekPositionMs = target, scrubDeltaMs = totalDelta, durationMs = dur)
+        }
         mainHandler.removeCallbacks(scrubCommitRunnable)
-        mainHandler.postDelayed(scrubCommitRunnable, 260L)
+        mainHandler.postDelayed(scrubCommitRunnable, 180L)
+    }
+
+    fun commitPendingScrub(): Boolean {
+        val target = pendingScrubTargetMs ?: return false
+        mainHandler.removeCallbacks(scrubCommitRunnable)
+        pendingScrubTargetMs = null
+        scrubOriginPositionMs = null
+        exoPlayer.seekTo(target)
+        _progressState.update {
+            it.copy(currentPositionMs = target, previewSeekPositionMs = null, scrubDeltaMs = 0L)
+        }
+        return true
     }
 
     fun setPlaybackRate(rate: Float) {
@@ -812,6 +860,7 @@ class TvPlayerController(
         mainHandler.removeCallbacks(videoFreezeWatchdog)
         mainHandler.removeCallbacks(scrubCommitRunnable)
         pendingScrubTargetMs = null
+        scrubOriginPositionMs = null
         lastRenderedFrameCount = -1
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -826,6 +875,7 @@ class TvPlayerController(
         mainHandler.removeCallbacks(videoFreezeWatchdog)
         mainHandler.removeCallbacks(scrubCommitRunnable)
         pendingScrubTargetMs = null
+        scrubOriginPositionMs = null
         lastRenderedFrameCount = -1
         runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null

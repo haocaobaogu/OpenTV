@@ -265,4 +265,133 @@ class PlayerLogicTest {
         val externalUrl = "https://cdn.example.com/OpenTV-release.apk"
         assertEquals(listOf(externalUrl), OpenTvRepository.buildUpdateCandidateUrls(externalUrl))
     }
+
+    @Test
+    fun `hls ad filter leaves clean vod, live, and master playlists untouched`() {
+        val cleanVod = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:6
+            #EXTINF:6.0,
+            seg001.ts
+            #EXTINF:6.0,
+            seg002.ts
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val cleanRes = HlsAdFilter.filterMediaPlaylist(cleanVod, "https://cdn.example.com/video/index.m3u8")
+        assertEquals(0, cleanRes.removedSegments)
+        assertEquals(cleanVod, cleanRes.playlistText)
+
+        val liveWithDiscontinuity = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXTINF:4.0,
+            https://live-cdn.example.com/live/100.ts
+            #EXT-X-DISCONTINUITY
+            #EXTINF:4.0,
+            https://ad-cdn.example.com/ads/promo.ts
+        """.trimIndent()
+        val liveRes = HlsAdFilter.filterMediaPlaylist(liveWithDiscontinuity, "https://live-cdn.example.com/live.m3u8")
+        assertEquals(0, liveRes.removedSegments)
+        assertEquals(liveWithDiscontinuity, liveRes.playlistText)
+
+        val master = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080
+            1080p/index.m3u8
+        """.trimIndent()
+        val masterRes = HlsAdFilter.filterMediaPlaylist(master, "https://cdn.example.com/master.m3u8")
+        assertEquals(0, masterRes.removedSegments)
+        assertEquals(master, masterRes.playlistText)
+    }
+
+    @Test
+    fun `hls ad filter strips sandwiched short ad blocks and explicit ad urls while keeping long multi-part blocks`() {
+        val mainBefore = (1..20).joinToString("\n") { i ->
+            "#EXTINF:6.0,\nhttps://vip.bfzycdn.com/202612/movie/main_%03d.ts".format(i)
+        }
+        val midrollAd = (1..3).joinToString("\n") { i ->
+            "#EXTINF:5.0,\nhttps://ad-cdn.other.com/guanggao/slot_$i.ts"
+        }
+        val mainAfter = (21..40).joinToString("\n") { i ->
+            "#EXTINF:6.0,\nhttps://vip.bfzycdn.com/202612/movie/main_%03d.ts".format(i)
+        }
+        val playlistWithAd = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:6
+            $mainBefore
+            #EXT-X-DISCONTINUITY
+            $midrollAd
+            #EXT-X-DISCONTINUITY
+            $mainAfter
+            #EXT-X-ENDLIST
+        """.trimIndent()
+
+        val res = HlsAdFilter.filterMediaPlaylist(playlistWithAd, "https://vip.bfzycdn.com/202612/movie/index.m3u8")
+        assertEquals(3, res.removedSegments)
+        assertEquals(15.0, res.removedDurationSec, 0.01)
+        assertFalse(res.playlistText.contains("guanggao"))
+        assertTrue(res.playlistText.contains("main_001.ts"))
+        assertTrue(res.playlistText.contains("main_040.ts"))
+        assertTrue(res.playlistText.contains("#EXT-X-ENDLIST"))
+
+        // Legitimate two-part feature (two ~20min blocks on different paths) must NOT be stripped
+        val part1 = (1..120).joinToString("\n") { i ->
+            "#EXTINF:10.0,\nhttps://cdn.example.com/part1/seg_$i.ts"
+        }
+        val part2 = (1..120).joinToString("\n") { i ->
+            "#EXTINF:10.0,\nhttps://cdn.example.com/part2/seg_$i.ts"
+        }
+        val twoPartVod = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            $part1
+            #EXT-X-DISCONTINUITY
+            $part2
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val twoPartRes = HlsAdFilter.filterMediaPlaylist(twoPartVod, "https://cdn.example.com/index.m3u8")
+        assertEquals(0, twoPartRes.removedSegments)
+    }
+
+    @Test
+    fun `vod site quality ranking prioritizes tier-1 clean sources over slightly faster non-tier-1 sites`() {
+        val sites = listOf(
+            com.opentv.app.model.VodSite(
+                id = "niubihu-hongniu",
+                name = "红牛",
+                api = "https://www.hongniuzy2.com/api.php/provide/vod/",
+                description = "test",
+                latencyMs = 170
+            ),
+            com.opentv.app.model.VodSite(
+                id = "niubihu-bfzy",
+                name = "暴风",
+                api = "https://bfzyapi.com/api.php/provide/vod/",
+                description = "test",
+                latencyMs = 640
+            ),
+            com.opentv.app.model.VodSite(
+                id = "curated-jszy",
+                name = "极速资源",
+                api = "https://jszyapi.com/api.php/provide/vod/",
+                description = "test",
+                latencyMs = 500
+            ),
+            com.opentv.app.model.VodSite(
+                id = "curated-dyttzy",
+                name = "电影天堂",
+                api = "http://caiji.dyttzyapi.com/api.php/provide/vod/",
+                description = "test",
+                latencyMs = 450
+            )
+        )
+        val ranked = OpenTvRepository.rankVodSitesByQuality(sites)
+        assertEquals("curated-dyttzy", ranked[0].id)
+        assertEquals("curated-jszy", ranked[1].id)
+        assertEquals("niubihu-bfzy", ranked[2].id)
+        assertEquals("niubihu-hongniu", ranked[3].id)
+    }
 }

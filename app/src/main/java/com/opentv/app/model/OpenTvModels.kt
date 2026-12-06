@@ -21,6 +21,18 @@ enum class VodPlayerPanel {
     SUBTITLE_STYLE
 }
 
+enum class VodFeedbackKind {
+    PLAY,
+    PAUSE,
+    RATE,
+    ASPECT
+}
+
+data class VodQuickFeedback(
+    val kind: VodFeedbackKind,
+    val detail: String = ""
+)
+
 enum class SettingsCategory(val label: String, val subtitle: String) {
     PLAYBACK("播放与画质", "清晰度、画面比例与倍速控制"),
     SOURCES("线路仓库", "GitHub 云端自动维护点播与直播源"),
@@ -136,7 +148,23 @@ data class VodItem(
     val typeName: String,
     val actors: String,
     val summary: String,
-    val episodes: List<VodEpisode>
+    val episodes: List<VodEpisode>,
+    val director: String = "",
+    val rating: String = "",
+    val doubanId: String = "",
+    val duration: String = ""
+)
+
+data class DoubanSubjectMeta(
+    val directors: String = "",
+    val actors: String = "",
+    val year: String = "",
+    val area: String = "",
+    val types: String = "",
+    val rating: String = "",
+    val duration: String = "",
+    val episodesCount: String = "",
+    val shortComment: String = ""
 )
 
 data class VodAggregatedGroup(

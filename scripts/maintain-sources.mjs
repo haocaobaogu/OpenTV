@@ -85,6 +85,114 @@ async function fetchNiubihuConfig() {
   return null;
 }
 
+// Curated extra high-quality MacCMS v10 sources (all 10 ZIP0 sources, clean direct m3u8)
+const CURATED_EXTRA_VOD_CANDIDATES = [
+  {
+    id: 'curated-dyttzy',
+    name: '电影天堂',
+    api: 'http://caiji.dyttzyapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (电影天堂)',
+  },
+  {
+    id: 'curated-jszyapi-com',
+    name: '极速资源',
+    api: 'https://jszyapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (极速资源)',
+  },
+  {
+    id: 'curated-ffzy',
+    name: '非凡资源',
+    api: 'https://api.ffzyapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (非凡资源)',
+  },
+  {
+    id: 'curated-zuid',
+    name: '最大资源',
+    api: 'https://api.zuidapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (最大资源)',
+  },
+  {
+    id: 'curated-mdzy',
+    name: '魔都资源',
+    api: 'https://www.mdzyapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (魔都资源)',
+  },
+  {
+    id: 'curated-360zy',
+    name: '360资源',
+    api: 'https://360zy.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (360资源)',
+  },
+  {
+    id: 'curated-ruyi',
+    name: '如意资源',
+    api: 'https://cj.rycjapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (如意资源)',
+  },
+  {
+    id: 'curated-bfzy',
+    name: '暴风资源',
+    api: 'https://bfzyapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (暴风资源)',
+  },
+  {
+    id: 'curated-lzi',
+    name: '量子资源',
+    api: 'https://cj.lziapi.com/api.php/provide/vod/',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (量子资源)',
+  },
+  {
+    id: 'curated-ikun',
+    name: 'iKun资源',
+    api: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json',
+    description: 'ZIP0 优选直连 · 高清 m3u8 点播源 (iKun资源)',
+  },
+];
+
+// Tier-1 proven clean sources get a priority bonus so they rank above ad-heavy low-latency sites
+const TIER1_VOD_HOSTS = [
+  'dyttzyapi.com',
+  'jszyapi.com',
+  'bfzyapi.com',
+  'ffzyapi.com',
+  'lziapi.com',
+  'rycjapi.com',
+  'mdzyapi.com',
+  '360zy.com',
+  'zuidapi.com',
+  'ikunzyapi.com',
+];
+
+function getTier1VodBonus(apiUrl) {
+  const lower = String(apiUrl || '').toLowerCase();
+  return TIER1_VOD_HOSTS.some((h) => lower.includes(h)) ? 1800 : 0;
+}
+
+function mergeCuratedVodCandidates(niubihuList) {
+  const seenHosts = new Set();
+  const seenRoots = new Set();
+  const merged = [];
+  const rawCombined = [...CURATED_EXTRA_VOD_CANDIDATES, ...niubihuList];
+  const hasSubocaiji = rawCombined.some((s) => String(s?.api || '').toLowerCase().includes('subocaiji.com'));
+  for (const s of rawCombined) {
+    let host = '';
+    try {
+      host = new URL(s.api).host.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!host || seenHosts.has(host)) continue;
+    const rootHost = host.replace(/^www\.|^api\.|^cj\.|^caiji\./, '');
+    if (rootHost && seenRoots.has(rootHost)) continue;
+    // Deduplicate subocj.com when subocaiji.com is present (same 速播/速博 upstream)
+    if (hasSubocaiji && host.includes('subocj.com')) continue;
+    seenHosts.add(host);
+    if (rootHost) seenRoots.add(rootHost);
+    merged.push(s);
+  }
+  return merged;
+}
+
 function fetchNiubihuVodCandidates(parsed) {
   if (!parsed || !Array.isArray(parsed.sites)) {
     return [];
@@ -149,6 +257,7 @@ function fetchNiubihuLiveCandidates(parsed) {
 
     const rawName = String(o?.name || '').trim();
     if (isUnsafeContent(`${rawName} ${url}`)) continue;
+    if (/(best-fan\/iptv-sources|guovin\/iptv-api|\bguovin\b)/i.test(`${rawName} ${url}`)) continue;
     const name = cleanLiveSourceName(rawName, host);
     if (isUnsafeContent(name)) continue;
 
@@ -400,10 +509,11 @@ async function probeVodCandidate(site) {
     return null;
   }
 
-  // Quality score: favor high clean m3u8 hit-rate, zero unsafe items, and lowest latency
+  // Quality score: favor high clean m3u8 hit-rate, zero unsafe items, Tier-1 clean reputation, and low latency
   const hitRatio = playableSafe / list.length;
   const cleanBonus = unsafeCount === 0 ? 350 : -unsafeCount * 150;
-  const score = Math.min(playableSafe, 20) * 120 + hitRatio * 500 + cleanBonus - res.latencyMs;
+  const tier1Bonus = getTier1VodBonus(site.api);
+  const score = Math.min(playableSafe, 20) * 120 + hitRatio * 500 + cleanBonus + tier1Bonus - res.latencyMs;
   console.log(
     `  [VOD  OK ] ${site.name} (${site.id}) -> ${playableSafe}/${list.length} clean m3u8 (blocked=${unsafeCount}), ${res.latencyMs}ms`
   );
@@ -578,10 +688,11 @@ async function main() {
   const config = await fetchNiubihuConfig();
   const niubihuVod = fetchNiubihuVodCandidates(config);
   const niubihuLive = fetchNiubihuLiveCandidates(config);
-  const allVodCandidates = niubihuVod.length > 0 ? niubihuVod : VOD_CANDIDATES;
+  const baseVodCandidates = niubihuVod.length > 0 ? niubihuVod : VOD_CANDIDATES;
+  const allVodCandidates = mergeCuratedVodCandidates(baseVodCandidates);
   const allLiveCandidates = niubihuLive.length > 0 ? niubihuLive : LIVE_CANDIDATES;
 
-  console.log(`Probing ${allVodCandidates.length} MacCMS v10 VOD sources from niubihu1/tvbox/main/1.json...`);
+  console.log(`Probing ${allVodCandidates.length} MacCMS v10 VOD sources (niubihu1/tvbox + curated)...`);
   const probedVod = (await runPool(allVodCandidates, 8, probeVodCandidate))
     .filter(Boolean)
     .sort((a, b) => b._score - a._score)
@@ -596,7 +707,9 @@ async function main() {
   // and always re-apply content safety checks when falling back to previous manifest entries.
   const safePrevVod = Array.isArray(previous?.vodSites)
     ? previous.vodSites.filter(
-        (s) => String(s?.id || '').startsWith('niubihu-') && !isUnsafeContent(`${s?.id || ''} ${s?.name || ''} ${s?.api || ''}`)
+        (s) =>
+          (String(s?.id || '').startsWith('niubihu-') || String(s?.id || '').startsWith('curated-')) &&
+          !isUnsafeContent(`${s?.id || ''} ${s?.name || ''} ${s?.api || ''}`)
       )
     : [];
   const safePrevLive = Array.isArray(previous?.liveSources)

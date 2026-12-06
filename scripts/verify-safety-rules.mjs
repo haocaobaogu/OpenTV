@@ -115,8 +115,10 @@ async function main() {
     );
   }
 
-  const allNiubihuVod = manifest.vodSites.every((s) => String(s.id || '').startsWith('niubihu-'));
-  assert.ok(allNiubihuVod, 'Manifest VOD sites must come exclusively from niubihu1/tvbox');
+  const allAllowedVod = manifest.vodSites.every(
+    (s) => String(s.id || '').startsWith('niubihu-') || String(s.id || '').startsWith('curated-')
+  );
+  assert.ok(allAllowedVod, 'Manifest VOD sites must come exclusively from niubihu1/tvbox or curated sources');
 
   for (const s of manifest.vodSites) {
     assert.ok(!isUnsafe(`${s.id} ${s.name} ${s.api}`), `Unsafe VOD site in manifest: ${s.name} (${s.api})`);

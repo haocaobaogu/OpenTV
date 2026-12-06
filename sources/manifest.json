@@ -2,151 +2,11 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Safe & High-Quality Source Curator",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-01T22:34:37.760Z",
-  "updatedAtBeijing": "2026-12-02 06:34",
-  "vodCount": 20,
+  "updatedAt": "2026-12-06T02:39:05.201Z",
+  "updatedAtBeijing": "2026-12-06 10:39",
+  "vodCount": 13,
   "liveCount": 7,
   "vodSites": [
-    {
-      "id": "niubihu-www-hongniuzy2-com",
-      "name": "红牛",
-      "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 174,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-api-zuidapi-com",
-      "name": "最大资源",
-      "api": "https://api.zuidapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 192,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-api-xinlangapi-com",
-      "name": "新浪资源",
-      "api": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 256,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-jinyingzy-com",
-      "name": "金鹰资源",
-      "api": "http://jinyingzy.com/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 272,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-ikunzyapi-com",
-      "name": "ikun资源",
-      "api": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 296,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-api-1080zyku-com",
-      "name": "优质资源",
-      "api": "https://api.1080zyku.com/inc/api_mac10.php",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 397,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-api-ukuapi-com",
-      "name": "影视 尤酷",
-      "api": "https://api.ukuapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 583,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-bfzyapi-com",
-      "name": "暴风",
-      "api": "https://bfzyapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 647,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-cdn-dzzyapi-com",
-      "name": "大众影视",
-      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 660,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-api-wujinapi-com",
-      "name": "无尽",
-      "api": "https://api.wujinapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 666,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-taopianapi-com",
-      "name": "淘片资源",
-      "api": "https://taopianapi.com/cjapi/mc/vod/json.html",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 992,
-      "sampleCount": 30
-    },
-    {
-      "id": "niubihu-subocj-com",
-      "name": "速播 资源",
-      "api": "https://subocj.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1008,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-cj-ffzyapi-com",
-      "name": "非凡",
-      "api": "http://cj.ffzyapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1194,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-cj-lziapi-com",
-      "name": "量子",
-      "api": "https://cj.lziapi.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1218,
-      "sampleCount": 20
-    },
     {
       "id": "niubihu-www-mdzyapi-com",
       "name": "魔都资源",
@@ -154,17 +14,7 @@
       "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1490,
-      "sampleCount": 20
-    },
-    {
-      "id": "niubihu-subocaiji-com",
-      "name": "速博资源",
-      "api": "https://subocaiji.com/api.php/provide/vod/",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1553,
+      "latencyMs": 1179,
       "sampleCount": 20
     },
     {
@@ -174,7 +24,17 @@
       "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1843,
+      "latencyMs": 1671,
+      "sampleCount": 20
+    },
+    {
+      "id": "curated-jszyapi-com",
+      "name": "极速资源",
+      "api": "https://jszyapi.com/api.php/provide/vod/",
+      "description": "精选直连 m3u8 高清点播源 (极速资源)",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1754,
       "sampleCount": 20
     },
     {
@@ -184,7 +44,7 @@
       "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1859,
+      "latencyMs": 398,
       "sampleCount": 30
     },
     {
@@ -194,18 +54,88 @@
       "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 2247,
+      "latencyMs": 790,
       "sampleCount": 20
     },
     {
-      "id": "niubihu-cj-rycjapi-com",
-      "name": "如意资源",
-      "api": "https://cj.rycjapi.com/api.php/provide/vod/",
+      "id": "niubihu-www-hongniuzy2-com",
+      "name": "红牛",
+      "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
       "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 2592,
+      "latencyMs": 1209,
       "sampleCount": 20
+    },
+    {
+      "id": "niubihu-cdn-dzzyapi-com",
+      "name": "大众影视",
+      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1263,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-api-apibdzy-com",
+      "name": "百度",
+      "api": "https://api.apibdzy.com/api.php/provide/vod/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1268,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-api-wujinapi-com",
+      "name": "无尽",
+      "api": "https://api.wujinapi.com/api.php/provide/vod/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1324,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-api-guangsuapi-com",
+      "name": "光速资源",
+      "api": "https://api.guangsuapi.com/api.php/provide/vod/from/gsm3u8/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1368,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-jinyingzy-com",
+      "name": "金鹰资源",
+      "api": "http://jinyingzy.com/provide/vod/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1521,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-www-huyaapi-com",
+      "name": "虎牙",
+      "api": "https://www.huyaapi.com/api.php/provide/vod/",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1830,
+      "sampleCount": 20
+    },
+    {
+      "id": "niubihu-taopianapi-com",
+      "name": "淘片资源",
+      "api": "https://taopianapi.com/cjapi/mc/vod/json.html",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) 的 MacCMS v10 直连 m3u8 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 2065,
+      "sampleCount": 30
     }
   ],
   "liveSources": [
@@ -217,19 +147,8 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 356,
+      "latencyMs": 792,
       "channelCount": 2099
-    },
-    {
-      "id": "niubihu-live-cdn-jsdelivr-net-result",
-      "name": "Guovin 全网聚合",
-      "url": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/result.txt",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) lives[] 的直播线路",
-      "format": "m3u",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 185,
-      "channelCount": 1611
     },
     {
       "id": "niubihu-live-easyzz-dpdns-org-tv",
@@ -239,7 +158,7 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 404,
+      "latencyMs": 1168,
       "channelCount": 2204
     },
     {
@@ -250,19 +169,8 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 861,
-      "channelCount": 527
-    },
-    {
-      "id": "niubihu-live-nos-netease-com-3d75a78a0fc7ede372",
-      "name": "饭太硬 精选频道",
-      "url": "https://nos.netease.com/ysf/3d75a78a0fc7ede372c03598d6d10367.m3u",
-      "description": "来自 github.com/niubihu1/tvbox (1.json) lives[] 的直播线路",
-      "format": "m3u",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1108,
-      "channelCount": 67
+      "latencyMs": 1470,
+      "channelCount": 533
     },
     {
       "id": "niubihu-live-sub-ottiptv-cc-huyayqk",
@@ -272,8 +180,8 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 334,
-      "channelCount": 1088
+      "latencyMs": 1405,
+      "channelCount": 1049
     },
     {
       "id": "niubihu-live-sub-ottiptv-cc-douyuyqk",
@@ -283,8 +191,30 @@
       "format": "m3u",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 208,
-      "channelCount": 914
+      "latencyMs": 1044,
+      "channelCount": 910
+    },
+    {
+      "id": "niubihu-live-nos-netease-com-3d75a78a0fc7ede372",
+      "name": "饭太硬 精选频道",
+      "url": "https://nos.netease.com/ysf/3d75a78a0fc7ede372c03598d6d10367.m3u",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) lives[] 的直播线路",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 119,
+      "channelCount": 67
+    },
+    {
+      "id": "niubihu-live-szyyds-cn-x",
+      "name": "小马综合 高清直播",
+      "url": "https://szyyds.cn/tv/live/x.txt",
+      "description": "来自 github.com/niubihu1/tvbox (1.json) lives[] 的直播线路",
+      "format": "m3u",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 852,
+      "channelCount": 6531
     }
   ]
 }

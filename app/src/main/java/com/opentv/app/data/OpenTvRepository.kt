@@ -3,6 +3,7 @@ package com.opentv.app.data
 import android.content.Context
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.DoubanSubjectMeta
 import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
@@ -39,6 +40,7 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.charset.Charset
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -51,6 +53,8 @@ class OpenTvRepository(context: Context) {
     private val prefs = appContext.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
 
     companion object {
+        const val FM_LOCAL_CATEGORY = "本省"
+
         val FM_CATEGORIES: List<String> = listOf(
             "全部",
             "收藏",
@@ -498,17 +502,85 @@ class OpenTvRepository(context: Context) {
             return null
         }
 
+        private val PROVINCE_CITY_ALIASES: Map<String, List<String>> = mapOf(
+            "北京" to listOf("北京"),
+            "上海" to listOf("上海"),
+            "天津" to listOf("天津"),
+            "重庆" to listOf("重庆", "chongqing", "chungking", "万州", "涪陵", "北碚"),
+            "四川" to listOf("四川", "成都"),
+            "广东" to listOf("广东", "广州", "深圳", "珠江", "佛山", "珠海"),
+            "陕西" to listOf("陕西", "西安"),
+            "浙江" to listOf("浙江", "杭州", "宁波", "温州"),
+            "江苏" to listOf("江苏", "南京", "苏州", "无锡"),
+            "湖北" to listOf("湖北", "武汉"),
+            "湖南" to listOf("湖南", "长沙"),
+            "福建" to listOf("福建", "福州", "厦门"),
+            "山东" to listOf("山东", "济南", "青岛"),
+            "河南" to listOf("河南", "郑州"),
+            "安徽" to listOf("安徽", "合肥"),
+            "辽宁" to listOf("辽宁", "沈阳", "大连"),
+            "河北" to listOf("河北", "石家庄"),
+            "山西" to listOf("山西", "太原"),
+            "江西" to listOf("江西", "南昌"),
+            "黑龙江" to listOf("黑龙江", "哈尔滨"),
+            "吉林" to listOf("吉林", "长春"),
+            "云南" to listOf("云南", "昆明"),
+            "贵州" to listOf("贵州", "贵阳"),
+            "广西" to listOf("广西", "南宁"),
+            "海南" to listOf("海南", "海口", "三亚"),
+            "甘肃" to listOf("甘肃", "兰州"),
+            "新疆" to listOf("新疆", "乌鲁木齐"),
+            "内蒙古" to listOf("内蒙古", "呼和浩特"),
+            "宁夏" to listOf("宁夏", "银川"),
+            "青海" to listOf("青海", "西宁"),
+            "西藏" to listOf("西藏", "拉萨"),
+            "香港" to listOf("香港"),
+            "澳门" to listOf("澳门"),
+            "台湾" to listOf("台湾", "台北")
+        )
+
+        fun normalizeProvinceName(raw: String): String {
+            var s = raw.trim()
+            if (s.isEmpty()) return ""
+            val suffixes = listOf(
+                "特别行政区",
+                "维吾尔自治区",
+                "壮族自治区",
+                "回族自治区",
+                "自治区",
+                "省",
+                "市"
+            )
+            for (suffix in suffixes) {
+                if (s.endsWith(suffix) && s.length > suffix.length) {
+                    s = s.removeSuffix(suffix)
+                    break
+                }
+            }
+            return s.trim()
+        }
+
+        fun matchesProvince(station: FmStation, province: String): Boolean {
+            val clean = normalizeProvinceName(province)
+            if (clean.isEmpty()) return false
+            val keywords = PROVINCE_CITY_ALIASES[clean] ?: listOf(clean)
+            val haystack = "${station.region} ${station.name}".lowercase(Locale.US)
+            return keywords.any { kw -> haystack.contains(kw.lowercase(Locale.US)) }
+        }
+
         fun filterFmStations(
             stations: List<FmStation>,
             category: String,
             query: String,
-            favoriteIds: Set<String>
+            favoriteIds: Set<String>,
+            localProvince: String = ""
         ): List<FmStation> {
             val cleanQ = query.trim().lowercase(Locale.US)
             return stations.filter { st ->
                 val catOk = when (category) {
                     "全部", "" -> true
                     "收藏" -> st.id in favoriteIds
+                    FM_LOCAL_CATEGORY -> localProvince.isNotBlank() && matchesProvince(st, localProvince)
                     else -> st.category == category
                 }
                 if (!catOk) return@filter false
@@ -682,31 +754,148 @@ class OpenTvRepository(context: Context) {
         }
 
         private val BLOATED_MV_LIVE_SOURCE_REGEX = Regex(
-            "(音乐台|现场\\s*mv|ktv|21dtv|mv\\s*合集|/songs/)",
+            "(音乐台|现场\\s*mv|ktv|21dtv|mv\\s*合集|/songs/|best-fan/iptv-sources|guovin/iptv-api|\\bguovin\\b)",
             RegexOption.IGNORE_CASE
+        )
+
+        private val BLOCKED_LIVE_STREAM_HOSTS = setOf(
+            "74.91.26.218",
+            "198.204.240.250",
+            "69.30.245.50",
+            "63.141.230.178",
+            "107.150.60.122",
+            "204.12.221.218"
         )
 
         fun isBloatedMvLiveSource(name: String, url: String = ""): Boolean {
             return BLOATED_MV_LIVE_SOURCE_REGEX.containsMatchIn("$name $url")
         }
 
+        fun isBlockedLiveStreamUrl(url: String): Boolean {
+            val host = runCatching { URL(url.trim()).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+            return host in BLOCKED_LIVE_STREAM_HOSTS
+        }
+
         const val DEFAULT_LIVE_SOURCE_ID = "builtin-bestfan-cn-all-status"
 
-        fun liveSourcePriority(source: LiveSource): Int =
-            if (source.id == DEFAULT_LIVE_SOURCE_ID) 0 else 1
+        fun liveSourcePriority(source: LiveSource): Int = 0
 
-        val BUILTIN_LIVE_SOURCES: List<LiveSource> = listOf(
-            LiveSource(
-                id = DEFAULT_LIVE_SOURCE_ID,
-                name = "默认优选直播源 (best-fan)",
-                url = "https://gh.bravetimes.cn/https://raw.githubusercontent.com/best-fan/iptv-sources/master/cn_all_status.m3u8",
-                description = "默认首选 · 每日自动测活 400+ 高清央视/卫视/地方台线路",
+        val BUILTIN_LIVE_SOURCES: List<LiveSource> = emptyList()
+
+        val BUILTIN_VOD_SITES: List<VodSite> = emptyList()
+
+        val CURATED_EXTRA_VOD_SITES: List<VodSite> = listOf(
+            VodSite(
+                id = "curated-dyttzy",
+                name = "电影天堂",
+                api = "http://caiji.dyttzyapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (电影天堂)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-jszyapi-com",
+                name = "极速资源",
+                api = "https://jszyapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (极速资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-ffzy",
+                name = "非凡资源",
+                api = "https://api.ffzyapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (非凡资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-zuid",
+                name = "最大资源",
+                api = "https://api.zuidapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (最大资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-mdzy",
+                name = "魔都资源",
+                api = "https://www.mdzyapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (魔都资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-360zy",
+                name = "360资源",
+                api = "https://360zy.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (360资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-ruyi",
+                name = "如意资源",
+                api = "https://cj.rycjapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (如意资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-bfzy",
+                name = "暴风资源",
+                api = "https://bfzyapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (暴风资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-lzi",
+                name = "量子资源",
+                api = "https://cj.lziapi.com/api.php/provide/vod/",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (量子资源)",
+                enabled = true,
+                builtin = true
+            ),
+            VodSite(
+                id = "curated-ikun",
+                name = "iKun资源",
+                api = "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json",
+                description = "ZIP0 优选直连 · 高清 m3u8 点播源 (iKun资源)",
                 enabled = true,
                 builtin = true
             )
         )
 
-        val BUILTIN_VOD_SITES: List<VodSite> = emptyList()
+        fun canonicalVodRootHost(apiUrl: String): String {
+            val host = runCatching { URL(apiUrl.trim()).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+            return host
+                .removePrefix("www.")
+                .removePrefix("api.")
+                .removePrefix("cj.")
+                .removePrefix("caiji.")
+        }
+
+        private val TIER1_VOD_HOSTS = listOf(
+            "dyttzyapi.com",
+            "jszyapi.com",
+            "bfzyapi.com",
+            "ffzyapi.com",
+            "lziapi.com",
+            "rycjapi.com",
+            "mdzyapi.com",
+            "360zy.com",
+            "zuidapi.com",
+            "ikunzyapi.com"
+        )
+
+        fun tier1VodBonusMs(api: String): Int {
+            val lower = api.lowercase(Locale.US)
+            return if (TIER1_VOD_HOSTS.any { lower.contains(it) }) 1500 else 0
+        }
+
+        fun rankVodSitesByQuality(sites: List<VodSite>): List<VodSite> =
+            sites.sortedBy { it.latencyMs - tier1VodBonusMs(it.api) }
 
         private val LOOPBACK_HOST_REGEX = Regex("^(127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|localhost$|0\\.0\\.0\\.0$|\\[::1]$)")
 
@@ -830,18 +1019,29 @@ class OpenTvRepository(context: Context) {
             .apply()
     }
 
-    fun loadLiveSources(): List<LiveSource> {
-        val cached = loadCachedLiveSources()
+    fun mergeLiveSourcesWithBuiltins(upstream: List<LiveSource>): List<LiveSource> {
         val merged = LinkedHashMap<String, LiveSource>()
-        BUILTIN_LIVE_SOURCES.forEach { merged[it.id] = it }
-        cached.forEach { src ->
-            if (!isBloatedMvLiveSource(src.name, src.url)) {
-                merged[src.id] = src
-            }
+        val seenUrls = HashSet<String>()
+        BUILTIN_LIVE_SOURCES.forEach { src ->
+            merged[src.id] = src
+            seenUrls.add(src.url.trim().lowercase(Locale.US))
         }
-        if (merged.isEmpty()) return emptyList()
+        upstream.forEach { src ->
+            if (isBloatedMvLiveSource(src.name, src.url) || isUnsafeContent("${src.name} ${src.url}")) {
+                return@forEach
+            }
+            val normUrl = src.url.trim().lowercase(Locale.US)
+            if (normUrl.isNotEmpty() && !seenUrls.add(normUrl) && !merged.containsKey(src.id)) {
+                return@forEach
+            }
+            merged[src.id] = src
+        }
         val disabled = loadDisabledLiveSourceIds()
         return merged.values.map { it.copy(enabled = it.id !in disabled) }
+    }
+
+    fun loadLiveSources(): List<LiveSource> {
+        return mergeLiveSourcesWithBuiltins(loadCachedLiveSources())
     }
 
     fun loadCachedLiveSources(): List<LiveSource> {
@@ -914,7 +1114,7 @@ class OpenTvRepository(context: Context) {
                     val routes = buildList {
                         for (j in 0 until routesArr.length()) {
                             val u = routesArr.optString(j, "")
-                            if (u.isNotBlank()) add(u)
+                            if (u.isNotBlank() && !isBlockedLiveStreamUrl(u)) add(u)
                         }
                     }
                     if (routes.isEmpty()) continue
@@ -1320,9 +1520,26 @@ class OpenTvRepository(context: Context) {
 
     private fun parseTvboxSites(root: JSONObject): List<VodSite> {
         return runCatching {
-            val sitesArr = root.optJSONArray("sites") ?: return@runCatching emptyList()
+            val sitesArr = root.optJSONArray("sites") ?: return@runCatching CURATED_EXTRA_VOD_SITES
             val out = mutableListOf<VodSite>()
             val seenHosts = HashSet<String>()
+            val seenRootHosts = HashSet<String>()
+            CURATED_EXTRA_VOD_SITES.forEach { site ->
+                val host = runCatching { URL(site.api).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+                val rootHost = canonicalVodRootHost(site.api)
+                if (host.isNotEmpty() && seenHosts.add(host)) {
+                    if (rootHost.isNotEmpty()) seenRootHosts.add(rootHost)
+                    out.add(site)
+                }
+            }
+            var hasSubocaiji = false
+            for (i in 0 until sitesArr.length()) {
+                val rawApi = sitesArr.optJSONObject(i)?.optString("api", "").orEmpty().lowercase(Locale.US)
+                if (rawApi.contains("subocaiji.com")) {
+                    hasSubocaiji = true
+                    break
+                }
+            }
             for (i in 0 until sitesArr.length()) {
                 val s = sitesArr.optJSONObject(i) ?: continue
                 if (s.optInt("type", -1) != 1) continue
@@ -1332,7 +1549,10 @@ class OpenTvRepository(context: Context) {
                 val rawKey = s.optString("key", "").trim()
                 if (isUnsafeContent("$rawName $rawKey $api")) continue
                 val host = runCatching { URL(api).host.lowercase(Locale.US) }.getOrNull().orEmpty()
-                if (host.isEmpty() || LOOPBACK_HOST_REGEX.containsMatchIn(host) || !seenHosts.add(host)) continue
+                if (host.isEmpty() || LOOPBACK_HOST_REGEX.containsMatchIn(host)) continue
+                if (hasSubocaiji && host.contains("subocj.com")) continue
+                val rootHost = canonicalVodRootHost(api)
+                if (!seenHosts.add(host) || (rootHost.isNotEmpty() && !seenRootHosts.add(rootHost))) continue
                 val catArr = s.optJSONArray("categories")
                 val categories = buildList {
                     if (catArr != null) {
@@ -1358,7 +1578,7 @@ class OpenTvRepository(context: Context) {
                 )
             }
             out
-        }.getOrDefault(emptyList())
+        }.getOrDefault(CURATED_EXTRA_VOD_SITES)
     }
 
     suspend fun probeAndRankVodSites(sites: List<VodSite>): List<VodSite> = withContext(Dispatchers.IO) {
@@ -1374,8 +1594,8 @@ class OpenTvRepository(context: Context) {
                         val ok = runCatching {
                             val text = httpGetText(
                                 urlStr = "${site.api}${sep}ac=list&pg=1",
-                                timeoutMs = 2_000,
-                                connectTimeoutMs = 1_500,
+                                timeoutMs = 4_500,
+                                connectTimeoutMs = 2_500,
                                 maxBytes = 96 * 1024,
                                 maxRedirects = 1
                             )
@@ -1390,17 +1610,18 @@ class OpenTvRepository(context: Context) {
                             valid
                         }.getOrDefault(false)
                         val elapsed = (System.currentTimeMillis() - startedAt).toInt().coerceAtLeast(1)
-                        if (ok) site.copy(latencyMs = elapsed) else null
+                        if (ok) site.copy(latencyMs = elapsed) else site.copy(latencyMs = 0)
                     }
                 }
             }.awaitAll()
         }
-        val alive = probed.filterNotNull().sortedBy { it.latencyMs }
+        val alive = rankVodSitesByQuality(probed.filter { it.latencyMs > 0 })
+        val backup = rankVodSitesByQuality(probed.filter { it.latencyMs <= 0 })
         TvDiagnostics.log(
             "PROBE",
             "VOD probe: ${alive.size}/${sites.size} alive in ${System.currentTimeMillis() - startedAll}ms"
         )
-        alive.ifEmpty { sites }
+        return@withContext alive + backup
     }
 
     private fun parseCategoriesFromJson(root: JSONObject): List<VodCategory> {
@@ -1607,7 +1828,7 @@ class OpenTvRepository(context: Context) {
             for (res in orderedResults) {
                 for (entry in res.entries) {
                     val cleanName = cleanChannelName(entry.name)
-                    if (cleanName.isBlank() || entry.url.isBlank()) continue
+                    if (cleanName.isBlank() || entry.url.isBlank() || isBlockedLiveStreamUrl(entry.url)) continue
                     val key = normalizeChannelKey(cleanName)
                     val category = classifyCategory(cleanName, entry.category)
                     val existing = merged[key]
@@ -1875,7 +2096,7 @@ class OpenTvRepository(context: Context) {
     suspend fun searchVod(sites: List<VodSite>, keyword: String, page: Int = 1): VodPageResult =
         withContext(Dispatchers.IO) {
             val q = URLEncoder.encode(keyword.trim(), "UTF-8")
-            val enabled = sites.filter { it.enabled }.take(6)
+            val enabled = sites.filter { it.enabled }.take(12)
             val pages = coroutineScope {
                 enabled.map { site ->
                     async {
@@ -1961,6 +2182,117 @@ class OpenTvRepository(context: Context) {
         }
     }
 
+    suspend fun fetchDoubanHotItems(): List<VodItem> = withContext(Dispatchers.IO) {
+        val headers = mapOf("Referer" to "https://movie.douban.com/")
+        val tvUrl = "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=16&page_start=0"
+        val movieUrl = "https://movie.douban.com/j/search_subjects?type=movie&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=16&page_start=0"
+
+        fun parseSubjects(raw: String, isTv: Boolean): List<VodItem> {
+            val arr = runCatching { JSONObject(raw).optJSONArray("subjects") }.getOrNull() ?: return emptyList()
+            val out = mutableListOf<VodItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val sid = o.optString("id", "").trim()
+                val title = decodeHtmlEntities(o.optString("title", ""))
+                    .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E]"), "")
+                    .trim()
+                if (sid.isEmpty() || title.isEmpty() || isUnsafeContent(title)) continue
+                val cover = o.optString("cover", "").trim()
+                val rate = o.optString("rate", "").trim()
+                val epInfo = o.optString("episodes_info", "").trim()
+                out.add(
+                    VodItem(
+                        id = "douban_$sid",
+                        title = title,
+                        siteId = "douban_hot",
+                        siteName = "豆瓣热播",
+                        posterUrl = cover,
+                        remarks = epInfo.ifBlank { if (isTv) "热播剧集" else "热播电影" },
+                        year = "",
+                        area = "",
+                        typeName = if (isTv) "电视剧" else "电影",
+                        actors = "",
+                        summary = "",
+                        episodes = emptyList(),
+                        rating = rate,
+                        doubanId = sid
+                    )
+                )
+            }
+            return out
+        }
+
+        val (tvList, movieList) = coroutineScope {
+            val tvDef = async {
+                runCatching {
+                    parseSubjects(httpGetText(tvUrl, timeoutMs = 5500, maxBytes = 512 * 1024, extraHeaders = headers), isTv = true)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    TvDiagnostics.log("DOUBAN", "tv hot failed: ${err.message}")
+                }.getOrDefault(emptyList())
+            }
+            val mvDef = async {
+                runCatching {
+                    parseSubjects(httpGetText(movieUrl, timeoutMs = 5500, maxBytes = 512 * 1024, extraHeaders = headers), isTv = false)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    TvDiagnostics.log("DOUBAN", "movie hot failed: ${err.message}")
+                }.getOrDefault(emptyList())
+            }
+            tvDef.await() to mvDef.await()
+        }
+
+        val merged = mutableListOf<VodItem>()
+        val seenKeys = HashSet<String>()
+        val maxLen = maxOf(tvList.size, movieList.size)
+        for (i in 0 until maxLen) {
+            listOfNotNull(tvList.getOrNull(i), movieList.getOrNull(i)).forEach { item ->
+                val key = normalizeVodTitle(item.title)
+                if (key.isNotEmpty() && seenKeys.add(key)) {
+                    merged.add(item)
+                }
+            }
+        }
+        merged
+    }
+
+    suspend fun fetchDoubanSubjectDetail(doubanId: String): DoubanSubjectMeta? = withContext(Dispatchers.IO) {
+        val cleanId = doubanId.trim()
+        if (cleanId.isEmpty()) return@withContext null
+        val url = "https://movie.douban.com/j/subject_abstract?subject_id=${URLEncoder.encode(cleanId, "UTF-8")}"
+        val headers = mapOf("Referer" to "https://movie.douban.com/")
+        runCatching {
+            val raw = httpGetText(url, timeoutMs = 5000, maxBytes = 256 * 1024, extraHeaders = headers).trim()
+            val subj = JSONObject(raw).optJSONObject("subject") ?: return@runCatching null
+            fun joinArray(key: String, maxCount: Int, sep: String): String {
+                val arr = subj.optJSONArray(key) ?: return ""
+                val list = mutableListOf<String>()
+                for (i in 0 until minOf(arr.length(), maxCount)) {
+                    val v = arr.optString(i, "").trim()
+                    if (v.isNotEmpty() && !isUnsafeContent(v)) list.add(v)
+                }
+                return list.joinToString(sep)
+            }
+            val commentObj = subj.optJSONObject("short_comment")
+            val commentContent = commentObj?.optString("content", "")?.trim().orEmpty()
+                .let { if (isUnsafeContent(it)) "" else it }
+            DoubanSubjectMeta(
+                directors = joinArray("directors", 3, " / "),
+                actors = joinArray("actors", 6, " / "),
+                year = subj.optString("release_year", "").trim(),
+                area = subj.optString("region", "").trim(),
+                types = joinArray("types", 3, " · "),
+                rating = subj.optString("rate", "").trim(),
+                duration = subj.optString("duration", "").trim(),
+                episodesCount = subj.optString("episodes_count", "").trim(),
+                shortComment = commentContent
+            )
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            TvDiagnostics.log("DOUBAN", "subject_abstract failed ($cleanId): ${err.message}")
+        }.getOrNull()
+    }
+
     // -------------------------------------------------------------------------
     // 3. Popular Chinese FM Radio Online Discovery (Curated Builtin + Radio Browser CN/HK)
     // -------------------------------------------------------------------------
@@ -2038,6 +2370,61 @@ class OpenTvRepository(context: Context) {
             if (out.size >= 16) break
         }
         out
+    }
+
+    fun loadCachedProvince(): String {
+        return prefs.getString("detected_fm_province", "")?.trim().orEmpty()
+    }
+
+    fun saveCachedProvince(province: String) {
+        val clean = normalizeProvinceName(province)
+        if (clean.isNotEmpty() && !isUnsafeContent(clean)) {
+            prefs.edit().putString("detected_fm_province", clean).apply()
+        }
+    }
+
+    suspend fun detectCurrentProvince(): String? = withContext(Dispatchers.IO) {
+        val ipApiProvince = runCatching {
+            val raw = httpGetText(
+                "http://ip-api.com/json/?lang=zh-CN&fields=status,country,regionName,city",
+                timeoutMs = 4500,
+                maxBytes = 64 * 1024
+            ).trim()
+            val obj = JSONObject(raw)
+            if (obj.optString("status") == "success") {
+                val region = obj.optString("regionName", "").ifBlank { obj.optString("city", "") }
+                normalizeProvinceName(region)
+            } else ""
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            TvDiagnostics.log("FM", "ip-api province lookup failed: ${err.message}")
+        }.getOrDefault("")
+
+        val detected = if (ipApiProvince.isNotBlank() && !isUnsafeContent(ipApiProvince)) {
+            ipApiProvince
+        } else {
+            runCatching {
+                val bytes = httpGetBytes(
+                    "https://whois.pconline.com.cn/ipJson.jsp?json=true",
+                    timeoutMs = 4500,
+                    maxBytes = 64 * 1024
+                )
+                val raw = String(bytes, Charset.forName("GBK")).trim()
+                val obj = JSONObject(raw)
+                val region = obj.optString("pro", "").ifBlank { obj.optString("city", "") }
+                normalizeProvinceName(region)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                TvDiagnostics.log("FM", "pconline province lookup failed: ${err.message}")
+            }.getOrDefault("")
+        }
+
+        if (detected.isNotBlank() && !isUnsafeContent(detected)) {
+            saveCachedProvince(detected)
+            detected
+        } else {
+            loadCachedProvince().ifBlank { null }
+        }
     }
 
     private fun classifyOnlineFmCategory(name: String, tags: String, region: String): String {

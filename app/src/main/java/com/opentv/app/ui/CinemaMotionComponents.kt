@@ -1549,7 +1549,10 @@ fun TvImmersiveSeekBar(
     onScrubbing: () -> Unit,
     onCenterClick: () -> Unit,
     formatTime: (Long) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onSeekFocusChanged: ((Boolean) -> Unit)? = null
 ) {
     val progressState by progressStateFlow.collectAsState()
     val positionMs = progressState.currentPositionMs
@@ -1569,7 +1572,7 @@ fun TvImmersiveSeekBar(
         withContext(TvMotionScale) {
             focusAnim.animateTo(
                 targetValue = if (active) 1f else 0f,
-                animationSpec = tween(durationMillis = 160)
+                animationSpec = tween(durationMillis = 150)
             )
         }
     }
@@ -1584,13 +1587,20 @@ fun TvImmersiveSeekBar(
     val progress = if (durationMs > 0L) (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
     val buffered = if (durationMs > 0L) (bufferedMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
     val f = focusAnim.value
-    val trackHeight = (4.5f + 3.5f * f).dp
-    val thumbDiameter = (12f + 8f * f).dp
+    val trackHeight = (4.5f + 4.5f * f).dp
+    val thumbDiameter = (12f + 10f * f).dp
     val density = LocalDensity.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (previewTargetMs != null && durationMs > 0L) {
-            val pillHalfPx = with(density) { 42.dp.toPx() }
+            val deltaSec = (progressState.scrubDeltaMs / 1000L).toInt()
+            val deltaLabel = when {
+                isDragging -> ""
+                deltaSec > 0 -> "  +${deltaSec}s"
+                deltaSec < 0 -> "  ${deltaSec}s"
+                else -> ""
+            }
+            val pillHalfPx = with(density) { 58.dp.toPx() }
             val pillX = (barWidthPx * progress - pillHalfPx)
                 .coerceIn(0f, (barWidthPx - pillHalfPx * 2f).coerceAtLeast(0f))
             Box(
@@ -1598,18 +1608,32 @@ fun TvImmersiveSeekBar(
                     .offset { IntOffset(pillX.roundToInt(), 0) }
                     .padding(bottom = 6.dp)
                     .clip(CircleShape)
-                    .background(Color(0xEB0A1224))
-                    .border(1.dp, TvAccentBlue.copy(alpha = 0.55f), CircleShape)
+                    .background(Color(0xF00A1224))
+                    .border(1.dp, TvAccentBlue.copy(alpha = 0.7f), CircleShape)
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                Text(
-                    text = formatTime(previewTargetMs),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = formatTime(previewTargetMs),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    if (deltaLabel.isNotEmpty()) {
+                        Text(
+                            text = deltaLabel,
+                            color = if (deltaSec > 0) TvAccentEmerald else TvAccentAmber,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
 
@@ -1617,30 +1641,47 @@ fun TvImmersiveSeekBar(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(26.dp)
+                .height(30.dp)
                 .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
-                .onFocusChanged { isFocused = it.isFocused }
+                .onFocusChanged {
+                    isFocused = it.isFocused
+                    onSeekFocusChanged?.invoke(it.isFocused)
+                }
                 .focusable()
                 .onPreviewKeyEvent { ev ->
-                    if (ev.type != KeyEventType.KeyDown || durationMs <= 0L) return@onPreviewKeyEvent false
+                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (ev.key) {
                         Key.DirectionLeft, Key.DirectionRight -> {
-                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (durationMs <= 0L) return@onPreviewKeyEvent false
+                            val now = SystemClock.elapsedRealtime()
                             if (now - lastDpadScrubAt < 450L) {
-                                dpadRepeatCount = (dpadRepeatCount + 1).coerceAtMost(12)
+                                dpadRepeatCount = (dpadRepeatCount + 1).coerceAtMost(16)
                             } else {
                                 dpadRepeatCount = 0
                             }
                             lastDpadScrubAt = now
                             val stepMs = when {
-                                dpadRepeatCount >= 6 -> 30_000L
-                                dpadRepeatCount >= 2 -> 20_000L
+                                dpadRepeatCount >= 12 -> 90_000L
+                                dpadRepeatCount >= 7 -> 45_000L
+                                dpadRepeatCount >= 3 -> 20_000L
                                 else -> 10_000L
                             }
                             val delta = if (ev.key == Key.DirectionRight) stepMs else -stepMs
                             onScrubbing()
                             onScrubBy(delta)
                             true
+                        }
+                        Key.DirectionUp -> {
+                            if (onMoveUp != null) {
+                                onMoveUp()
+                                true
+                            } else false
+                        }
+                        Key.DirectionDown -> {
+                            if (onMoveDown != null) {
+                                onMoveDown()
+                                true
+                            } else false
                         }
                         Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> {
                             onCenterClick()
@@ -1688,7 +1729,11 @@ fun TvImmersiveSeekBar(
                     .fillMaxWidth()
                     .height(trackHeight)
                     .clip(CircleShape)
-                    .background(Color(0x36FFFFFF))
+                    .background(if (isFocused) Color(0x52FFFFFF) else Color(0x36FFFFFF))
+                    .then(
+                        if (isFocused) Modifier.border(1.dp, Color(0x8838BDF8), CircleShape)
+                        else Modifier
+                    )
             ) {
                 if (buffered > progress) {
                     Box(
@@ -1978,6 +2023,9 @@ fun TvPosterImage(
                                         readTimeout = 5500
                                         instanceFollowRedirects = false
                                         setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
+                                        if (host.contains("doubanio.com", ignoreCase = true) || host.contains("douban.com", ignoreCase = true)) {
+                                            setRequestProperty("Referer", "https://movie.douban.com/")
+                                        }
                                     }
                                     try {
                                         val code = conn.responseCode
