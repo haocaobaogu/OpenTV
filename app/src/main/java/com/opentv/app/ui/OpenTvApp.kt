@@ -196,6 +196,7 @@ import com.opentv.app.model.VodFeedbackKind
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.model.VodQuickFeedback
+import com.opentv.app.model.VodStreamProbeResult
 import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.PlaybackProgressState
@@ -299,6 +300,8 @@ fun OpenTvApp(
                     VodDetailOverlay(
                         item = detailItem,
                         variants = uiState.selectedVodVariants.ifEmpty { listOf(detailItem) },
+                        variantProbes = uiState.vodVariantProbes,
+                        isProbingQuality = uiState.isProbingVodQuality,
                         watchRecord = watchRecord,
                         isFavorite = isVodFav,
                         isSearchingSources = uiState.isSearchingVodVariants,
@@ -4702,6 +4705,8 @@ private fun VodSourcePickerDrawer(
 private fun VodDetailOverlay(
     item: VodItem,
     variants: List<VodItem>,
+    variantProbes: Map<String, VodStreamProbeResult> = emptyMap(),
+    isProbingQuality: Boolean = false,
     watchRecord: VodWatchRecord?,
     isFavorite: Boolean,
     isSearchingSources: Boolean,
@@ -4808,12 +4813,24 @@ private fun VodDetailOverlay(
                 }
             }
 
-            val posterW = if (metrics.isCompact) 144.dp else 166.dp
-            val posterH = if (metrics.isCompact) 216.dp else 248.dp
+            val isSingleMovie = item.episodes.size <= 1
+            val posterW = when {
+                isSingleMovie && metrics.isCompact -> 156.dp
+                isSingleMovie -> 184.dp
+                metrics.isCompact -> 108.dp
+                else -> 124.dp
+            }
+            val posterH = when {
+                isSingleMovie && metrics.isCompact -> 232.dp
+                isSingleMovie -> 274.dp
+                metrics.isCompact -> 160.dp
+                else -> 184.dp
+            }
+            val activeProbe = variantProbes[item.siteId]
 
             Row(
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 24.dp else 30.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 22.dp else 28.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 // Collector's Framed Promotional Poster (pure clean artwork)
@@ -4844,7 +4861,12 @@ private fun VodDetailOverlay(
                         Text(
                             text = item.title,
                             color = Color.White,
-                            fontSize = if (metrics.isCompact) 28.sp else 36.sp,
+                            fontSize = when {
+                                isSingleMovie && metrics.isCompact -> 28.sp
+                                isSingleMovie -> 34.sp
+                                metrics.isCompact -> 24.sp
+                                else -> 28.sp
+                            },
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.6).sp,
                             style = TextStyle(shadow = titleShadow),
@@ -4854,7 +4876,7 @@ private fun VodDetailOverlay(
 
                         Spacer(Modifier.height(8.dp))
 
-                        // Gold Douban Rating Pill + Single Clean Dot-Separated Meta Line
+                        // Gold Douban Rating Pill + Single Clean Dot-Separated Meta Line + Active Probe Pill
                         val filteredTags = listOf(item.year, item.area, item.typeName, item.duration, item.remarks)
                             .map { it.trim() }
                             .filter { it.isNotEmpty() && it !in setOf("正片", "热播电影", "热播剧集") }
@@ -4897,8 +4919,33 @@ private fun VodDetailOverlay(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
+                            }
+                            if (activeProbe != null && activeProbe.playable) {
+                                val probeBadgeText = listOfNotNull(
+                                    activeProbe.qualityTier.takeIf { it.isNotBlank() },
+                                    activeProbe.bitrateLabel.takeIf { it.isNotBlank() },
+                                    activeProbe.codec.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                                if (probeBadgeText.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x2634D399))
+                                            .border(1.dp, Color(0x6634D399), CircleShape)
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = probeBadgeText,
+                                            color = TvAccentEmerald,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -4943,123 +4990,223 @@ private fun VodDetailOverlay(
                                     color = Color(0xD8E2E8F0),
                                     fontSize = 13.sp,
                                     lineHeight = 18.5.sp,
-                                    maxLines = 2,
+                                    maxLines = if (isSingleMovie) 2 else 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         val cleanSummary = remember(item.summary) {
-                            item.summary.replace(Regex("[\\s\\u3000]+"), " ").trim()
+                            item.summary
+                                .replace(Regex("<[^>]+>"), " ")
+                                .replace("&nbsp;", " ", ignoreCase = true)
+                                .replace("&ldquo;", "“", ignoreCase = true)
+                                .replace("&rdquo;", "”", ignoreCase = true)
+                                .replace("&lsquo;", "‘", ignoreCase = true)
+                                .replace("&rsquo;", "’", ignoreCase = true)
+                                .replace("&quot;", "\"", ignoreCase = true)
+                                .replace("&amp;", "&", ignoreCase = true)
+                                .replace(Regex("[\\s\\u3000]+"), " ")
+                                .trim()
                         }
                         if (cleanSummary.isNotEmpty()) {
-                            Spacer(Modifier.height(7.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = cleanSummary,
-                                color = Color(0xBECBD5E1),
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                maxLines = 3,
+                                color = Color(0xC8CBD5E1),
+                                fontSize = if (isSingleMovie) 13.5.sp else 12.5.sp,
+                                lineHeight = if (isSingleMovie) 20.5.sp else 18.sp,
+                                maxLines = if (isSingleMovie) 5 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        val hasPlayable = item.episodes.isNotEmpty()
-                        val primaryLabel = when {
-                            hasPlayable && watchRecord != null -> {
-                                val posText = if (watchRecord.positionMs > 10_000L) " · ${formatDurationMs(watchRecord.positionMs)}" else ""
-                                "继续播放 ${watchRecord.episodeName}$posText"
+                    if (watchRecord != null && watchRecord.positionMs > 10_000L) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                        ) {
+                            val totalMs = watchRecord.durationMs
+                            val progressRatio = if (totalMs > 0L) {
+                                (watchRecord.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0.02f, 1f)
+                            } else {
+                                0f
                             }
-                            hasPlayable -> "立即播放"
-                            isSearchingSources -> "正在匹配片源..."
-                            else -> "全网搜片"
-                        }
-                        val primaryIcon = when {
-                            hasPlayable -> Icons.Rounded.PlayArrow
-                            isSearchingSources -> Icons.Rounded.Refresh
-                            else -> Icons.Rounded.Search
-                        }
-                        LiveHeroActionPill(
-                            label = primaryLabel,
-                            icon = primaryIcon,
-                            primary = true,
-                            onClick = {
-                                if (hasPlayable) {
-                                    onPlayEpisode(resumeEpIdx)
-                                } else if (!isSearchingSources) {
-                                    onFallbackSearch()
+                            val progressText = if (totalMs > 0L) {
+                                val pct = (progressRatio * 100f).roundToInt().coerceIn(1, 100)
+                                "已观看 ${watchRecord.episodeName} · ${formatDurationMs(watchRecord.positionMs)} / ${formatDurationMs(totalMs)} ($pct%)"
+                            } else {
+                                "上次播放至 ${watchRecord.episodeName} · ${formatDurationMs(watchRecord.positionMs)}"
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(TvAccentBlue)
+                                )
+                                Text(
+                                    text = progressText,
+                                    color = Color(0xD8E2E8F0),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            if (totalMs > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x26FFFFFF))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(progressRatio)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(TvAccentBlue)
+                                    )
                                 }
-                            },
-                            modifier = Modifier.focusRequester(playBtnFocus)
-                        )
-                        if (item.episodes.size > 1) {
-                            LiveHeroActionPill(
-                                label = if (reverseOrder) "倒序排列" else "正序排列",
-                                icon = Icons.Rounded.SwapHoriz,
-                                onClick = {
-                                    reverseOrder = !reverseOrder
-                                    chunkIdx = 0
-                                }
-                            )
+                            }
                         }
-                        LiveHeroActionPill(
-                            label = if (isFavorite) "已收藏" else "收藏影片",
-                            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            isFavorite = isFavorite,
-                            onClick = onToggleFavorite
-                        )
                     }
                 }
             }
 
-            // Multi-Source Route Switcher (unified CircleShape capsules)
+            if (isSingleMovie && !isSearchingSources) {
+                Spacer(Modifier.weight(1f))
+            }
+
+            // Multi-Source Route Switcher with real probed quality & recommendation
             val playableVariants = variants.filter { it.episodes.isNotEmpty() }
-            if (playableVariants.size > 1) {
-                Spacer(Modifier.height(18.dp))
+            val recommendedSiteId = remember(playableVariants, variantProbes) {
+                playableVariants
+                    .filter { variantProbes[it.siteId]?.playable == true }
+                    .maxByOrNull { variantProbes[it.siteId]?.qualityScore ?: -1 }
+                    ?.siteId
+            }
+            if (playableVariants.size > 1 || (playableVariants.size == 1 && (variantProbes.isNotEmpty() || isProbingQuality))) {
+                Spacer(Modifier.height(if (isSingleMovie) 12.dp else 14.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "切换片源",
+                        text = if (playableVariants.size > 1) "切换片源" else "片源画质",
                         color = Color(0x9EFFFFFF),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        items(playableVariants, key = { "var_${it.id}" }) { variant ->
-                            val active = variant.id == item.id
-                            TvFocusCard(
-                                onClick = { onSwitchVariant(variant) },
-                                shape = CircleShape,
-                                containerColor = if (active) Color.White else Color(0x16FFFFFF),
-                                focusedColor = Color.White,
-                                selected = active,
-                                focusScale = 1.04f
-                            ) { isFocused ->
-                                val epLabel = if (variant.episodes.size > 1) {
-                                    "${variant.siteName} · ${variant.episodes.size}集"
-                                } else {
-                                    variant.siteName
+                    when {
+                        isProbingQuality -> {
+                            Text(
+                                text = "正在探测真实分辨率与码率...",
+                                color = TvAccentEmerald,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        recommendedSiteId != null -> {
+                            Text(
+                                text = "已按真实清晰度排序并自动选中推荐高清源",
+                                color = Color(0x9434D399),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(playableVariants, key = { "var_${it.id}" }) { variant ->
+                        val active = variant.id == item.id
+                        val probe = variantProbes[variant.siteId]
+                        val isRecommended = variant.siteId == recommendedSiteId
+                        val metricsSummary = when {
+                            probe == null && isProbingQuality -> "检测画质中..."
+                            probe == null -> variant.remarks.ifBlank { "待探测" }
+                            !probe.playable -> if (probe.latencyMs > 0) "不可用 · ${probe.latencyMs}ms" else "线路不可用"
+                            else -> listOfNotNull(
+                                probe.qualityTier.takeIf { it.isNotBlank() },
+                                probe.bitrateLabel.takeIf { it.isNotBlank() },
+                                probe.codec.takeIf { it.isNotBlank() },
+                                probe.latencyMs.takeIf { it > 0 }?.let { "${it}ms" }
+                            ).joinToString(" · ").ifBlank { "可播放" }
+                        }
+                        TvFocusCard(
+                            onClick = { onSwitchVariant(variant) },
+                            shape = Shape14,
+                            containerColor = when {
+                                active -> Color.White
+                                probe != null && !probe.playable -> Color(0x0DFFFFFF)
+                                else -> Color(0x16FFFFFF)
+                            },
+                            focusedColor = Color.White,
+                            selected = active,
+                            focusScale = 1.04f
+                        ) { isFocused ->
+                            val darkText = isFocused || active
+                            val titleText = if (variant.episodes.size > 1) {
+                                "${variant.siteName} · ${variant.episodes.size}集"
+                            } else {
+                                variant.siteName
+                            }
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = titleText,
+                                        color = if (darkText) TvBgDeep else Color(0xF0FFFFFF),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    if (isRecommended) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (darkText) Color(0xFF059669) else Color(0x3334D399)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "推荐",
+                                                color = if (darkText) Color.White else TvAccentEmerald,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(
-                                    text = epLabel,
-                                    color = if (isFocused || active) TvBgDeep else Color(0xE8FFFFFF),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    text = metricsSummary,
+                                    color = when {
+                                        darkText -> Color(0xFF334155)
+                                        probe != null && !probe.playable -> Color(0x88F87171)
+                                        probe?.qualityTier == "4K" || probe?.qualityTier == "1080P" -> TvAccentEmerald
+                                        else -> Color(0xB8FFFFFF)
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -5068,14 +5215,14 @@ private fun VodDetailOverlay(
             }
 
             if (item.episodes.size > 1) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp)
+                        .padding(bottom = 8.dp)
                 ) {
                     Text(
                         text = "选集 · 共 ${item.episodes.size} 集",
@@ -5116,8 +5263,8 @@ private fun VodDetailOverlay(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(metrics.episodeGridColumns + 1),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -5137,7 +5284,7 @@ private fun VodDetailOverlay(
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 12.dp)
+                                    .padding(horizontal = 10.dp, vertical = 11.dp)
                             ) {
                                 if (isLastWatched) {
                                     Box(
@@ -5179,6 +5326,90 @@ private fun VodDetailOverlay(
                             fontSize = 14.sp
                         )
                     }
+                }
+            }
+
+            // Bottom Action Dock anchored at the bottom for balanced TV composition
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x16FFFFFF))
+            )
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val hasPlayable = item.episodes.isNotEmpty()
+                    val primaryLabel = when {
+                        hasPlayable && watchRecord != null -> {
+                            val posText = if (watchRecord.positionMs > 10_000L) " · ${formatDurationMs(watchRecord.positionMs)}" else ""
+                            "继续播放 ${watchRecord.episodeName}$posText"
+                        }
+                        hasPlayable -> "立即播放"
+                        isSearchingSources -> "正在匹配片源..."
+                        else -> "全网搜片"
+                    }
+                    val primaryIcon = when {
+                        hasPlayable -> Icons.Rounded.PlayArrow
+                        isSearchingSources -> Icons.Rounded.Refresh
+                        else -> Icons.Rounded.Search
+                    }
+                    LiveHeroActionPill(
+                        label = primaryLabel,
+                        icon = primaryIcon,
+                        primary = true,
+                        onClick = {
+                            if (hasPlayable) {
+                                onPlayEpisode(resumeEpIdx)
+                            } else if (!isSearchingSources) {
+                                onFallbackSearch()
+                            }
+                        },
+                        modifier = Modifier.focusRequester(playBtnFocus)
+                    )
+                    LiveHeroActionPill(
+                        label = if (isFavorite) "已收藏" else "收藏影片",
+                        icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        isFavorite = isFavorite,
+                        onClick = onToggleFavorite
+                    )
+                    if (item.episodes.size > 1) {
+                        LiveHeroActionPill(
+                            label = if (reverseOrder) "倒序排列" else "正序排列",
+                            icon = Icons.Rounded.SwapHoriz,
+                            onClick = {
+                                reverseOrder = !reverseOrder
+                                chunkIdx = 0
+                            }
+                        )
+                    }
+                }
+
+                if (item.siteName.isNotBlank()) {
+                    val dockStatus = buildList {
+                        add("当前线路：${item.siteName}")
+                        if (activeProbe != null && activeProbe.playable) {
+                            activeProbe.qualityTier.takeIf { it.isNotBlank() }?.let { add(it) }
+                            activeProbe.bitrateLabel.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }.joinToString(" · ")
+                    Text(
+                        text = dockStatus,
+                        color = Color(0x94FFFFFF),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -5923,6 +6154,12 @@ private fun VodSourceDrawer(
     val siteLatencyMap = remember(uiState.vodSites) {
         uiState.vodSites.associate { it.id to it.latencyMs }
     }
+    val recommendedSiteId = remember(variants, uiState.vodVariantProbes) {
+        variants
+            .filter { uiState.vodVariantProbes[it.siteId]?.playable == true }
+            .maxByOrNull { uiState.vodVariantProbes[it.siteId]?.qualityScore ?: -1 }
+            ?.siteId
+    }
 
     LaunchedEffect(uiState.activeVodPanel) {
         if (uiState.activeVodPanel == VodPlayerPanel.SOURCES) {
@@ -5981,6 +6218,22 @@ private fun VodSourceDrawer(
                     fontSize = 13.sp
                 )
             }
+        } else if (uiState.isProbingVodQuality) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                CinemaFluidSpinner(
+                    size = 14.dp,
+                    accentColor = TvAccentEmerald
+                )
+                Text(
+                    text = "正在探测各源真实画质与码率...",
+                    color = TvAccentEmerald,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         LazyColumn(
@@ -5990,6 +6243,8 @@ private fun VodSourceDrawer(
             itemsIndexed(variants, key = { _, v -> "${v.siteId}_${v.id}" }) { idx, variant ->
                 val isActive = variant.siteId == currentItem.siteId
                 val siteLatency = siteLatencyMap[variant.siteId] ?: 0
+                val probe = uiState.vodVariantProbes[variant.siteId]
+                val isRecommended = variant.siteId == recommendedSiteId
                 TvFocusCard(
                     onClick = {
                         if (isActive) {
@@ -6013,19 +6268,66 @@ private fun VodSourceDrawer(
                             .padding(horizontal = 16.dp, vertical = 13.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = variant.siteName,
-                                color = if (isFocused) TvBgDeep else Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = variant.siteName,
+                                    color = if (isFocused) TvBgDeep else Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isRecommended) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (isFocused) Color(0xFF059669) else Color(0x3334D399))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "推荐",
+                                            color = if (isFocused) Color.White else TvAccentEmerald,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(3.dp))
-                            val latencyLabel = if (siteLatency > 0) " · ${siteLatency}ms" else ""
+                            val subtitleText = when {
+                                probe != null && !probe.playable -> {
+                                    val ms = if (probe.latencyMs > 0) " · ${probe.latencyMs}ms" else ""
+                                    "${variant.episodes.size} 集 · 线路不可用$ms"
+                                }
+                                probe != null -> {
+                                    val effectiveMs = if (probe.latencyMs > 0) probe.latencyMs else siteLatency
+                                    listOfNotNull(
+                                        "${variant.episodes.size} 集",
+                                        probe.qualityTier.takeIf { it.isNotBlank() },
+                                        probe.bitrateLabel.takeIf { it.isNotBlank() },
+                                        probe.codec.takeIf { it.isNotBlank() },
+                                        effectiveMs.takeIf { it > 0 }?.let { "${it}ms" }
+                                    ).joinToString(" · ")
+                                }
+                                else -> {
+                                    val probeStatus = if (uiState.isProbingVodQuality) " · 探测中..." else ""
+                                    val latencyLabel = if (siteLatency > 0) " · ${siteLatency}ms" else ""
+                                    "${variant.episodes.size} 集${if (variant.remarks.isNotBlank()) " · ${variant.remarks}" else ""}$latencyLabel$probeStatus"
+                                }
+                            }
                             Text(
-                                text = "${variant.episodes.size} 集${if (variant.remarks.isNotBlank()) " · ${variant.remarks}" else ""}$latencyLabel",
-                                color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
+                                text = subtitleText,
+                                color = when {
+                                    isFocused -> Color(0xFF334155)
+                                    probe != null && !probe.playable -> Color(0x88F87171)
+                                    probe?.qualityTier == "4K" || probe?.qualityTier == "1080P" -> TvAccentEmerald
+                                    else -> TvTextSecondary
+                                },
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -9269,13 +9571,11 @@ internal fun computeVideoViewport(
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
         )
         AspectMode.CINEMA_21_9 -> {
-            val targetHeight = (cw / (21f / 9f)).roundToInt().coerceIn(1, ch)
-            val barH = ((ch - targetHeight) / 2).coerceAtLeast(0)
+            val (w, h) = fitBox(21f / 9f)
             VideoViewportLayout(
-                widthPx = cw,
-                heightPx = ch,
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                cinemaBarHeightPx = barH
+                widthPx = w,
+                heightPx = h,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
             )
         }
     }

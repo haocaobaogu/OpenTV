@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.opentv.app.data.OpenTvRepository
 import com.opentv.app.data.TvDiagnostics
+import com.opentv.app.data.VodStreamProber
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
 import com.opentv.app.model.ChildLockState
@@ -28,6 +29,7 @@ import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.model.VodQuickFeedback
 import com.opentv.app.model.VodSite
+import com.opentv.app.model.VodStreamProbeResult
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.DoubleBackExitGuard
 import com.opentv.app.player.PlaybackMode
@@ -109,6 +111,8 @@ data class OpenTvUiState(
     val selectedVodItem: VodItem? = null,
     val selectedVodVariants: List<VodItem> = emptyList(),
     val isSearchingVodVariants: Boolean = false,
+    val vodVariantProbes: Map<String, VodStreamProbeResult> = emptyMap(),
+    val isProbingVodQuality: Boolean = false,
     val activeVodEpisodeIdx: Int = 0,
     val vodHistory: List<VodWatchRecord> = emptyList(),
     val vodFavorites: List<VodFavoriteRecord> = emptyList(),
@@ -193,6 +197,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var vodProbeJob: Job? = null
     private var vodVariantSearchJob: Job? = null
     private var vodVariantPreloadJob: Job? = null
+    private var vodQualityProbeJob: Job? = null
+    private var userManuallyPickedDetailVariant: Boolean = false
     private var vodSearchJob: Job? = null
     private var spotlightDebounceJob: Job? = null
     private var liveSyncJob: Job? = null
@@ -1378,6 +1384,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         initialPrimary.episodes.getOrNull(safeEp)?.url?.let { epUrl ->
             viewModelScope.launch(Dispatchers.IO) { repo.prewarmHostDns(epUrl) }
         }
+        vodQualityProbeJob?.cancel()
+        userManuallyPickedDetailVariant = false
         val needsLookup = initialPrimary.episodes.isEmpty() || resolvedVariants.size <= 1 || item.doubanId.isNotBlank()
         _uiState.update {
             it.copy(
@@ -1385,7 +1393,19 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 selectedVodVariants = resolvedVariants,
                 activeVodEpisodeIdx = safeEp,
                 isVodSourcePickerOpen = false,
-                isSearchingVodVariants = needsLookup
+                isSearchingVodVariants = needsLookup,
+                vodVariantProbes = emptyMap(),
+                isProbingVodQuality = false
+            )
+        }
+
+        val initialPlayable = resolvedVariants.filter { it.episodes.isNotEmpty() }
+        if (initialPlayable.isNotEmpty() && !needsLookup) {
+            startVodVariantQualityProbe(
+                variants = initialPlayable,
+                epIdx = safeEp,
+                targetTitle = item.title,
+                autoSelectBestInDetail = true
             )
         }
 
@@ -1489,14 +1509,96 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 firstEpToWarm?.let { epUrl ->
                     withContext(Dispatchers.IO) { repo.prewarmHostDns(epUrl) }
                 }
+                val finalPlayable = _uiState.value.selectedVodVariants.filter { it.episodes.isNotEmpty() }
+                if (finalPlayable.isNotEmpty()) {
+                    startVodVariantQualityProbe(
+                        variants = finalPlayable,
+                        epIdx = _uiState.value.activeVodEpisodeIdx,
+                        targetTitle = item.title,
+                        autoSelectBestInDetail = true
+                    )
+                }
             } else {
                 metaJob?.join()
                 _uiState.update { it.copy(isSearchingVodVariants = false) }
+                val finalPlayable = _uiState.value.selectedVodVariants.filter { it.episodes.isNotEmpty() }
+                if (finalPlayable.isNotEmpty()) {
+                    startVodVariantQualityProbe(
+                        variants = finalPlayable,
+                        epIdx = _uiState.value.activeVodEpisodeIdx,
+                        targetTitle = item.title,
+                        autoSelectBestInDetail = true
+                    )
+                }
+            }
+        }
+    }
+
+    private fun startVodVariantQualityProbe(
+        variants: List<VodItem>,
+        epIdx: Int,
+        targetTitle: String,
+        autoSelectBestInDetail: Boolean
+    ) {
+        val playable = variants.filter { it.episodes.isNotEmpty() }
+        if (playable.isEmpty()) return
+        vodQualityProbeJob?.cancel()
+        val normalizedTarget = OpenTvRepository.normalizeVodTitle(targetTitle)
+        vodQualityProbeJob = viewModelScope.launch {
+            _uiState.update { it.copy(isProbingVodQuality = true) }
+            try {
+                VodStreamProber.probeVariants(playable, epIdx) { siteId, result ->
+                    _uiState.update { curState ->
+                        val curItem = curState.selectedVodItem ?: return@update curState
+                        if (OpenTvRepository.normalizeVodTitle(curItem.title) != normalizedTarget) {
+                            return@update curState
+                        }
+                        val nextProbes = curState.vodVariantProbes + (siteId to result)
+                        val ranked = curState.selectedVodVariants.sortedWith(
+                            compareByDescending<VodItem> { v ->
+                                val probe = nextProbes[v.siteId]
+                                when {
+                                    probe == null -> 1
+                                    !probe.playable -> -10_000
+                                    else -> probe.qualityScore + 100
+                                }
+                            }.thenByDescending { v -> v.episodes.size }
+                        )
+
+                        val shouldAutoSwitch = autoSelectBestInDetail &&
+                            !curState.isFullscreenVod &&
+                            !userManuallyPickedDetailVariant
+                        val bestPlayable = ranked.firstOrNull { v ->
+                            v.episodes.isNotEmpty() && (nextProbes[v.siteId]?.playable == true)
+                        }
+                        val nextSelected = if (shouldAutoSwitch && bestPlayable != null) {
+                            bestPlayable
+                        } else {
+                            curItem
+                        }
+                        val nextEp = if (nextSelected.id != curItem.id) {
+                            (findVodHistory(nextSelected)?.episodeIdx ?: curState.activeVodEpisodeIdx)
+                                .coerceIn(0, (nextSelected.episodes.size - 1).coerceAtLeast(0))
+                        } else {
+                            curState.activeVodEpisodeIdx
+                        }
+
+                        curState.copy(
+                            selectedVodItem = nextSelected,
+                            selectedVodVariants = ranked,
+                            activeVodEpisodeIdx = nextEp,
+                            vodVariantProbes = nextProbes
+                        )
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isProbingVodQuality = false) }
             }
         }
     }
 
     fun switchVodDetailVariant(variant: VodItem) {
+        userManuallyPickedDetailVariant = true
         val st = _uiState.value
         val savedEp = findVodHistory(variant)?.episodeIdx ?: st.activeVodEpisodeIdx
         val safeEp = savedEp.coerceIn(0, (variant.episodes.size - 1).coerceAtLeast(0))
@@ -1510,11 +1612,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closeVodDetail() {
         vodVariantSearchJob?.cancel()
+        vodQualityProbeJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedVodItem = null,
                 selectedVodVariants = emptyList(),
-                isSearchingVodVariants = false
+                isSearchingVodVariants = false,
+                vodVariantProbes = emptyMap(),
+                isProbingVodQuality = false
             )
         }
     }
@@ -1687,6 +1792,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (panel == VodPlayerPanel.SOURCES && st.selectedVodVariants.size <= 1 && !st.isSearchingVodVariants) {
             loadVodVariantsForCurrent(force = false)
+        } else if (panel == VodPlayerPanel.SOURCES && st.selectedVodVariants.isNotEmpty() && st.vodVariantProbes.isEmpty() && !st.isProbingVodQuality) {
+            st.selectedVodItem?.let { cur ->
+                startVodVariantQualityProbe(
+                    variants = st.selectedVodVariants,
+                    epIdx = st.activeVodEpisodeIdx,
+                    targetTitle = cur.title,
+                    autoSelectBestInDetail = false
+                )
+            }
         }
         if (panel == VodPlayerPanel.SUBTITLE_SEARCH &&
             defaultSubQuery.isNotBlank() &&
@@ -1734,6 +1848,12 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     isSearchingVodVariants = false
                 )
             }
+            startVodVariantQualityProbe(
+                variants = sorted,
+                epIdx = _uiState.value.activeVodEpisodeIdx,
+                targetTitle = current.title,
+                autoSelectBestInDetail = false
+            )
         }
     }
 
@@ -2609,6 +2729,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _holdFavoriteHud.value = HoldFavoriteHudState(visible = false)
         vodQuickFeedbackJob?.cancel()
         vodVariantPreloadJob?.cancel()
+        vodQualityProbeJob?.cancel()
         saveCurrentVodProgress()
         vodProgressSaveJob?.cancel()
         zapDebounceJob?.cancel()
@@ -2638,7 +2759,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 externalSubtitleCues = emptyList(),
                 subtitleOffsetMs = 0L,
                 isSearchingSubtitles = false,
-                isLoadingSubtitle = false
+                isLoadingSubtitle = false,
+                isProbingVodQuality = false
             )
         }
     }

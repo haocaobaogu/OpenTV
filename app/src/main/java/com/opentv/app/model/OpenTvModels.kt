@@ -186,6 +186,48 @@ data class VodAggregatedGroup(
         get() = variants.maxOfOrNull { it.episodes.size } ?: primary.episodes.size
 }
 
+data class VodStreamProbeResult(
+    val url: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val bitrateKbps: Int = 0,
+    val codec: String = "",
+    val latencyMs: Int = 0,
+    val playable: Boolean = false
+) {
+    val qualityTier: String
+        get() = when {
+            width >= 3200 || height >= 1800 -> "4K"
+            width >= 1800 || height >= 1000 -> "1080P"
+            width >= 1200 || height >= 680 -> "720P"
+            width > 0 || height > 0 -> "标清"
+            else -> ""
+        }
+
+    val bitrateLabel: String
+        get() = when {
+            bitrateKbps >= 1000 -> String.format(java.util.Locale.US, "%.1fM", bitrateKbps / 1000f)
+            bitrateKbps > 0 -> "${bitrateKbps}K"
+            else -> ""
+        }
+
+    val qualityScore: Int
+        get() {
+            if (!playable) return -1
+            val resScore = when {
+                width >= 3200 || height >= 1800 -> 4000
+                width >= 1800 || height >= 1000 -> 3000
+                width >= 1200 || height >= 680 -> 2000
+                width > 0 || height > 0 -> 1000
+                else -> 500
+            }
+            val hevcBoost = if (codec.contains("HEVC", ignoreCase = true) || codec.contains("H265", ignoreCase = true)) 1.25f else 1.0f
+            val bitrateScore = ((bitrateKbps * hevcBoost).toInt() / 12).coerceIn(0, 900)
+            val latencyPenalty = (latencyMs / 25).coerceIn(0, 300)
+            return resScore + bitrateScore - latencyPenalty
+        }
+}
+
 data class VodPageResult(
     val items: List<VodItem>,
     val categories: List<VodCategory> = emptyList(),

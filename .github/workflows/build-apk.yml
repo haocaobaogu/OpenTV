@@ -1,6 +1,9 @@
 name: Build OpenTV Android APK
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -88,7 +91,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：1）重构电视直播主页与全屏节目单分工：主页精简为「快捷直达 · 收藏与精选频道」并新增「节目单」直达按钮；全屏按 OK 升级为 4 列磨砂悬浮直播导视矩阵，支持 13 分类横向筛选与同屏 12~16 台快速预览切台；2）修复断流自动重连误关导视台的问题；3）重构卡顿缓冲动画与实时网速展示为无背景通透悬浮 60fps 轨道光环、阴影高对比状态字样与极简 8 柱实时网速波形。"
+          NOTES="OpenTV ${TAG}：1）新增点播多源真实分辨率、码率与编码探测：自动解析 M3U8 主播放列表与分片媒体头（支持 MP4/TS Range 探测与耗时统计），在详情页「切换片源」与全屏「切换播放源」抽屉展示 4K/1080P/720P、码率、编码与延迟并标出「推荐」高清源，详情页默认自动优选最高清可用线路；2）重构点播详情页视觉排版，消除单集电影下方大块留白，操作栏下沉到底部并增加观影进度条与线路状态提示；3）修复 21:9 宽荧幕比例模式将画面裁切的问题，重构为 21:9 容器内完整画面缩放压缩（fitBox + RESIZE_MODE_FILL），保留台标与底部字幕；4）恢复 v* Tag 推送自动触发 GitHub Actions 打包与 Release 发布。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",
