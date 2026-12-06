@@ -979,9 +979,12 @@ class OpenTvRepository(context: Context) {
     fun loadSettings(): AppSettings {
         val aspectName = prefs.getString("aspect_mode", AspectMode.CONTAIN.name) ?: AspectMode.CONTAIN.name
         val aspect = runCatching { AspectMode.valueOf(aspectName) }.getOrDefault(AspectMode.CONTAIN)
+        val vodAspectName = prefs.getString("vod_aspect_mode", AspectMode.CONTAIN.name) ?: AspectMode.CONTAIN.name
+        val vodAspect = runCatching { AspectMode.valueOf(vodAspectName) }.getOrDefault(AspectMode.CONTAIN)
         return AppSettings(
             highestQuality = prefs.getBoolean("highest_quality", true),
             aspectMode = aspect,
+            vodAspectMode = vodAspect,
             playbackRate = prefs.getFloat("playback_rate", 1.0f),
             autoFailover = prefs.getBoolean("auto_failover", true),
             autoPlayNextEpisode = prefs.getBoolean("auto_next_ep", true),
@@ -1004,6 +1007,7 @@ class OpenTvRepository(context: Context) {
         prefs.edit()
             .putBoolean("highest_quality", s.highestQuality)
             .putString("aspect_mode", s.aspectMode.name)
+            .putString("vod_aspect_mode", s.vodAspectMode.name)
             .putFloat("playback_rate", s.playbackRate)
             .putBoolean("auto_failover", s.autoFailover)
             .putBoolean("auto_next_ep", s.autoPlayNextEpisode)

@@ -310,6 +310,7 @@ data class DeviceDiagnostics(
 data class AppSettings(
     val highestQuality: Boolean = true,
     val aspectMode: AspectMode = AspectMode.CONTAIN,
+    val vodAspectMode: AspectMode = AspectMode.CONTAIN,
     val playbackRate: Float = 1.0f,
     val autoFailover: Boolean = true,
     val autoPlayNextEpisode: Boolean = true,

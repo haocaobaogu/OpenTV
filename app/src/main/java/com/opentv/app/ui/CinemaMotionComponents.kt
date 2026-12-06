@@ -599,13 +599,11 @@ fun CinemaBufferingOverlay(
 
     var speedBytesPerSec by remember { mutableLongStateOf(-1L) }
     var stalledSamples by remember { mutableIntStateOf(0) }
-    var speedSamples by remember { mutableStateOf(FloatArray(8) { 0.14f }) }
 
     LaunchedEffect(visible) {
         if (!visible) {
             speedBytesPerSec = -1L
             stalledSamples = 0
-            speedSamples = FloatArray(8) { 0.14f }
             return@LaunchedEffect
         }
         var emaSpeed = -1.0
@@ -629,15 +627,6 @@ fun CinemaBufferingOverlay(
             val smoothed = emaSpeed.roundToInt().toLong().coerceAtLeast(0L)
             speedBytesPerSec = smoothed
             stalledSamples = if (instantSpeed == 0L) stalledSamples + 1 else 0
-
-            // Normalize log-like scale against 3.5 MB/s for clean 8-bar sparkline
-            val barNorm = (smoothed.toFloat() / (3.5f * 1024f * 1024f)).coerceIn(0.08f, 1.0f)
-            val shifted = FloatArray(8)
-            for (i in 0 until 7) {
-                shifted[i] = speedSamples[i + 1]
-            }
-            shifted[7] = barNorm
-            speedSamples = shifted
         }
     }
 
@@ -735,28 +724,6 @@ fun CinemaBufferingOverlay(
                         shadow = textShadow
                     )
                 )
-                // Bare 8-bar live throughput sparkline
-                Canvas(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(14.dp)
-                ) {
-                    val barCount = speedSamples.size
-                    val gap = 2.dp.toPx()
-                    val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2.dp.toPx())
-                    for (i in 0 until barCount) {
-                        val v = speedSamples[i].coerceIn(0.12f, 1.0f)
-                        val h = (size.height * v).coerceAtLeast(2.5.dp.toPx())
-                        val x = i * (barW + gap)
-                        val fade = 0.42f + (i.toFloat() / (barCount - 1)) * 0.58f
-                        drawRoundRect(
-                            color = telemetryColor.copy(alpha = fade),
-                            topLeft = Offset(x, size.height - h),
-                            size = Size(barW, h),
-                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                        )
-                    }
-                }
             }
         }
     }

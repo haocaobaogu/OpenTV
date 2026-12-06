@@ -1608,6 +1608,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 activeVodEpisodeIdx = safeEp
             )
         }
+        if (variant.episodes.isNotEmpty()) {
+            playVodEpisode(variant, safeEp, resumeFromHistory = true)
+        }
     }
 
     fun closeVodDetail() {
@@ -1699,22 +1702,24 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val enabledIds = _uiState.value.vodSites.filter { it.enabled }.mapTo(HashSet()) { it.id }
         val loaded = _uiState.value.vodItems.find { it.id == record.itemId && it.siteId in enabledIds }
         if (loaded != null) {
-            playVodEpisode(loaded, record.episodeIdx, resumeFromHistory = true)
+            openVodItem(loaded)
             return
         }
-        viewModelScope.launch {
-            showToast("正在续播《${record.title}》...")
-            val sites = _uiState.value.vodSites.filter { it.enabled }.sortedByDescending { it.id == record.siteId }
-            val res = repo.searchVod(sites, record.title, page = 1)
-            val matched = res.items.find { it.id == record.itemId }
-                ?: res.items.find { it.title == record.title }
-                ?: res.items.firstOrNull()
-            if (matched != null) {
-                playVodEpisode(matched, record.episodeIdx, resumeFromHistory = true)
-            } else {
-                showToast("暂未找到《${record.title}》片源，可尝试手动搜索")
-            }
-        }
+        val seed = VodItem(
+            id = record.itemId,
+            title = record.title,
+            siteId = record.siteId,
+            siteName = record.siteName,
+            posterUrl = record.posterUrl,
+            remarks = record.episodeName,
+            year = "",
+            area = "",
+            typeName = "",
+            actors = "",
+            summary = "",
+            episodes = emptyList()
+        )
+        openVodItem(seed)
     }
 
     private fun startVodProgressSaver() {
@@ -2040,10 +2045,16 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun cycleAspectMode() {
         val next = _uiState.value.settings.aspectMode.next()
         updateSettings(_uiState.value.settings.copy(aspectMode = next))
+        showToast("直播画面比例：${next.label}")
+    }
+
+    fun cycleVodAspectMode() {
+        val next = _uiState.value.settings.vodAspectMode.next()
+        updateSettings(_uiState.value.settings.copy(vodAspectMode = next))
         if (_uiState.value.isFullscreenVod) {
             showVodQuickFeedback(VodFeedbackKind.ASPECT, next.shortLabel)
         } else {
-            showToast("画面比例：${next.label}")
+            showToast("点播画面比例：${next.label}")
         }
     }
 
