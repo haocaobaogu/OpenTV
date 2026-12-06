@@ -4,8 +4,12 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Build
+import com.opentv.app.core.db.VodProbeCacheDao
+import com.opentv.app.core.db.VodProbeCacheEntity
+import com.opentv.app.core.network.OpenTvHttpClient
 import com.opentv.app.model.VodItem
 import com.opentv.app.model.VodStreamProbeResult
+import com.opentv.app.player.HlsAdFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,11 +18,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import okhttp3.Request
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.math.roundToInt
 
 internal data class M3u8MasterVariant(
@@ -35,8 +42,31 @@ internal data class M3u8FirstSegment(
     val isEncrypted: Boolean
 )
 
+internal data class M3u8SegmentInfo(
+    val url: String,
+    val durationSec: Double,
+    val sequenceNumber: Long,
+    val keyMethod: String,
+    val keyUri: String,
+    val keyIvHex: String
+) {
+    val isEncrypted: Boolean
+        get() = keyMethod.isNotBlank() && !keyMethod.equals("NONE", ignoreCase = true)
+}
+
 object VodStreamProber {
-    private val cache = ConcurrentHashMap<String, VodStreamProbeResult>()
+    private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+
+    private data class CachedEntry(val result: VodStreamProbeResult, val cachedAtMs: Long)
+
+    private val cache = ConcurrentHashMap<String, CachedEntry>()
+
+    @Volatile
+    private var probeCacheDao: VodProbeCacheDao? = null
+
+    fun attachCacheDao(dao: VodProbeCacheDao) {
+        probeCacheDao = dao
+    }
 
     internal fun parseM3u8MasterBestVariant(m3u8Text: String, baseUrl: String): M3u8MasterVariant? {
         if (!m3u8Text.contains("#EXT-X-STREAM-INF")) return null
@@ -89,24 +119,97 @@ object VodStreamProber {
     }
 
     internal fun parseM3u8FirstSegment(m3u8Text: String, baseUrl: String): M3u8FirstSegment? {
+        val seg = parseM3u8Segments(m3u8Text, baseUrl).firstOrNull() ?: return null
+        return M3u8FirstSegment(
+            url = seg.url,
+            durationSec = seg.durationSec,
+            isEncrypted = seg.isEncrypted
+        )
+    }
+
+    internal fun parseM3u8Segments(m3u8Text: String, baseUrl: String): List<M3u8SegmentInfo> {
         val lines = m3u8Text.lines().map { it.trim() }
-        var isEncrypted = false
+        val keyMethodRegex = Regex("""METHOD=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+        val keyUriRegex = Regex("""URI="([^"]+)"""", RegexOption.IGNORE_CASE)
+        val keyIvRegex = Regex("""IV=0x([0-9a-fA-F]+)""", RegexOption.IGNORE_CASE)
+
+        var seqNum = 0L
+        var keyMethod = ""
+        var keyUri = ""
+        var keyIvHex = ""
         var pendingDuration = 0.0
+        val out = ArrayList<M3u8SegmentInfo>(64)
+
         for (line in lines) {
-            if (line.startsWith("#EXT-X-KEY") && !line.contains("METHOD=NONE", ignoreCase = true)) {
-                isEncrypted = true
-            } else if (line.startsWith("#EXTINF:")) {
-                val rawDur = line.removePrefix("#EXTINF:").substringBefore(',').trim()
-                pendingDuration = rawDur.toDoubleOrNull() ?: 0.0
-            } else if (line.isNotEmpty() && !line.startsWith("#")) {
-                return M3u8FirstSegment(
-                    url = resolveRelativeUrl(baseUrl, line),
-                    durationSec = pendingDuration,
-                    isEncrypted = isEncrypted
-                )
+            when {
+                line.startsWith("#EXT-X-MEDIA-SEQUENCE:", ignoreCase = true) -> {
+                    seqNum = line.substringAfter(':').trim().toLongOrNull() ?: 0L
+                }
+                line.startsWith("#EXT-X-KEY", ignoreCase = true) -> {
+                    keyMethod = keyMethodRegex.find(line)?.groupValues?.getOrNull(1)?.uppercase().orEmpty()
+                    if (keyMethod == "NONE") {
+                        keyUri = ""
+                        keyIvHex = ""
+                    } else {
+                        val rawUri = keyUriRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+                        keyUri = if (rawUri.isNotEmpty()) resolveRelativeUrl(baseUrl, rawUri) else ""
+                        keyIvHex = keyIvRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+                    }
+                }
+                line.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    val rawDur = line.removePrefix("#EXTINF:").removePrefix("#extinf:")
+                        .substringBefore(',').trim()
+                    pendingDuration = rawDur.toDoubleOrNull() ?: 0.0
+                }
+                line.isNotEmpty() && !line.startsWith("#") -> {
+                    out.add(
+                        M3u8SegmentInfo(
+                            url = resolveRelativeUrl(baseUrl, line),
+                            durationSec = pendingDuration,
+                            sequenceNumber = seqNum,
+                            keyMethod = keyMethod,
+                            keyUri = keyUri,
+                            keyIvHex = keyIvHex
+                        )
+                    )
+                    seqNum++
+                    pendingDuration = 0.0
+                }
             }
         }
-        return null
+        return out
+    }
+
+    internal fun selectMidMovieSampleIndices(totalSegments: Int): List<Int> {
+        if (totalSegments <= 0) return emptyList()
+        if (totalSegments == 1) return listOf(0)
+        if (totalSegments == 2) return listOf(0, 1)
+        if (totalSegments <= 4) return listOf(1, totalSegments - 1)
+        val p25 = (totalSegments * 25 / 100).coerceIn(1, totalSegments - 1)
+        val p50 = (totalSegments * 50 / 100).coerceIn(1, totalSegments - 1)
+        val p75 = (totalSegments * 75 / 100).coerceIn(1, totalSegments - 1)
+        return listOf(p25, p50, p75).distinct()
+    }
+
+    internal fun deriveAes128Iv(ivHex: String, sequenceNumber: Long): ByteArray {
+        val iv = ByteArray(16)
+        if (ivHex.isNotBlank()) {
+            val clean = ivHex.padStart(32, '0').takeLast(32)
+            for (i in 0 until 16) {
+                val hi = Character.digit(clean[i * 2], 16)
+                val lo = Character.digit(clean[i * 2 + 1], 16)
+                if (hi >= 0 && lo >= 0) {
+                    iv[i] = ((hi shl 4) or lo).toByte()
+                }
+            }
+            return iv
+        }
+        var seq = sequenceNumber
+        for (i in 15 downTo 8) {
+            iv[i] = (seq and 0xFFL).toByte()
+            seq = seq ushr 8
+        }
+        return iv
     }
 
     internal fun parseContentRangeTotalBytes(contentRange: String?, contentLength: Long): Long {
@@ -129,9 +232,9 @@ object VodStreamProber {
         val lower = raw.lowercase()
         return when {
             lower.contains("hev") || lower.contains("hvc") || lower.contains("hevc") || lower.contains("h265") -> "HEVC"
-            lower.contains("avc") || lower.contains("h264") -> "H.264"
             lower.contains("av01") || lower.contains("av1") -> "AV1"
             lower.contains("vp9") || lower.contains("vp09") -> "VP9"
+            lower.contains("avc") || lower.contains("h264") -> "H.264"
             else -> ""
         }
     }
@@ -139,13 +242,66 @@ object VodStreamProber {
     suspend fun probeStream(url: String): VodStreamProbeResult = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
         if (cleanUrl.isEmpty()) return@withContext VodStreamProbeResult(url = url, playable = false)
-        cache[cleanUrl]?.let { return@withContext it }
+        val now = System.currentTimeMillis()
+        cache[cleanUrl]?.let { entry ->
+            if (now - entry.cachedAtMs < CACHE_TTL_MS) {
+                return@withContext entry.result
+            }
+        }
+
+        val urlHash = sha256(cleanUrl)
+        val dao = probeCacheDao
+        if (dao != null) {
+            val dbCached = runCatching { dao.get(urlHash) }.getOrNull()
+            if (dbCached != null && now - dbCached.probedAtMs < CACHE_TTL_MS) {
+                val res = VodStreamProbeResult(
+                    url = cleanUrl,
+                    width = dbCached.width,
+                    height = dbCached.height,
+                    bitrateKbps = dbCached.bitrateKbps,
+                    codec = dbCached.codec,
+                    latencyMs = dbCached.latencyMs,
+                    playable = dbCached.playable,
+                    fps = dbCached.fps,
+                    effectiveBitrateKbps = dbCached.effectiveBitrateKbps,
+                    bpp = dbCached.bpp,
+                    isHdr = dbCached.isHdr,
+                    isEncrypted = dbCached.isEncrypted,
+                    isLowBitrateWarning = dbCached.width >= 1800 && dbCached.effectiveBitrateKbps in 1..1499
+                )
+                cache[cleanUrl] = CachedEntry(res, dbCached.probedAtMs)
+                return@withContext res
+            }
+        }
 
         val result = runCatching { executeProbe(cleanUrl) }
             .onFailure { if (it is CancellationException) throw it }
             .getOrDefault(VodStreamProbeResult(url = cleanUrl, playable = false))
 
-        cache[cleanUrl] = result
+        cache[cleanUrl] = CachedEntry(result, now)
+        if (dao != null && result.playable) {
+            runCatching {
+                dao.put(
+                    VodProbeCacheEntity(
+                        urlHash = urlHash,
+                        url = cleanUrl,
+                        width = result.width,
+                        height = result.height,
+                        fps = result.fps,
+                        bitrateKbps = result.bitrateKbps,
+                        effectiveBitrateKbps = result.computedEffectiveBitrateKbps,
+                        bpp = result.computedBpp,
+                        codec = result.codec,
+                        isHdr = result.isHdr,
+                        isEncrypted = result.isEncrypted,
+                        latencyMs = result.latencyMs,
+                        playable = result.playable,
+                        qualityScore = result.qualityScore,
+                        probedAtMs = now
+                    )
+                )
+            }
+        }
         result
     }
 
@@ -154,7 +310,7 @@ object VodStreamProber {
         epIdx: Int,
         onResult: (siteId: String, result: VodStreamProbeResult) -> Unit
     ) = withContext(Dispatchers.IO) {
-        val sem = Semaphore(4)
+        val sem = Semaphore(5)
         coroutineScope {
             variants.mapNotNull { v ->
                 val ep = v.episodes.getOrNull(epIdx.coerceIn(0, (v.episodes.size - 1).coerceAtLeast(0)))
@@ -173,16 +329,11 @@ object VodStreamProber {
     private fun executeProbe(url: String): VodStreamProbeResult {
         val lowerPath = url.substringBefore('?').lowercase()
         if (lowerPath.endsWith(".mp4") || lowerPath.endsWith(".mkv") || lowerPath.endsWith(".mov")) {
-            return probeMediaChunk(
-                mediaUrl = url,
-                durationSec = 0.0,
-                fallbackLatencyMs = 0,
-                resultUrl = url
-            )
+            return probeDirectVideoFile(url)
         }
 
         val t0 = System.currentTimeMillis()
-        val m3u8Fetch = fetchTextResponse(url, timeoutMs = 3500, maxBytes = 256 * 1024)
+        val m3u8Fetch = fetchTextResponse(url, maxBytes = 512 * 1024)
             ?: return VodStreamProbeResult(url = url, playable = false)
         val latencyMs = (System.currentTimeMillis() - t0).toInt().coerceAtLeast(1)
 
@@ -197,13 +348,15 @@ object VodStreamProber {
         var masterH = 0
         var masterCodec = ""
 
+        // Step 2: Follow master playlist to real media playlist — never blindly trust master tags!
         val masterBest = parseM3u8MasterBestVariant(workingPlaylist, workingUrl)
         if (masterBest != null) {
             masterW = masterBest.width
             masterH = masterBest.height
             masterBwKbps = (masterBest.bandwidthBps / 1000L).toInt().coerceAtLeast(0)
             masterCodec = masterBest.codec
-            if (masterW > 0 && masterH > 0) {
+            val subFetch = fetchTextResponse(masterBest.url, maxBytes = 512 * 1024)
+            if (subFetch == null || !subFetch.body.contains("#EXTM3U", ignoreCase = true)) {
                 return VodStreamProbeResult(
                     url = url,
                     width = masterW,
@@ -211,18 +364,18 @@ object VodStreamProber {
                     bitrateKbps = masterBwKbps,
                     codec = masterCodec,
                     latencyMs = latencyMs,
-                    playable = true
+                    playable = false
                 )
             }
-            val subFetch = fetchTextResponse(masterBest.url, timeoutMs = 3500, maxBytes = 256 * 1024)
-            if (subFetch != null && subFetch.body.contains("#EXTM3U", ignoreCase = true)) {
-                workingPlaylist = subFetch.body
-                workingUrl = subFetch.finalUrl
-            }
+            workingPlaylist = subFetch.body
+            workingUrl = subFetch.finalUrl
         }
 
-        val firstSeg = parseM3u8FirstSegment(workingPlaylist, workingUrl)
-            ?: return VodStreamProbeResult(
+        // Step 1: Ad-filter BEFORE choosing mid-movie sample segments
+        val adFiltered = HlsAdFilter.filterMediaPlaylist(workingPlaylist, workingUrl)
+        val segments = parseM3u8Segments(adFiltered.playlistText, workingUrl)
+        if (segments.isEmpty()) {
+            return VodStreamProbeResult(
                 url = url,
                 width = masterW,
                 height = masterH,
@@ -231,142 +384,205 @@ object VodStreamProber {
                 latencyMs = latencyMs,
                 playable = false
             )
-
-        if (firstSeg.isEncrypted) {
-            return VodStreamProbeResult(
-                url = url,
-                width = masterW,
-                height = masterH,
-                bitrateKbps = masterBwKbps,
-                codec = masterCodec,
-                latencyMs = latencyMs,
-                playable = true
-            )
         }
 
-        val chunkProbe = probeMediaChunk(
-            mediaUrl = firstSeg.url,
-            durationSec = firstSeg.durationSec,
-            fallbackLatencyMs = latencyMs,
-            resultUrl = url
+        // Step 3: Mid-movie 3-point bitrate sampling (25%, 50%, 75%)
+        val sampleIndices = selectMidMovieSampleIndices(segments.size)
+        val bitrateSamples = ArrayList<Int>(sampleIndices.size)
+        for (idx in sampleIndices) {
+            val seg = segments[idx]
+            if (seg.durationSec <= 0.2) continue
+            val totalBytes = fetchSegmentByteLength(seg.url)
+            if (totalBytes > 1024L) {
+                val kbps = ((totalBytes * 8.0) / seg.durationSec / 1000.0).roundToInt().coerceAtLeast(1)
+                bitrateSamples.add(kbps)
+            }
+        }
+        val medianBitrateKbps = medianInt(bitrateSamples).let { if (it > 0) it else masterBwKbps }
+
+        // Step 4: Inspect 50% mid-movie segment for real resolution/FPS/codec/HDR (supporting AES-128!)
+        val midSeg = segments[sampleIndices.getOrElse(sampleIndices.size / 2) { 0 }]
+        var meta = TrackMeta()
+        var chunkReadable = bitrateSamples.isNotEmpty()
+        var isEncrypted = midSeg.isEncrypted
+
+        if (!midSeg.isEncrypted) {
+            val bytes = fetchRangeBytes(midSeg.url, 0L, 262_143L)
+            if (bytes != null && bytes.isNotEmpty()) {
+                chunkReadable = true
+                if (bytes.size >= 2048) {
+                    meta = extractVideoTrackInfo(bytes)
+                }
+            }
+        } else if (midSeg.keyMethod == "AES-128" && midSeg.keyUri.isNotBlank()) {
+            val keyBytes = fetchBinaryBytes(midSeg.keyUri, maxBytes = 64)
+            val encBytes = fetchRangeBytes(midSeg.url, 0L, 131_071L)
+            if (encBytes != null && encBytes.isNotEmpty()) {
+                chunkReadable = true
+            }
+            if (keyBytes != null && keyBytes.size == 16 && encBytes != null && encBytes.size >= 2048) {
+                val alignedLen = (encBytes.size / 16) * 16
+                val decrypted = runCatching {
+                    val cipher = Cipher.getInstance("AES/CBC/NoPadding")
+                    val iv = deriveAes128Iv(midSeg.keyIvHex, midSeg.sequenceNumber)
+                    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(iv))
+                    cipher.doFinal(encBytes, 0, alignedLen)
+                }.getOrNull()
+                if (decrypted != null && decrypted.size >= 2048) {
+                    meta = extractVideoTrackInfo(decrypted)
+                }
+            }
+        }
+
+        val finalW = if (meta.width > 0) meta.width else masterW
+        val finalH = if (meta.height > 0) meta.height else masterH
+        val finalBitrate = if (medianBitrateKbps > 0) medianBitrateKbps else meta.bitrateKbps
+        val finalCodec = meta.codec.ifBlank { masterCodec }
+        val baseProbe = VodStreamProbeResult(
+            url = url,
+            width = finalW,
+            height = finalH,
+            bitrateKbps = finalBitrate,
+            codec = finalCodec,
+            latencyMs = latencyMs,
+            playable = chunkReadable || isEncrypted,
+            fps = meta.fps,
+            isHdr = meta.isHdr,
+            isEncrypted = isEncrypted,
+            sampleCount = bitrateSamples.size
         )
-        return chunkProbe.copy(
-            width = if (chunkProbe.width > 0) chunkProbe.width else masterW,
-            height = if (chunkProbe.height > 0) chunkProbe.height else masterH,
-            bitrateKbps = if (chunkProbe.bitrateKbps > 0) chunkProbe.bitrateKbps else masterBwKbps,
-            codec = chunkProbe.codec.ifBlank { masterCodec }
+        return baseProbe.copy(
+            effectiveBitrateKbps = baseProbe.computedEffectiveBitrateKbps,
+            bpp = baseProbe.computedBpp,
+            isLowBitrateWarning = baseProbe.isFakeHd
+        )
+    }
+
+    private fun probeDirectVideoFile(url: String): VodStreamProbeResult {
+        val t0 = System.currentTimeMillis()
+        val bytes = fetchRangeBytes(url, 0L, 262_143L)
+            ?: return VodStreamProbeResult(url = url, playable = false)
+        val latencyMs = (System.currentTimeMillis() - t0).toInt().coerceAtLeast(1)
+        if (bytes.size < 2048) {
+            return VodStreamProbeResult(url = url, latencyMs = latencyMs, playable = bytes.isNotEmpty())
+        }
+        val meta = extractVideoTrackInfo(bytes)
+        val probe = VodStreamProbeResult(
+            url = url,
+            width = meta.width,
+            height = meta.height,
+            bitrateKbps = meta.bitrateKbps,
+            codec = meta.codec,
+            latencyMs = latencyMs,
+            playable = true,
+            fps = meta.fps,
+            isHdr = meta.isHdr,
+            sampleCount = 1
+        )
+        return probe.copy(
+            effectiveBitrateKbps = probe.computedEffectiveBitrateKbps,
+            bpp = probe.computedBpp,
+            isLowBitrateWarning = probe.isFakeHd
         )
     }
 
     private data class TextFetch(val finalUrl: String, val body: String)
 
-    private fun fetchTextResponse(url: String, timeoutMs: Int, maxBytes: Int): TextFetch? {
-        val conn = (URL(url).openConnection() as? HttpURLConnection) ?: return null
-        return try {
-            conn.instanceFollowRedirects = true
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/1.0")
-            val code = conn.responseCode
-            if (code !in 200..299) return null
-            val bytes = conn.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0
-                while (total < maxBytes) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    val take = read.coerceAtMost(maxBytes - total)
-                    out.write(buf, 0, take)
-                    total += take
-                }
-                out.toByteArray()
+    private fun fetchTextResponse(url: String, maxBytes: Int): TextFetch? {
+        return runCatching {
+            val req = Request.Builder().url(url).get().build()
+            OpenTvHttpClient.probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body ?: return null
+                val bytes = body.byteStream().use { it.readNBytesBounded(maxBytes) }
+                TextFetch(resp.request.url.toString(), bytes.toString(Charsets.UTF_8))
             }
-            TextFetch(conn.url?.toString() ?: url, bytes.toString(Charsets.UTF_8))
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
+        }.getOrNull()
     }
 
-    private fun probeMediaChunk(
-        mediaUrl: String,
-        durationSec: Double,
-        fallbackLatencyMs: Int,
-        resultUrl: String
-    ): VodStreamProbeResult {
-        val t0 = System.currentTimeMillis()
-        val conn = (URL(mediaUrl).openConnection() as? HttpURLConnection)
-            ?: return VodStreamProbeResult(url = resultUrl, latencyMs = fallbackLatencyMs, playable = false)
-        return try {
-            conn.instanceFollowRedirects = true
-            conn.connectTimeout = 4000
-            conn.readTimeout = 4000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/1.0")
-            conn.setRequestProperty("Range", "bytes=0-262143")
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                return VodStreamProbeResult(url = resultUrl, latencyMs = fallbackLatencyMs, playable = false)
+    private fun fetchSegmentByteLength(url: String): Long {
+        val headLen = runCatching {
+            val req = Request.Builder().url(url).head().build()
+            OpenTvHttpClient.probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) -1L
+                else resp.header("Content-Length")?.toLongOrNull() ?: -1L
             }
-            val measuredLatency = if (fallbackLatencyMs > 0) {
-                fallbackLatencyMs
-            } else {
-                (System.currentTimeMillis() - t0).toInt().coerceAtLeast(1)
-            }
+        }.getOrDefault(-1L)
+        if (headLen > 0L) return headLen
 
-            val totalBytes = parseContentRangeTotalBytes(
-                conn.getHeaderField("Content-Range"),
-                conn.contentLength.toLong()
-            )
-            val estBitrateKbps = if (totalBytes > 0L && durationSec > 0.2) {
-                ((totalBytes * 8.0) / durationSec / 1000.0).roundToInt().coerceAtLeast(0)
-            } else {
-                0
-            }
-
-            val maxChunk = 256 * 1024
-            val chunkBytes = conn.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0
-                while (total < maxChunk) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    val take = read.coerceAtMost(maxChunk - total)
-                    out.write(buf, 0, take)
-                    total += take
-                }
-                out.toByteArray()
-            }
-
-            if (chunkBytes.size < 2048) {
-                return VodStreamProbeResult(
-                    url = resultUrl,
-                    bitrateKbps = estBitrateKbps,
-                    latencyMs = measuredLatency,
-                    playable = chunkBytes.isNotEmpty()
+        return runCatching {
+            val req = Request.Builder().url(url).header("Range", "bytes=0-0").get().build()
+            OpenTvHttpClient.probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use 0L
+                parseContentRangeTotalBytes(
+                    resp.header("Content-Range"),
+                    resp.header("Content-Length")?.toLongOrNull() ?: -1L
                 )
             }
-
-            val meta = extractVideoTrackInfo(chunkBytes)
-            VodStreamProbeResult(
-                url = resultUrl,
-                width = meta.width,
-                height = meta.height,
-                bitrateKbps = if (estBitrateKbps > 0) estBitrateKbps else meta.bitrateKbps,
-                codec = meta.codec,
-                latencyMs = measuredLatency,
-                playable = true
-            )
-        } catch (_: Exception) {
-            VodStreamProbeResult(url = resultUrl, latencyMs = fallbackLatencyMs, playable = false)
-        } finally {
-            conn.disconnect()
-        }
+        }.getOrDefault(0L)
     }
 
-    private data class TrackMeta(val width: Int = 0, val height: Int = 0, val bitrateKbps: Int = 0, val codec: String = "")
+    private fun fetchRangeBytes(url: String, startByte: Long, endByte: Long): ByteArray? {
+        return runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("Range", "bytes=$startByte-$endByte")
+                .get()
+                .build()
+            OpenTvHttpClient.probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body ?: return null
+                val cap = (endByte - startByte + 1L).toInt().coerceIn(4096, 512 * 1024)
+                body.byteStream().use { it.readNBytesBounded(cap) }
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchBinaryBytes(url: String, maxBytes: Int): ByteArray? {
+        return runCatching {
+            val req = Request.Builder().url(url).get().build()
+            OpenTvHttpClient.probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body ?: return null
+                body.byteStream().use { it.readNBytesBounded(maxBytes) }
+            }
+        }.getOrNull()
+    }
+
+    private fun java.io.InputStream.readNBytesBounded(maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (total < maxBytes) {
+            val read = read(buf)
+            if (read <= 0) break
+            val take = read.coerceAtMost(maxBytes - total)
+            out.write(buf, 0, take)
+            total += take
+        }
+        return out.toByteArray()
+    }
+
+    private fun medianInt(values: List<Int>): Int {
+        if (values.isEmpty()) return 0
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 0) (sorted[mid - 1] + sorted[mid]) / 2 else sorted[mid]
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private data class TrackMeta(
+        val width: Int = 0,
+        val height: Int = 0,
+        val bitrateKbps: Int = 0,
+        val codec: String = "",
+        val fps: Float = 0f,
+        val isHdr: Boolean = false
+    )
 
     private fun extractVideoTrackInfo(chunk: ByteArray): TrackMeta {
         val extractor = MediaExtractor()
@@ -401,11 +617,24 @@ object VodStreamProber {
                     val br = if (fmt.containsKey(MediaFormat.KEY_BIT_RATE)) {
                         (fmt.getInteger(MediaFormat.KEY_BIT_RATE) / 1000).coerceAtLeast(0)
                     } else 0
+                    val fps = if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }
+                            .getOrElse { runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }.getOrDefault(0f) }
+                    } else 0f
+                    val transfer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        fmt.containsKey(MediaFormat.KEY_COLOR_TRANSFER)
+                    ) {
+                        fmt.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
+                    } else 0
+                    val isHdr = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        (transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG)
                     return TrackMeta(
                         width = w,
                         height = h,
                         bitrateKbps = br,
-                        codec = normalizeCodecLabel(mime)
+                        codec = normalizeCodecLabel(mime),
+                        fps = fps,
+                        isHdr = isHdr
                     )
                 }
             }

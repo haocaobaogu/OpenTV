@@ -1,4 +1,7 @@
-@file:kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:kotlin.OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.ui.ExperimentalComposeUiApi::class
+)
 
 package com.opentv.app.ui
 
@@ -77,31 +80,31 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.VideoLibrary
+import com.opentv.app.ui.icons.AspectRatio
+import com.opentv.app.ui.icons.Bedtime
+import com.opentv.app.ui.icons.ChevronLeft
+import com.opentv.app.ui.icons.ChevronRight
+import com.opentv.app.ui.icons.FastForward
+import com.opentv.app.ui.icons.FastRewind
+import com.opentv.app.ui.icons.FavoriteBorder
+import com.opentv.app.ui.icons.Fullscreen
+import com.opentv.app.ui.icons.GraphicEq
+import com.opentv.app.ui.icons.HighQuality
+import com.opentv.app.ui.icons.Pause
+import com.opentv.app.ui.icons.SkipNext
+import com.opentv.app.ui.icons.SkipPrevious
+import com.opentv.app.ui.icons.Speed
+import com.opentv.app.ui.icons.Stop
+import com.opentv.app.ui.icons.Subtitles
+import com.opentv.app.ui.icons.SwapHoriz
+import com.opentv.app.ui.icons.Tune
+import com.opentv.app.ui.icons.Tv
+import com.opentv.app.ui.icons.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,6 +127,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -135,6 +139,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -201,6 +206,12 @@ import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.PlaybackProgressState
 import com.opentv.app.player.SubtitleParser
+import com.opentv.app.ui.player.LiveEpgBanner
+import com.opentv.app.ui.player.NumericChannelHud
+import com.opentv.app.ui.player.RichVodSubtitleOverlay
+import com.opentv.app.ui.player.StructuredPlayerErrorOverlay
+import com.opentv.app.ui.player.VodAudioTrackDrawer
+import com.opentv.app.ui.search.UnifiedSearchOverlay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -221,30 +232,32 @@ fun OpenTvApp(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
+    val unifiedSearch by viewModel.unifiedSearchState.collectAsState()
     val metrics = rememberTvLayoutMetrics()
 
     CompositionLocalProvider(LocalTvMetrics provides metrics) {
-        val showLiveVideoCanvas = !uiState.childLock.isLocked &&
-            !uiState.isFullscreenVod &&
-            uiState.selectedVodItem == null &&
-            (uiState.isFullscreenLive || (uiState.activeTab == NavTab.LIVE && uiState.channels.isNotEmpty()))
+        val showVideoCanvas = !uiState.childLock.isLocked &&
+            (uiState.isFullscreenVod ||
+                (uiState.selectedVodItem == null &&
+                    !unifiedSearch.isOpen &&
+                    (uiState.isFullscreenLive || (uiState.activeTab == NavTab.LIVE && uiState.channels.isNotEmpty()))))
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(TvBgDeep)
         ) {
-            if (!showLiveVideoCanvas && !uiState.isFullscreenVod && !uiState.childLock.isLocked) {
+            if (!showVideoCanvas && !uiState.childLock.isLocked) {
                 CinemaAmbientBackdrop(activeTab = uiState.activeTab)
             }
 
-            if (showLiveVideoCanvas) {
+            if (showVideoCanvas) {
                 NativeExoVideoSurface(
                     exoPlayer = viewModel.playerController.exoPlayer,
-                    aspectMode = uiState.settings.aspectMode,
+                    aspectMode = if (uiState.isFullscreenVod) uiState.settings.vodAspectMode else uiState.settings.aspectMode,
                     videoWidth = playerState.videoWidth,
                     videoHeight = playerState.videoHeight,
-                    hideNativeSubtitles = !uiState.isFullscreenLive,
+                    hideNativeSubtitles = true,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -266,8 +279,32 @@ fun OpenTvApp(
                     FullscreenVodPlayer(
                         uiState = uiState,
                         playerState = playerState,
-                        exoPlayer = viewModel.playerController.exoPlayer,
                         viewModel = viewModel
+                    )
+                }
+
+                unifiedSearch.isOpen -> {
+                    UnifiedSearchOverlay(
+                        state = unifiedSearch,
+                        recentSearches = uiState.recentSearches,
+                        onQueryChange = { q -> viewModel.updateUnifiedSearchQuery(q) },
+                        onSubmitSearch = { q -> viewModel.submitUnifiedSearch(q) },
+                        onClearSearch = { viewModel.clearUnifiedSearch() },
+                        onScopeChange = { sc -> viewModel.setUnifiedSearchScope(sc) },
+                        onPickLive = { ch ->
+                            viewModel.closeUnifiedSearch()
+                            viewModel.enterLiveFullscreen(ch)
+                        },
+                        onPickVod = { item, variants ->
+                            viewModel.closeUnifiedSearch()
+                            viewModel.openVodItem(item, variants)
+                        },
+                        onPickFm = { station ->
+                            viewModel.closeUnifiedSearch()
+                            viewModel.selectTab(NavTab.FM, focusContent = false)
+                            viewModel.playFmStation(station)
+                        },
+                        onClose = { viewModel.closeUnifiedSearch() }
                     )
                 }
 
@@ -348,37 +385,49 @@ private fun HoldFavoriteRingOverlay(
     val hud by hudStateFlow.collectAsState()
     val progressAnim = remember { Animatable(0f) }
     val sparkAnim = remember { Animatable(0f) }
+    val burstScaleAnim = remember { Animatable(1f) }
 
     LaunchedEffect(hud.visible, hud.holdSessionId) {
         if (hud.visible && !hud.completed) {
+            withContext(TvMotionScale) {
+                progressAnim.snapTo(0f)
+                sparkAnim.snapTo(0f)
+                burstScaleAnim.snapTo(1f)
+                progressAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = hud.durationMs.coerceAtLeast(300),
+                        easing = CubicBezierEasing(0.42f, 0.0f, 0.18f, 1.0f)
+                    )
+                )
+            }
+        } else if (!hud.visible) {
             progressAnim.snapTo(0f)
             sparkAnim.snapTo(0f)
-            progressAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = hud.durationMs.coerceAtLeast(300),
-                    easing = CubicBezierEasing(0.42f, 0.0f, 0.18f, 1.0f)
-                )
-            )
+            burstScaleAnim.snapTo(1f)
         }
     }
 
     LaunchedEffect(hud.completed, hud.holdSessionId) {
         if (hud.completed) {
-            progressAnim.snapTo(1f)
-            sparkAnim.snapTo(0f)
-            sparkAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 540, easing = FastOutSlowInEasing)
-            )
+            withContext(TvMotionScale) {
+                progressAnim.snapTo(1f)
+                sparkAnim.snapTo(0f)
+                launch {
+                    burstScaleAnim.animateTo(
+                        targetValue = 1.14f,
+                        animationSpec = spring(dampingRatio = 0.44f, stiffness = 360f)
+                    )
+                }
+                sparkAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 540, easing = FastOutSlowInEasing)
+                )
+            }
         }
     }
 
-    val burstScale by animateFloatAsState(
-        targetValue = if (hud.completed) 1.14f else 1f,
-        animationSpec = spring(dampingRatio = 0.44f, stiffness = 360f),
-        label = "holdFavBurst"
-    )
+    val burstScale = burstScaleAnim.value
     val p = progressAnim.value.coerceIn(0f, 1f)
     val heartScale = when {
         hud.completed -> 1.24f * (burstScale / 1.14f)
@@ -647,6 +696,7 @@ private fun TopFloatingNavPillBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
+            .focusRestorer()
             .clip(CircleShape)
             .background(Color(0xB80A101D))
             .border(1.dp, Color(0x2EFFFFFF), CircleShape)
@@ -1701,7 +1751,7 @@ private fun LiveLobbyScreen(
                         startPadding = metrics.horizontalPadding,
                         itemSpacing = 16.dp,
                         spec = LiveAppleDockSpec,
-                        looping = visibleChannels.size >= 5,
+                        looping = false,
                         itemKey = { it.id },
                         focusRequester = entryFocus,
                         onMoveUp = {
@@ -2222,6 +2272,8 @@ private fun FullscreenLivePlayer(
     viewModel: OpenTvViewModel
 ) {
     val activeChannel = uiState.activeLiveChannel
+    val liveEpg by viewModel.activeLiveEpg.collectAsState()
+    val numericDigits by viewModel.numericChannelBuffer.collectAsState()
     val retryFocus = remember { FocusRequester() }
 
     LaunchedEffect(playerState.errorMessage) {
@@ -2255,57 +2307,31 @@ private fun FullscreenLivePlayer(
         )
 
         if (playerState.errorMessage != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xA605080F)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(Shape24)
-                        .background(Color(0xEC111827))
-                        .border(1.dp, Color(0x28FFFFFF), Shape24)
-                        .padding(horizontal = 34.dp, vertical = 28.dp)
-                ) {
-                    Text(
-                        text = "${activeChannel?.name ?: "直播频道"} 暂时无法播放",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = playerState.errorMessage,
-                        color = TvTextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvActionButton(
-                            label = "重试当前线路",
-                            primary = true,
-                            onClick = {
-                                if (activeChannel != null) {
-                                    viewModel.playLiveChannel(activeChannel, uiState.activeLiveRouteIdx)
-                                }
-                            },
-                            modifier = Modifier.focusRequester(retryFocus)
-                        )
-                        if (activeChannel != null && activeChannel.routes.size > 1) {
-                            TvActionButton(
-                                label = "切换下一线路",
-                                onClick = { viewModel.switchLiveRoute(1) }
-                            )
-                        }
-                        TvActionButton(
-                            label = "换源 / 画质",
-                            onClick = { viewModel.toggleLiveMenu() }
-                        )
+            StructuredPlayerErrorOverlay(
+                title = "${activeChannel?.name ?: "直播频道"} 暂时无法播放",
+                errorInfo = playerState.playerError,
+                fallbackMessage = playerState.errorMessage.orEmpty(),
+                canSwitchRoute = activeChannel != null && activeChannel.routes.size > 1,
+                retryFocus = retryFocus,
+                onRetry = {
+                    if (activeChannel != null) {
+                        viewModel.playLiveChannel(activeChannel, uiState.activeLiveRouteIdx)
                     }
-                }
-            }
+                },
+                onSwitchRoute = { viewModel.switchLiveRoute(1) },
+                onForceSoftware = { viewModel.forceSoftwareDecode() },
+                onOpenSources = { viewModel.toggleLiveMenu() },
+                secondaryButtonLabel = "换源 / 画质"
+            )
+        }
+
+        if (numericDigits.isNotEmpty()) {
+            NumericChannelHud(
+                digits = numericDigits,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 34.dp, start = 40.dp)
+            )
         }
 
         TvFadeOverlay(
@@ -2380,6 +2406,22 @@ private fun FullscreenLivePlayer(
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
+                            if (playerState.hdrFormatLabel.isNotEmpty()) {
+                                Text(
+                                    text = playerState.hdrFormatLabel,
+                                    color = TvAccentAmber,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x2CFBBF24))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (liveEpg != null) {
+                            Spacer(Modifier.height(6.dp))
+                            LiveEpgBanner(epg = liveEpg)
                         }
                     }
 
@@ -2585,34 +2627,39 @@ private fun LivePlayerMenuDrawer(
                     fontWeight = FontWeight.Bold
                 )
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    AspectMode.entries.forEach { mode ->
-                        val active = uiState.settings.vodAspectMode == mode
+                    AspectMode.LIVE_MODES.forEach { mode ->
+                        val active = uiState.settings.aspectMode == mode
                         TvFocusCard(
                             onClick = {
-                                viewModel.updateSettings(uiState.settings.copy(vodAspectMode = mode))
-                                viewModel.showToast("点播画面比例：${mode.label}")
+                                viewModel.updateSettings(uiState.settings.copy(aspectMode = mode))
+                                viewModel.showToast("直播画面比例：${mode.label}")
                             },
                             shape = Shape12,
                             containerColor = if (active) Color.White else Color(0x14FFFFFF),
                             focusedColor = Color.White,
                             selected = active,
                             focusScale = 1.04f,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) { isFocused ->
-                            Text(
-                                text = mode.shortLabel,
-                                color = if (isFocused || active) TvBgDeep else Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 4.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = mode.shortLabel,
+                                    color = if (isFocused || active) TvBgDeep else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -2977,6 +3024,7 @@ private fun LiveChannelDrawer(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .focusRestorer()
             ) {
                 gridItemsIndexed(list, key = { _, ch -> "epg_grid_${ch.id}" }) { idx, ch ->
                     val playing = uiState.activeLiveChannel?.id == ch.id
@@ -3375,7 +3423,9 @@ private fun VodLumeHomeScreen(
                     state = listState,
                     contentPadding = PaddingValues(top = metrics.headerHeight + 12.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRestorer()
                 ) {
                     if (hasHistory) {
                         item(key = "vod_history_rail_section") {
@@ -3474,7 +3524,7 @@ private fun VodLumeHomeScreen(
                                 startPadding = metrics.horizontalPadding,
                                 itemSpacing = 16.dp,
                                 spec = VodAppleDockSpec,
-                                looping = shelf.items.size >= 5,
+                                looping = false,
                                 itemKey = { "${shelf.id}_${it.id}" },
                                 focusRequester = shelfRequester,
                                 onDockFocusChanged = { focused ->
@@ -5063,9 +5113,7 @@ private fun VodDetailOverlay(
                             probe == null -> variant.remarks.ifBlank { "待探测" }
                             !probe.playable -> if (probe.latencyMs > 0) "不可用 · ${probe.latencyMs}ms" else "不可用"
                             else -> listOfNotNull(
-                                probe.qualityTier.takeIf { it.isNotBlank() },
-                                probe.bitrateLabel.takeIf { it.isNotBlank() },
-                                probe.codec.takeIf { it.isNotBlank() },
+                                probe.clarityLabel.takeIf { it.isNotBlank() },
                                 probe.latencyMs.takeIf { it > 0 }?.let { "${it}ms" }
                             ).joinToString(" · ").ifBlank { "可播放" }
                         }
@@ -5103,7 +5151,8 @@ private fun VodDetailOverlay(
                                     color = when {
                                         darkText -> Color(0xFF334155)
                                         probe != null && !probe.playable -> Color(0x88F87171)
-                                        probe?.qualityTier == "4K" || probe?.qualityTier == "1080P" -> TvAccentEmerald
+                                        probe?.isFakeHd == true -> TvAccentAmber
+                                        probe?.qualityTier in setOf("4K", "2K", "1080P", "加密高清") -> TvAccentEmerald
                                         else -> Color(0xB8FFFFFF)
                                     },
                                     fontSize = 11.sp,
@@ -5240,7 +5289,6 @@ private fun VodDetailOverlay(
 private fun FullscreenVodPlayer(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
-    exoPlayer: ExoPlayer,
     viewModel: OpenTvViewModel
 ) {
     val item = uiState.selectedVodItem
@@ -5271,18 +5319,10 @@ private fun FullscreenVodPlayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color.Transparent)
     ) {
-        NativeExoVideoSurface(
-            exoPlayer = exoPlayer,
-            aspectMode = uiState.settings.vodAspectMode,
-            videoWidth = playerState.videoWidth,
-            videoHeight = playerState.videoHeight,
-            hideNativeSubtitles = true,
-            modifier = Modifier.fillMaxSize()
-        )
 
-        VodSubtitleOverlay(
+        RichVodSubtitleOverlay(
             progressStateFlow = viewModel.playerController.progressState,
             embeddedCuesFlow = viewModel.playerController.subtitleCues,
             externalCues = uiState.externalSubtitleCues,
@@ -5353,52 +5393,20 @@ private fun FullscreenVodPlayer(
         }
 
         if (playerState.errorMessage != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xA605080F)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(Shape24)
-                        .background(Color(0xEC111827))
-                        .border(1.dp, Color(0x28FFFFFF), Shape24)
-                        .padding(32.dp)
-                ) {
-                    Text(
-                        text = "当前剧集加载失败",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(text = playerState.errorMessage, color = TvTextSecondary, fontSize = 13.sp)
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TvActionButton(
-                            label = "重试当前集",
-                            primary = true,
-                            onClick = {
-                                if (item != null) viewModel.playVodEpisode(item, uiState.activeVodEpisodeIdx)
-                            },
-                            modifier = Modifier.focusRequester(errorRetryFocus)
-                        )
-                        TvActionButton(
-                            label = "切换片源",
-                            onClick = { viewModel.openVodPanel(VodPlayerPanel.SOURCES) }
-                        )
-                        TvActionButton(
-                            label = "打开选集",
-                            onClick = { viewModel.openVodPanel(VodPlayerPanel.EPISODES) }
-                        )
-                    }
-                }
-            }
+            StructuredPlayerErrorOverlay(
+                title = "${item?.title ?: "当前剧集"} 加载失败",
+                errorInfo = playerState.playerError,
+                fallbackMessage = playerState.errorMessage.orEmpty(),
+                canSwitchRoute = uiState.selectedVodVariants.size > 1,
+                retryFocus = errorRetryFocus,
+                onRetry = {
+                    if (item != null) viewModel.playVodEpisode(item, uiState.activeVodEpisodeIdx)
+                },
+                onSwitchRoute = { viewModel.triggerFastRouteRace() },
+                onForceSoftware = { viewModel.forceSoftwareDecode() },
+                onOpenSources = { viewModel.openVodPanel(VodPlayerPanel.SOURCES) },
+                secondaryButtonLabel = "选择片源"
+            )
         }
 
         TvFadeOverlay(
@@ -5454,6 +5462,18 @@ private fun FullscreenVodPlayer(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(Color(0x22FFFFFF))
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (playerState.hdrFormatLabel.isNotEmpty()) {
+                            Text(
+                                text = playerState.hdrFormatLabel,
+                                color = TvAccentAmber,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x2CFBBF24))
                                     .padding(horizontal = 9.dp, vertical = 2.dp)
                             )
                         }
@@ -5586,6 +5606,12 @@ private fun FullscreenVodPlayer(
                             modifier = Modifier.focusProperties { up = seekBarFocus }
                         )
                         TvToolbarPillButton(
+                            label = "音轨",
+                            icon = Icons.Rounded.GraphicEq,
+                            onClick = { viewModel.openVodPanel(VodPlayerPanel.AUDIO) },
+                            modifier = Modifier.focusProperties { up = seekBarFocus }
+                        )
+                        TvToolbarPillButton(
                             label = "字幕",
                             icon = Icons.Rounded.Subtitles,
                             onClick = { viewModel.openVodPanel(VodPlayerPanel.SUBTITLE_SEARCH) },
@@ -5634,6 +5660,19 @@ private fun FullscreenVodPlayer(
                 uiState = uiState,
                 playerState = playerState,
                 viewModel = viewModel
+            )
+        }
+
+        TvSlideDrawerContainer(
+            visible = uiState.activeVodPanel == VodPlayerPanel.AUDIO,
+            fromRight = true,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            VodAudioTrackDrawer(
+                audioTracks = playerState.availableAudioTracks,
+                selectedIndex = playerState.selectedAudioTrackIndex,
+                onSelectTrack = { idx -> viewModel.selectAudioTrack(idx) },
+                onClose = { viewModel.closeVodPanel() }
             )
         }
 
@@ -5895,69 +5934,6 @@ private fun VodPlayerTimeReadout(
 }
 
 @Composable
-private fun VodSubtitleOverlay(
-    progressStateFlow: StateFlow<PlaybackProgressState>,
-    embeddedCuesFlow: StateFlow<List<String>>,
-    externalCues: List<com.opentv.app.model.SubtitleCue>,
-    subtitleOffsetMs: Long,
-    style: SubtitleStyleSettings,
-    osdVisible: Boolean,
-    modifier: Modifier = Modifier
-) {
-    if (!style.enabled) return
-    val embeddedLines by embeddedCuesFlow.collectAsState()
-    val lines = if (externalCues.isNotEmpty()) {
-        val progress by progressStateFlow.collectAsState()
-        val queryMs = (progress.currentPositionMs + subtitleOffsetMs).coerceAtLeast(0L)
-        remember(externalCues, queryMs) {
-            SubtitleParser.findActiveLines(externalCues, queryMs)
-        }
-    } else {
-        embeddedLines
-    }
-    if (lines.isEmpty()) return
-    val textColor = Color(style.textColorArgb.toInt())
-    val bgColor = if (style.bgAlpha > 0.01f) Color.Black.copy(alpha = style.bgAlpha) else Color.Transparent
-    val bottomPad = (style.bottomMarginDp + if (osdVisible) 136 else 0).dp
-
-    Box(
-        contentAlignment = Alignment.BottomCenter,
-        modifier = modifier
-            .padding(start = 56.dp, end = 56.dp, bottom = bottomPad)
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(Shape12)
-                .background(bgColor)
-                .padding(
-                    horizontal = if (style.bgAlpha > 0.01f) 18.dp else 8.dp,
-                    vertical = if (style.bgAlpha > 0.01f) 8.dp else 4.dp
-                )
-        ) {
-            Text(
-                text = lines.joinToString("\n"),
-                textAlign = TextAlign.Center,
-                style = TextStyle(
-                    color = textColor,
-                    fontSize = style.fontSizeSp.sp,
-                    lineHeight = (style.fontSizeSp * 1.32f).sp,
-                    fontWeight = if (style.isBold) FontWeight.Bold else FontWeight.Medium,
-                    shadow = if (style.hasOutline) {
-                        androidx.compose.ui.graphics.Shadow(
-                            color = Color(0xF0000000),
-                            offset = Offset(0f, 2f),
-                            blurRadius = 6f
-                        )
-                    } else {
-                        null
-                    }
-                )
-            )
-        }
-    }
-}
-
-@Composable
 private fun VodSourceDrawer(
     uiState: OpenTvUiState,
     currentItem: VodItem,
@@ -6099,9 +6075,7 @@ private fun VodSourceDrawer(
                                     val effectiveMs = if (probe.latencyMs > 0) probe.latencyMs else siteLatency
                                     listOfNotNull(
                                         "${variant.episodes.size} 集",
-                                        probe.qualityTier.takeIf { it.isNotBlank() },
-                                        probe.bitrateLabel.takeIf { it.isNotBlank() },
-                                        probe.codec.takeIf { it.isNotBlank() },
+                                        probe.clarityLabel.takeIf { it.isNotBlank() },
                                         effectiveMs.takeIf { it > 0 }?.let { "${it}ms" }
                                     ).joinToString(" · ")
                                 }
@@ -6116,7 +6090,8 @@ private fun VodSourceDrawer(
                                 color = when {
                                     isFocused -> Color(0xFF334155)
                                     probe != null && !probe.playable -> Color(0x88F87171)
-                                    probe?.qualityTier == "4K" || probe?.qualityTier == "1080P" -> TvAccentEmerald
+                                    probe?.isFakeHd == true -> TvAccentAmber
+                                    probe?.qualityTier in setOf("4K", "2K", "1080P", "加密高清") -> TvAccentEmerald
                                     else -> TvTextSecondary
                                 },
                                 fontSize = 12.sp,
@@ -6265,6 +6240,7 @@ private fun VodQualityDrawer(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("画面比例", color = TvAccentBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -6280,17 +6256,23 @@ private fun VodQualityDrawer(
                             focusedColor = Color.White,
                             selected = active,
                             focusScale = 1.04f,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) { isFocused ->
-                            Text(
-                                text = mode.shortLabel,
-                                color = if (isFocused || active) TvBgDeep else Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = mode.shortLabel,
+                                    color = if (isFocused || active) TvBgDeep else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -7668,7 +7650,7 @@ private fun FmDockWall(
         startPadding = startPadding,
         itemSpacing = 16.dp,
         spec = FmAppleDockSpec,
-        looping = stations.size >= 5,
+        looping = false,
         itemKey = { it.id },
         focusRequester = entryFocusRequester,
         onMoveUp = onMoveUp,
@@ -8767,6 +8749,18 @@ private fun SettingsPlaybackPane(
             enabled = s.autoPlayNextEpisode,
             onToggle = { viewModel.updateSettings(s.copy(autoPlayNextEpisode = !s.autoPlayNextEpisode)) }
         )
+        SettingsToggleRow(
+            title = "自动帧率匹配 (AFR)",
+            subtitle = "Android 11+ 电视自动匹配 24p/25p/50p 片源刷新率，消除画面微抖动",
+            enabled = s.afrEnabled,
+            onToggle = { viewModel.updateSettings(s.copy(afrEnabled = !s.afrEnabled)) }
+        )
+        SettingsToggleRow(
+            title = "音频源码透传 (AC3 / EAC3 / DTS)",
+            subtitle = "连接回音壁或功放时优先启用音频硬件透传与直通输出",
+            enabled = s.audioPassthrough,
+            onToggle = { viewModel.updateSettings(s.copy(audioPassthrough = !s.audioPassthrough)) }
+        )
 
         Spacer(Modifier.height(4.dp))
 
@@ -8784,6 +8778,16 @@ private fun SettingsPlaybackPane(
                 onClick = { viewModel.cyclePlaybackRate() }
             )
         }
+        Spacer(Modifier.height(4.dp))
+        SettingsToggleRow(
+            title = "组播转 HTTP 代理 (udpxy)",
+            subtitle = if (s.udpxyBaseUrl.isNotBlank()) "已配置代理：${s.udpxyBaseUrl}" else "将 rtp:// 或 udp:// 组播源自动转为局域网路由器 udpxy HTTP 流",
+            enabled = s.udpxyBaseUrl.isNotBlank(),
+            onToggle = {
+                val nextUrl = if (s.udpxyBaseUrl.isBlank()) "http://192.168.1.1:4022" else ""
+                viewModel.updateSettings(s.copy(udpxyBaseUrl = nextUrl))
+            }
+        )
     }
 }
 

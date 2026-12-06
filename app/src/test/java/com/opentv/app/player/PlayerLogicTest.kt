@@ -394,4 +394,99 @@ class PlayerLogicTest {
         assertEquals("niubihu-bfzy", ranked[2].id)
         assertEquals("niubihu-hongniu", ranked[3].id)
     }
+
+    @Test
+    fun `stream url rewriter handles udpxy, protocol detection, and catchup templates`() {
+        assertEquals(
+            "http://192.168.1.1:4022/rtp/239.3.1.1:8000",
+            StreamUrlRewriter.rewriteForPlayback("rtp://239.3.1.1:8000", "192.168.1.1:4022")
+        )
+        assertEquals(
+            "http://192.168.1.1:4022/udp/239.3.1.2:8000",
+            StreamUrlRewriter.rewriteForPlayback("udp://@239.3.1.2:8000", "http://192.168.1.1:4022/")
+        )
+        assertEquals(StreamProtocol.DASH, StreamUrlRewriter.detectProtocol("https://cdn.example.com/live/stream.mpd"))
+        assertEquals(StreamProtocol.RTSP, StreamUrlRewriter.detectProtocol("rtsp://10.0.0.2:554/ch1"))
+        assertEquals(StreamProtocol.HLS, StreamUrlRewriter.detectProtocol("https://cdn.example.com/index.m3u8"))
+
+        val ch = com.opentv.app.model.LiveChannel(
+            id = "cctv1",
+            name = "CCTV-1",
+            category = "央视",
+            routes = listOf("https://live.example.com/cctv1.m3u8"),
+            number = 1,
+            catchupType = "append",
+            catchupSource = "?playseek=\${(b)yyyyMMddHHmmss}-\${(e)yyyyMMddHHmmss}"
+        )
+        val start = shanghaiTimeMs(2026, 12, 6, 19, 0)
+        val end = shanghaiTimeMs(2026, 12, 6, 19, 30)
+        assertEquals(
+            "https://live.example.com/cctv1.m3u8?playseek=20261206190000-20261206193000",
+            StreamUrlRewriter.buildCatchupUrl(ch, ch.routes.first(), start, end)
+        )
+    }
+
+    @Test
+    fun `subtitle parser extracts ASS top alignment, BGR color, bold, and italic styles`() {
+        val ass = """
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,,{\an8\b1\i1\c&H00FFFF&}顶部黄色斜体粗体
+        """.trimIndent()
+        val cues = SubtitleParser.parseText(ass, "ass")
+        assertEquals(1, cues.size)
+        val cue = cues[0]
+        assertEquals("顶部黄色斜体粗体", cue.text)
+        assertTrue(cue.isTopAligned)
+        assertTrue(cue.isBold)
+        assertTrue(cue.isItalic)
+        assertEquals(0xFFFFFF00L, cue.colorArgb)
+    }
+
+    @Test
+    fun `epg parser parses xmltv timestamp and normalizes channel keys`() {
+        val ts = com.opentv.app.core.epg.EpgParser.parseXmltvTimestamp("20261206190000 +0800")
+        assertEquals(shanghaiTimeMs(2026, 12, 6, 19, 0), ts)
+        assertEquals("CCTV1", com.opentv.app.core.epg.EpgParser.normalizeChannelKey("CCTV-1 综合高清"))
+    }
+
+    @Test
+    fun `pinyin initials helper generates ascii initials and matches queries`() {
+        assertEquals("cctv1zh", com.opentv.app.core.search.PinyinUtils.toInitials("CCTV-1 综合"))
+        assertEquals("xwlb", com.opentv.app.core.search.PinyinUtils.toInitials("新闻联播"))
+        assertTrue(com.opentv.app.core.search.PinyinUtils.matchesQuery("新闻联播", "xwlb"))
+        assertTrue(com.opentv.app.core.search.PinyinUtils.matchesQuery("流浪地球2", "lldq"))
+    }
+
+    @Test
+    fun `tv key router routes numeric digits, accelerated vod scrub, and blocks when overlays are active`() {
+        val liveState = com.opentv.app.ui.OpenTvUiState(isFullscreenLive = true)
+        assertEquals(
+            com.opentv.app.ui.input.TvKeyAction.PushLiveDigit(7),
+            com.opentv.app.ui.input.TvKeyRouter.resolveKeyDown(android.view.KeyEvent.KEYCODE_7, 0, liveState, false)
+        )
+        assertEquals(
+            com.opentv.app.ui.input.TvKeyAction.CommitLiveDigitsOrDrawer,
+            com.opentv.app.ui.input.TvKeyRouter.resolveKeyDown(android.view.KeyEvent.KEYCODE_DPAD_CENTER, 0, liveState, false)
+        )
+        assertEquals(
+            com.opentv.app.ui.input.TvKeyAction.PassThrough,
+            com.opentv.app.ui.input.TvKeyRouter.resolveKeyDown(android.view.KeyEvent.KEYCODE_7, 0, liveState, true)
+        )
+
+        val vodState = com.opentv.app.ui.OpenTvUiState(isFullscreenVod = true)
+        assertEquals(
+            com.opentv.app.ui.input.TvKeyAction.ScrubVod(45_000L, 4000L),
+            com.opentv.app.ui.input.TvKeyRouter.resolveKeyDown(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, 8, vodState, false)
+        )
+        assertEquals(
+            com.opentv.app.ui.input.TvKeyAction.OpenSearch,
+            com.opentv.app.ui.input.TvKeyRouter.resolveKeyDown(
+                android.view.KeyEvent.KEYCODE_SEARCH,
+                0,
+                com.opentv.app.ui.OpenTvUiState(),
+                false
+            )
+        )
+    }
 }

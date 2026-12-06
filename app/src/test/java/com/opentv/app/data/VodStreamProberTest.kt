@@ -1,6 +1,8 @@
 package com.opentv.app.data
 
 import com.opentv.app.model.VodStreamProbeResult
+import com.opentv.app.player.HlsAdFilter
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -132,5 +134,96 @@ class VodStreamProberTest {
         assertTrue(cinema1080.qualityScore > hd720.qualityScore)
         assertTrue(hd720.qualityScore > sd.qualityScore)
         assertTrue(sd.qualityScore > broken.qualityScore)
+    }
+
+    @Test
+    fun `crisp 720P and high-bitrate encrypted stream decisively beat blurry low-bitrate fake 1080P`() {
+        val fake1080 = VodStreamProbeResult(
+            url = "https://example.com/fake1080.m3u8",
+            width = 1920,
+            height = 1080,
+            bitrateKbps = 800,
+            codec = "H.264",
+            latencyMs = 50,
+            playable = true
+        )
+        val crisp720 = VodStreamProbeResult(
+            url = "https://example.com/crisp720.m3u8",
+            width = 1280,
+            height = 720,
+            bitrateKbps = 3500,
+            codec = "H.264",
+            latencyMs = 120,
+            playable = true
+        )
+        val encryptedHigh = VodStreamProbeResult(
+            url = "https://example.com/enc5m.m3u8",
+            width = 0,
+            height = 0,
+            bitrateKbps = 5000,
+            codec = "",
+            latencyMs = 100,
+            playable = true,
+            isEncrypted = true
+        )
+
+        assertTrue("Fake 1080P should trigger low-bitrate warning", fake1080.isFakeHd)
+        assertFalse(crisp720.isFakeHd)
+        assertTrue(
+            "Crisp 720P (${crisp720.qualityScore}) must beat blurry 1080P (${fake1080.qualityScore})",
+            crisp720.qualityScore > fake1080.qualityScore
+        )
+        assertTrue(
+            "Encrypted 5Mbps stream (${encryptedHigh.qualityScore}) must beat blurry 1080P (${fake1080.qualityScore})",
+            encryptedHigh.qualityScore > fake1080.qualityScore
+        )
+        assertEquals("加密高清", encryptedHigh.qualityTier)
+    }
+
+    @Test
+    fun `mid-movie sampling avoids segment zero and AES-128 IV derives from sequence or explicit hex`() {
+        assertEquals(listOf(25, 50, 75), VodStreamProber.selectMidMovieSampleIndices(100))
+        assertEquals(listOf(1, 3), VodStreamProber.selectMidMovieSampleIndices(4))
+        assertEquals(listOf(0), VodStreamProber.selectMidMovieSampleIndices(1))
+
+        val seqIv = VodStreamProber.deriveAes128Iv("", 0x0102L)
+        assertEquals(16, seqIv.size)
+        assertEquals(0x01.toByte(), seqIv[14])
+        assertEquals(0x02.toByte(), seqIv[15])
+
+        val explicitIv = VodStreamProber.deriveAes128Iv("0000000000000000000000000000000a", 99L)
+        assertArrayEquals(ByteArray(15) { 0 } + byteArrayOf(0x0a), explicitIv)
+    }
+
+    @Test
+    fun `hls ad filter strips pre-roll and mid-roll ad segments before mid-movie probing`() {
+        val m3u8 = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-VERSION:3")
+            appendLine("#EXT-X-TARGETDURATION:6")
+            appendLine("#EXTINF:2.0,")
+            appendLine("https://ad.cdn.example/preroll_0.ts")
+            appendLine("#EXTINF:2.0,")
+            appendLine("https://ad.cdn.example/preroll_1.ts")
+            appendLine("#EXT-X-DISCONTINUITY")
+            for (i in 0 until 12) {
+                appendLine("#EXTINF:6.0,")
+                appendLine("https://vod.cdn.example/movie/seg_$i.ts")
+            }
+            appendLine("#EXT-X-DISCONTINUITY")
+            appendLine("#EXTINF:3.0,")
+            appendLine("https://ad.cdn.example/mid_0.ts")
+            appendLine("#EXT-X-DISCONTINUITY")
+            for (i in 12 until 24) {
+                appendLine("#EXTINF:6.0,")
+                appendLine("https://vod.cdn.example/movie/seg_$i.ts")
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        val res = HlsAdFilter.filterMediaPlaylist(m3u8, "https://vod.cdn.example/movie/index.m3u8")
+        assertEquals(3, res.removedSegments)
+        val segs = VodStreamProber.parseM3u8Segments(res.playlistText, "https://vod.cdn.example/movie/index.m3u8")
+        assertEquals(24, segs.size)
+        assertTrue(segs.all { it.url.contains("vod.cdn.example/movie/seg_") })
     }
 }

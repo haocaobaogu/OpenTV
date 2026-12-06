@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 @Immutable
@@ -89,12 +93,9 @@ val FmAppleDockSpec = AppleDockSpec(
 
 private val AppleDockSpring = spring<Float>(
     dampingRatio = 0.94f,
-    stiffness = 300f,
+    stiffness = 320f,
     visibilityThreshold = 0.001f
 )
-
-private const val RAIL_TRAILING_SLOTS = 9
-private const val RAIL_LEADING_SLOTS = 1
 
 private fun dockSmoothstep(t: Float): Float {
     val c = t.coerceIn(0f, 1f)
@@ -110,21 +111,30 @@ private fun sampleAppleDockCurve(absDist: Float, v0: Float, v1: Float, v2: Float
     else -> v3
 }
 
-private fun wrapDockIndex(slot: Int, count: Int, looping: Boolean): Int {
-    if (count <= 0) return 0
-    return if (looping) {
-        ((slot % count) + count) % count
-    } else {
-        slot.coerceIn(0, count - 1)
+internal fun computeNaturalCameraTarget(
+    targetSlot: Int,
+    currentCam: Float,
+    itemCount: Int,
+    visibleSlots: Float
+): Float {
+    if (itemCount <= 0) return 0f
+    val maxCam = (itemCount.toFloat() - visibleSlots).coerceAtLeast(0f)
+    val clampedCur = currentCam.coerceIn(0f, maxCam)
+    val slot = targetSlot.coerceIn(0, itemCount - 1).toFloat()
+    val span = (visibleSlots - 1f).coerceAtLeast(0f)
+    val rightEdge = clampedCur + span
+    return when {
+        slot < clampedCur -> slot.coerceIn(0f, maxCam)
+        slot > rightEdge -> (slot - span).coerceIn(0f, maxCam)
+        else -> clampedCur
     }
 }
 
 /**
- * Pure GPU, zero-LazyRow editorial Cinema Rail engineered for locked 60fps on Android TVs.
- *
- * Renders a uniform, left-anchored horizontal stream of equal-sized cards (Apple TV+ / Max /
- * YouTube TV style) driven by one continuous [Animatable] evaluated strictly inside
- * [Modifier.graphicsLayer] with zero per-frame recompositions.
+ * Pure GPU horizontal Cinema Rail for Android TVs with natural focus traversal:
+ * D-pad focus moves card-by-card across the visible viewport without pinning focus to the first
+ * slot or wrapping/looping around list boundaries. Camera scrolls only as needed to keep the
+ * focused card cleanly inside the viewport.
  */
 @Composable
 fun <T> AppleDockCarousel(
@@ -136,7 +146,7 @@ fun <T> AppleDockCarousel(
     startPadding: Dp = 36.dp,
     itemSpacing: Dp = 16.dp,
     spec: AppleDockSpec,
-    looping: Boolean,
+    @Suppress("UNUSED_PARAMETER") looping: Boolean = false,
     itemKey: (T) -> Any,
     onSelectSettled: (index: Int, item: T) -> Unit,
     onActivate: (index: Int, item: T) -> Unit,
@@ -150,24 +160,22 @@ fun <T> AppleDockCarousel(
     if (items.isEmpty()) return
 
     val n = items.size
-    val isLooping = looping && n >= 5
     val safeInitial = selectedIndex.coerceIn(0, n - 1)
-    val baseSlot = if (isLooping) 100_000 else 0
 
-    var targetSlot by remember(n, isLooping) {
-        mutableIntStateOf(baseSlot + safeInitial)
-    }
-    val scrollPos = remember(n, isLooping) {
-        Animatable((baseSlot + safeInitial).toFloat())
-    }
-    var lastSettledIndex by remember(n, isLooping) { mutableIntStateOf(-1) }
-    var lastListKey by remember(n, isLooping) { mutableStateOf(itemKey(items.first())) }
+    var targetSlot by remember(n) { mutableIntStateOf(safeInitial) }
+    val focusPos = remember(n) { Animatable(safeInitial.toFloat()) }
+    val cameraPos = remember(n) { Animatable(0f) }
+    var targetCamera by remember(n) { mutableFloatStateOf(0f) }
+    var lastSettledIndex by remember(n) { mutableIntStateOf(-1) }
+    var lastListKey by remember(n) { mutableStateOf(itemKey(items.first())) }
     var isDockFocused by remember { mutableStateOf(false) }
     val focusAnim = remember { Animatable(0f) }
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val stridePx = with(density) { (cardWidth + itemSpacing).toPx() }
+    val cardWidthPx = with(density) { cardWidth.toPx() }
+    val spacingPx = with(density) { itemSpacing.toPx() }
+    val stridePx = cardWidthPx + spacingPx
     val startPadPx = with(density) { startPadding.toPx() }
 
     val latestItems by rememberUpdatedState(items)
@@ -186,191 +194,195 @@ fun <T> AppleDockCarousel(
         }
     }
 
-    // Sync external selection/category changes without fighting active D-pad navigation
-    val firstKey = itemKey(items.first())
-    LaunchedEffect(n, isLooping, selectedIndex, firstKey) {
-        val safeTarget = selectedIndex.coerceIn(0, n - 1)
-        val listChanged = firstKey != lastListKey
-        if (listChanged) {
-            lastListKey = firstKey
-            lastSettledIndex = -1
-            val resetSlot = baseSlot + safeTarget
-            targetSlot = resetSlot
-            scrollPos.snapTo(resetSlot.toFloat())
-            return@LaunchedEffect
-        }
-        if (safeTarget == lastSettledIndex) {
-            return@LaunchedEffect
-        }
-        val curReal = wrapDockIndex(targetSlot, n, isLooping)
-        if (curReal != safeTarget) {
-            val newSlot = if (isLooping) {
-                var delta = safeTarget - curReal
-                if (delta > n / 2) delta -= n
-                if (delta < -n / 2) delta += n
-                targetSlot + delta
-            } else {
-                safeTarget
-            }
-            targetSlot = newSlot
-            scrollPos.animateTo(newSlot.toFloat(), AppleDockSpring)
-        }
-    }
-
-    // Debounce Hero / ViewModel updates during rapid D-pad holds so Rail glides at locked 60fps
-    LaunchedEffect(targetSlot, n, isLooping) {
-        delay(95L)
-        val curItems = latestItems
-        if (curItems.isEmpty()) return@LaunchedEffect
-        val realIdx = wrapDockIndex(targetSlot, curItems.size, isLooping)
-        lastSettledIndex = realIdx
-        latestOnSelectSettled(realIdx, curItems[realIdx])
-    }
-
-    fun stepToSlot(nextSlot: Int) {
-        val clamped = if (isLooping) nextSlot else nextSlot.coerceIn(0, n - 1)
-        if (clamped == targetSlot) return
-        targetSlot = clamped
-        scope.launch {
-            scrollPos.animateTo(clamped.toFloat(), AppleDockSpring)
-        }
-    }
-
-    val maxNonLoopCam = (n - 4).coerceAtLeast(0)
-    val centerSlot by remember(scrollPos) {
-        derivedStateOf { scrollPos.value.roundToInt() }
-    }
-    val cameraCenterSlot by remember(scrollPos, isLooping, maxNonLoopCam) {
-        derivedStateOf {
-            if (isLooping) scrollPos.value.roundToInt()
-            else scrollPos.value.roundToInt().coerceIn(0, maxNonLoopCam)
-        }
-    }
-
-    Box(
+    BoxWithConstraints(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .fillMaxWidth()
             .height(stageHeight)
             .clipToBounds()
-            .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-            .onFocusChanged { fs ->
-                val focused = fs.isFocused || fs.hasFocus
-                if (isDockFocused != focused) {
-                    isDockFocused = focused
-                    latestOnDockFocusChanged(focused)
-                }
-            }
-            .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (ev.key) {
-                    Key.DirectionLeft -> {
-                        stepToSlot(targetSlot - 1)
-                        true
-                    }
-                    Key.DirectionRight -> {
-                        stepToSlot(targetSlot + 1)
-                        true
-                    }
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        val curItems = latestItems
-                        if (curItems.isNotEmpty()) {
-                            val idx = wrapDockIndex(targetSlot, curItems.size, isLooping)
-                            latestOnActivate(idx, curItems[idx])
-                        }
-                        true
-                    }
-                    Key.DirectionDown -> {
-                        val handler = latestOnMoveDown
-                        if (handler != null) {
-                            handler()
-                            true
-                        } else {
-                            true
-                        }
-                    }
-                    Key.DirectionUp -> {
-                        val handler = latestOnMoveUp
-                        if (handler != null) {
-                            handler()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    else -> false
-                }
-            }
-            .focusable()
     ) {
-        val minSlot = if (isLooping) cameraCenterSlot - RAIL_LEADING_SLOTS else (cameraCenterSlot - RAIL_LEADING_SLOTS).coerceAtLeast(0)
-        val maxSlot = if (isLooping) cameraCenterSlot + RAIL_TRAILING_SLOTS else (cameraCenterSlot + RAIL_TRAILING_SLOTS).coerceAtMost(n - 1)
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val visibleSlots = remember(containerWidthPx, startPadPx, spacingPx, stridePx) {
+            if (stridePx <= 0f) 4f
+            else ((containerWidthPx - startPadPx * 2f + spacingPx) / stridePx).coerceAtLeast(1f)
+        }
 
-        for (slotIdx in minSlot..maxSlot) {
-            key(slotIdx) {
-                val realIdx = wrapDockIndex(slotIdx, n, isLooping)
-                val item = items[realIdx]
-                val isActive = slotIdx == centerSlot
-                val zOrder = if (isActive) 10f else 1f
+        // Sync external selection/category changes without forcing left-slot pinning
+        val firstKey = itemKey(items.first())
+        LaunchedEffect(n, selectedIndex, firstKey, visibleSlots) {
+            val safeTarget = selectedIndex.coerceIn(0, n - 1)
+            val listChanged = firstKey != lastListKey
+            if (listChanged) {
+                lastListKey = firstKey
+                lastSettledIndex = -1
+                targetSlot = safeTarget
+                val nextCam = computeNaturalCameraTarget(safeTarget, 0f, n, visibleSlots)
+                targetCamera = nextCam
+                focusPos.snapTo(safeTarget.toFloat())
+                cameraPos.snapTo(nextCam)
+                return@LaunchedEffect
+            }
+            if (safeTarget == lastSettledIndex) {
+                return@LaunchedEffect
+            }
+            if (targetSlot != safeTarget) {
+                targetSlot = safeTarget
+                val nextCam = computeNaturalCameraTarget(safeTarget, targetCamera, n, visibleSlots)
+                targetCamera = nextCam
+                launch(TvMotionScale) { focusPos.animateTo(safeTarget.toFloat(), AppleDockSpring) }
+                launch(TvMotionScale) { cameraPos.animateTo(nextCam, AppleDockSpring) }
+            }
+        }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .zIndex(zOrder)
-                        .width(cardWidth)
-                        .height(cardHeight)
-                        .graphicsLayer {
-                            val fp = focusAnim.value
-                            val camPos = if (isLooping) {
-                                scrollPos.value
-                            } else {
-                                scrollPos.value.coerceIn(0f, maxNonLoopCam.toFloat())
-                            }
-                            val camRel = slotIdx - camPos
-                            val absFocusRel = abs(slotIdx - scrollPos.value)
+        // Debounce Hero / ViewModel updates during rapid D-pad holds
+        LaunchedEffect(targetSlot, n) {
+            delay(95L)
+            val curItems = latestItems
+            if (curItems.isEmpty()) return@LaunchedEffect
+            val realIdx = targetSlot.coerceIn(0, curItems.size - 1)
+            lastSettledIndex = realIdx
+            latestOnSelectSettled(realIdx, curItems[realIdx])
+        }
 
-                            val rawScale = sampleAppleDockCurve(absFocusRel, spec.scale0, spec.scale1, spec.scale2, spec.scale3)
-                            val scale = 1f + (rawScale - 1f) * fp
-                            val liftDp = sampleAppleDockCurve(absFocusRel, spec.lift0Dp, spec.lift1Dp, spec.lift2Dp, spec.lift3Dp) * fp
-                            val baseAlpha = sampleAppleDockCurve(absFocusRel, spec.alpha0, spec.alpha1, spec.alpha2, spec.alpha3)
-                            val effectiveAlpha = if (isDockFocused || fp > 0.05f) {
-                                baseAlpha
-                            } else {
-                                dockLerp(0.84f, baseAlpha, fp)
-                            }
-                            val leftFade = if (camRel < -0.10f) {
-                                (1f - (-camRel - 0.10f) / 0.72f).coerceIn(0f, 1f)
-                            } else {
-                                1f
-                            }
-                            val rightFade = if (camRel > 7.6f) {
-                                (1f - (camRel - 7.6f) / 1.2f).coerceIn(0f, 1f)
-                            } else {
-                                1f
-                            }
+        fun stepToSlot(nextSlot: Int) {
+            val clamped = nextSlot.coerceIn(0, n - 1)
+            if (clamped == targetSlot) return
+            targetSlot = clamped
+            val nextCam = computeNaturalCameraTarget(clamped, targetCamera, n, visibleSlots)
+            targetCamera = nextCam
+            scope.launch(TvMotionScale) { focusPos.animateTo(clamped.toFloat(), AppleDockSpring) }
+            scope.launch(TvMotionScale) { cameraPos.animateTo(nextCam, AppleDockSpring) }
+        }
 
-                            translationX = startPadPx + camRel * stridePx
-                            translationY = liftDp * this.density
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = effectiveAlpha * leftFade * rightFade
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+        val activeSlotRounded by remember(focusPos) {
+            derivedStateOf { focusPos.value.roundToInt().coerceIn(0, n - 1) }
+        }
+        val minSlot by remember(cameraPos, n) {
+            derivedStateOf { (floor(cameraPos.value).toInt() - 1).coerceIn(0, n - 1) }
+        }
+        val maxSlot by remember(cameraPos, visibleSlots, n) {
+            derivedStateOf { (ceil(cameraPos.value + visibleSlots).toInt() + 1).coerceIn(0, n - 1) }
+        }
+
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(stageHeight)
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .onFocusChanged { fs ->
+                    val focused = fs.isFocused || fs.hasFocus
+                    if (isDockFocused != focused) {
+                        isDockFocused = focused
+                        latestOnDockFocusChanged(focused)
+                    }
+                }
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (ev.key) {
+                        Key.DirectionLeft -> {
+                            if (targetSlot > 0) {
+                                stepToSlot(targetSlot - 1)
+                            }
+                            true
                         }
-                        .pointerInput(slotIdx, n) {
-                            detectTapGestures {
-                                if (slotIdx == targetSlot) {
-                                    val curItems = latestItems
-                                    if (curItems.isNotEmpty()) {
-                                        val idx = wrapDockIndex(slotIdx, curItems.size, isLooping)
-                                        latestOnActivate(idx, curItems[idx])
-                                    }
+                        Key.DirectionRight -> {
+                            if (targetSlot < n - 1) {
+                                stepToSlot(targetSlot + 1)
+                            }
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            val curItems = latestItems
+                            if (curItems.isNotEmpty()) {
+                                val idx = targetSlot.coerceIn(0, curItems.size - 1)
+                                latestOnActivate(idx, curItems[idx])
+                            }
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            val handler = latestOnMoveDown
+                            if (handler != null) {
+                                handler()
+                                true
+                            } else {
+                                true
+                            }
+                        }
+                        Key.DirectionUp -> {
+                            val handler = latestOnMoveUp
+                            if (handler != null) {
+                                handler()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                }
+                .focusable()
+        ) {
+            for (slotIdx in minSlot..maxSlot) {
+                key(slotIdx) {
+                    val item = items[slotIdx]
+                    val isActive = slotIdx == activeSlotRounded
+                    val zOrder = if (isActive) 10f else 1f
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .zIndex(zOrder)
+                            .width(cardWidth)
+                            .height(cardHeight)
+                            .graphicsLayer {
+                                val fp = focusAnim.value
+                                val camRel = slotIdx - cameraPos.value
+                                val absFocusRel = abs(slotIdx - focusPos.value)
+
+                                val rawScale = sampleAppleDockCurve(absFocusRel, spec.scale0, spec.scale1, spec.scale2, spec.scale3)
+                                val scale = 1f + (rawScale - 1f) * fp
+                                val liftDp = sampleAppleDockCurve(absFocusRel, spec.lift0Dp, spec.lift1Dp, spec.lift2Dp, spec.lift3Dp) * fp
+                                val baseAlpha = sampleAppleDockCurve(absFocusRel, spec.alpha0, spec.alpha1, spec.alpha2, spec.alpha3)
+                                val effectiveAlpha = if (isDockFocused || fp > 0.05f) {
+                                    baseAlpha
                                 } else {
-                                    stepToSlot(slotIdx)
+                                    dockLerp(0.84f, baseAlpha, fp)
+                                }
+                                val leftFade = if (camRel < -0.15f) {
+                                    (1f - (-camRel - 0.15f) / 0.72f).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
+                                val rightFade = if (camRel > visibleSlots - 0.25f) {
+                                    (1f - (camRel - (visibleSlots - 0.25f)) / 0.9f).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
+
+                                translationX = startPadPx + camRel * stridePx
+                                translationY = liftDp * this.density
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = effectiveAlpha * leftFade * rightFade
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            }
+                            .pointerInput(slotIdx, n) {
+                                detectTapGestures {
+                                    if (slotIdx == targetSlot) {
+                                        val curItems = latestItems
+                                        if (curItems.isNotEmpty()) {
+                                            val idx = slotIdx.coerceIn(0, curItems.size - 1)
+                                            latestOnActivate(idx, curItems[idx])
+                                        }
+                                    } else {
+                                        stepToSlot(slotIdx)
+                                    }
                                 }
                             }
-                        }
-                ) {
-                    itemContent(item, realIdx, isActive, isDockFocused)
+                    ) {
+                        itemContent(item, slotIdx, isActive, isDockFocused)
+                    }
                 }
             }
         }

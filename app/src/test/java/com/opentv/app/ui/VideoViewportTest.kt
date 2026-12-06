@@ -54,4 +54,44 @@ class VideoViewportTest {
             computeVideoViewport(1024, 768, 1920, 1080, AspectMode.CINEMA_21_9)
         )
     }
+
+    @Test
+    fun `natural carousel camera keeps visible cards stationary while moving focus across them`() {
+        var cam = 0f
+        for (slot in 0..4) {
+            cam = computeNaturalCameraTarget(targetSlot = slot, currentCam = cam, itemCount = 10, visibleSlots = 5f)
+            assertEquals("Camera must not shift while slot $slot is already visible", 0f, cam, 0.001f)
+        }
+
+        // Moving past visible right edge (slot 5) scrolls camera just enough to bring slot 5 into view
+        cam = computeNaturalCameraTarget(targetSlot = 5, currentCam = cam, itemCount = 10, visibleSlots = 5f)
+        assertEquals(1f, cam, 0.001f)
+
+        // Moving back left across visible slots 4 -> 1 keeps camera stationary at 1f
+        for (slot in 4 downTo 1) {
+            cam = computeNaturalCameraTarget(targetSlot = slot, currentCam = cam, itemCount = 10, visibleSlots = 5f)
+            assertEquals("Camera must stay at 1f while slot $slot is inside [1, 5]", 1f, cam, 0.001f)
+        }
+
+        // Moving to slot 0 scrolls camera back to 0f
+        cam = computeNaturalCameraTarget(targetSlot = 0, currentCam = cam, itemCount = 10, visibleSlots = 5f)
+        assertEquals(0f, cam, 0.001f)
+
+        // Clamps strictly to maxCam without looping
+        assertEquals(5f, computeNaturalCameraTarget(targetSlot = 99, currentCam = 0f, itemCount = 10, visibleSlots = 5f), 0.001f)
+        assertEquals(0f, computeNaturalCameraTarget(targetSlot = -5, currentCam = 3f, itemCount = 10, visibleSlots = 5f), 0.001f)
+    }
+
+    @Test
+    fun `live aspect modes exclude 21x9 while vod preserves all 4 aspect modes`() {
+        assertEquals(
+            listOf(AspectMode.CONTAIN, AspectMode.STRETCH_16_9, AspectMode.COVER),
+            AspectMode.LIVE_MODES
+        )
+        assertEquals(AspectMode.STRETCH_16_9, AspectMode.CONTAIN.nextForLive())
+        assertEquals(AspectMode.COVER, AspectMode.STRETCH_16_9.nextForLive())
+        assertEquals(AspectMode.CONTAIN, AspectMode.COVER.nextForLive())
+        assertEquals(AspectMode.CONTAIN, AspectMode.CINEMA_21_9.nextForLive())
+        assertEquals(4, AspectMode.entries.size)
+    }
 }

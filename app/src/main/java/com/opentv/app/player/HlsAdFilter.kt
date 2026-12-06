@@ -12,6 +12,8 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
 
 data class HlsAdFilterResult(
     val playlistText: String,
@@ -21,6 +23,7 @@ data class HlsAdFilterResult(
 
 /**
  * Strips mid-roll / pre-roll ad blocks delimited by `#EXT-X-DISCONTINUITY` from VOD HLS media playlists.
+ * Combines explicit URI/pattern detection, directory/prefix shifts, and segment duration distribution anomalies.
  * Never modifies master playlists or live playlists (playlists without `#EXT-X-ENDLIST`).
  */
 object HlsAdFilter {
@@ -30,6 +33,17 @@ object HlsAdFilter {
     )
     private val EXTINF_DURATION_REGEX = Regex("^#EXTINF:\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE)
     private val SEGMENT_PREFIX_REGEX = Regex("^([a-zA-Z_-]+)\\d+")
+    private val extraAdPatterns = CopyOnWriteArrayList<Regex>()
+
+    fun updateExtraAdPatterns(patterns: List<String>) {
+        extraAdPatterns.clear()
+        for (p in patterns) {
+            if (p.isBlank()) continue
+            runCatching { Regex(p.trim(), RegexOption.IGNORE_CASE) }
+                .getOrNull()
+                ?.let { extraAdPatterns.add(it) }
+        }
+    }
 
     private data class SegmentEntry(
         val lines: List<String>,
@@ -40,6 +54,7 @@ object HlsAdFilter {
     private data class SegmentBlock(
         val segments: List<SegmentEntry>,
         val durationSec: Double,
+        val medianSegmentDurationSec: Double,
         val signature: String,
         val filenamePrefix: String,
         val hasExplicitAdUri: Boolean,
@@ -78,14 +93,18 @@ object HlsAdFilter {
             var explicitAd = false
             var hasKey = false
             var blockDur = 0.0
+            val segDurs = ArrayList<Double>(currentBlockSegments.size)
 
             for (seg in currentBlockSegments) {
                 blockDur += seg.durationSec
+                if (seg.durationSec > 0.0) segDurs.add(seg.durationSec)
                 val sig = extractDirectorySignature(seg.uri, playlistUrl)
                 sigCounts[sig] = (sigCounts[sig] ?: 0.0) + seg.durationSec
                 val prefix = extractFilenamePrefix(seg.uri)
                 prefixCounts[prefix] = (prefixCounts[prefix] ?: 0.0) + seg.durationSec
-                if (EXPLICIT_AD_URI_REGEX.containsMatchIn(seg.uri)) {
+                if (EXPLICIT_AD_URI_REGEX.containsMatchIn(seg.uri) ||
+                    extraAdPatterns.any { it.containsMatchIn(seg.uri) }
+                ) {
                     explicitAd = true
                 }
                 if (seg.lines.any { it.startsWith("#EXT-X-KEY", ignoreCase = true) }) {
@@ -100,6 +119,7 @@ object HlsAdFilter {
                 SegmentBlock(
                     segments = currentBlockSegments.toList(),
                     durationSec = blockDur,
+                    medianSegmentDurationSec = medianDouble(segDurs),
                     signature = dominantSig,
                     filenamePrefix = dominantPrefix,
                     hasExplicitAdUri = explicitAd,
@@ -200,15 +220,15 @@ object HlsAdFilter {
         }
         val dominantPrefix = prefixDurations.maxByOrNull { it.value }?.key.orEmpty()
 
+        val mainMovieSegDurations = blocks
+            .filter { it.signature == dominantSignature && it.durationSec >= totalDurationSec * 0.2 }
+            .flatMap { b -> b.segments.mapNotNull { s -> s.durationSec.takeIf { it > 0.0 } } }
+        val mainMedianSegDur = medianDouble(mainMovieSegDurations)
+
         val adIndices = HashSet<Int>()
         for ((idx, block) in blocks.withIndex()) {
             if (block.hasExplicitAdUri) {
                 adIndices.add(idx)
-                continue
-            }
-            if (block.signature == dominantSignature &&
-                (dominantPrefix.isEmpty() || block.filenamePrefix == dominantPrefix)
-            ) {
                 continue
             }
             val isShortAdWindow = block.durationSec in 2.0..48.0 &&
@@ -217,13 +237,27 @@ object HlsAdFilter {
             if (!isShortAdWindow) continue
 
             val diffSignature = block.signature != dominantSignature
+            val diffPrefix = dominantPrefix.isNotEmpty() && block.filenamePrefix != dominantPrefix
             val isSandwichedWithDiffPrefix = idx > 0 && idx < blocks.lastIndex &&
                 block.hadLeadingDiscontinuity &&
                 blocks[idx + 1].hadLeadingDiscontinuity &&
-                dominantPrefix.isNotEmpty() &&
-                block.filenamePrefix != dominantPrefix
+                diffPrefix
+            val hasDurationAnomaly = mainMedianSegDur >= 1.5 &&
+                block.medianSegmentDurationSec > 0.1 &&
+                block.segments.size <= 12 &&
+                (block.hadLeadingDiscontinuity || (idx < blocks.lastIndex && blocks[idx + 1].hadLeadingDiscontinuity)) &&
+                (block.medianSegmentDurationSec < mainMedianSegDur * 0.52 ||
+                    block.medianSegmentDurationSec > mainMedianSegDur * 1.95) &&
+                abs(block.medianSegmentDurationSec - mainMedianSegDur) > 1.5
 
-            if (diffSignature || isSandwichedWithDiffPrefix) {
+            if (block.signature == dominantSignature &&
+                (dominantPrefix.isEmpty() || block.filenamePrefix == dominantPrefix) &&
+                !hasDurationAnomaly
+            ) {
+                continue
+            }
+
+            if (diffSignature || isSandwichedWithDiffPrefix || (hasDurationAnomaly && (diffPrefix || block.hasKeyChange))) {
                 adIndices.add(idx)
             }
         }
@@ -274,6 +308,13 @@ object HlsAdFilter {
             removedSegments = removedSegments,
             removedDurationSec = removedDurationSec
         )
+    }
+
+    private fun medianDouble(values: List<Double>): Double {
+        if (values.isEmpty()) return 0.0
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 0) (sorted[mid - 1] + sorted[mid]) / 2.0 else sorted[mid]
     }
 
     private fun isSegmentScopedTag(line: String): Boolean {

@@ -20,6 +20,8 @@ import com.opentv.app.model.VodPlayerPanel
 import com.opentv.app.ui.HoldFavoriteEndResult
 import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
+import com.opentv.app.ui.input.TvKeyAction
+import com.opentv.app.ui.input.TvKeyRouter
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -186,128 +188,87 @@ class MainActivity : ComponentActivity() {
         }
 
         if (event.action == KeyEvent.ACTION_DOWN) {
-
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount > 0) {
-                return true
-            }
             val st = viewModel.uiState.value
             val pState = viewModel.playerState.value
-            val hasOverlayBlockingShortcuts =
-                st.childLock.isLocked ||
-                    st.showChildLockModal ||
-                    st.showExitConfirmDialog ||
-                    pState.errorMessage != null
-
-            if (!hasOverlayBlockingShortcuts) {
-                if (!st.isFullscreenLive && !st.isFullscreenVod && st.selectedVodItem == null && !st.isVodSourcePickerOpen && !st.isVodSearchOpen && !st.isFmSearchOpen && !st.isLiveSearchOpen) {
-                    if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                        if (st.isTopNavFocused) viewModel.returnFocusToContent() else viewModel.requestTopNavFocus()
-                        return true
-                    }
-                    if (event.keyCode == KeyEvent.KEYCODE_SEARCH) {
-                        viewModel.openContextualSearch()
-                        return true
-                    }
+            val action = TvKeyRouter.resolveKeyDown(
+                keyCode = event.keyCode,
+                repeatCount = event.repeatCount,
+                st = st,
+                hasPlaybackError = pState.errorMessage != null,
+                isUnifiedSearchOpen = viewModel.unifiedSearchState.value.isOpen
+            )
+            when (action) {
+                TvKeyAction.ConsumeOnly -> return true
+                TvKeyAction.PassThrough -> Unit
+                TvKeyAction.ToggleTopNavFocus -> {
+                    if (st.isTopNavFocused) viewModel.returnFocusToContent() else viewModel.requestTopNavFocus()
+                    return true
                 }
-                if (st.isFullscreenLive) {
-                    if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                        viewModel.toggleLiveMenu()
-                        return true
+                TvKeyAction.OpenSearch -> {
+                    viewModel.openContextualSearch()
+                    return true
+                }
+                TvKeyAction.ToggleLiveMenu -> {
+                    viewModel.toggleLiveMenu()
+                    return true
+                }
+                TvKeyAction.ToggleLiveDrawer -> {
+                    viewModel.toggleLiveDrawer()
+                    return true
+                }
+                is TvKeyAction.ZapLiveChannel -> {
+                    viewModel.zapLiveChannel(action.delta)
+                    return true
+                }
+                is TvKeyAction.SwitchLiveRoute -> {
+                    viewModel.switchLiveRoute(action.delta)
+                    return true
+                }
+                is TvKeyAction.PushLiveDigit -> {
+                    viewModel.pushNumericChannelDigit(action.digit)
+                    return true
+                }
+                TvKeyAction.CommitLiveDigitsOrDrawer -> {
+                    if (!viewModel.commitNumericChannelZap()) {
+                        viewModel.toggleLiveDrawer()
                     }
-                    if (!st.showLiveDrawer && !st.showLiveMenu) {
-                        when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
-                                viewModel.zapLiveChannel(-1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                                viewModel.zapLiveChannel(1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                viewModel.switchLiveRoute(-1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                viewModel.switchLiveRoute(1)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                viewModel.toggleLiveDrawer()
-                                return true
-                            }
-                        }
-                    }
-                } else if (st.isFullscreenVod && st.activeVodPanel == VodPlayerPanel.NONE) {
-
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            viewModel.toggleVodPlayPauseWithFeedback()
-                            return true
-                        }
-                        KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            viewModel.playerController.scrubBy(-15_000L)
-                            viewModel.revealOsd(4200L)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            viewModel.playerController.scrubBy(15_000L)
-                            viewModel.revealOsd(4200L)
-                            return true
-                        }
-                        KeyEvent.KEYCODE_MENU -> {
-                            viewModel.openVodPanel(VodPlayerPanel.SOURCES)
-                            return true
-                        }
-                    }
-
-                    if (!st.isVodToolbarFocused) {
-                        when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                val stepMs = when {
-                                    event.repeatCount >= 12 -> 90_000L
-                                    event.repeatCount >= 7 -> 45_000L
-                                    event.repeatCount >= 3 -> 20_000L
-                                    else -> 10_000L
-                                }
-                                val signedStep = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) stepMs else -stepMs
-                                viewModel.playerController.scrubBy(signedStep)
-                                viewModel.revealOsd(4000L)
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                viewModel.focusVodToolbar()
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_UP -> {
-                                if ((st.selectedVodItem?.episodes?.size ?: 0) > 1) {
-                                    viewModel.openVodEpisodeDrawer()
-                                } else {
-                                    viewModel.openVodPanel(VodPlayerPanel.SOURCES)
-                                }
-                                return true
-                            }
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                                if (viewModel.playerController.commitPendingScrub()) {
-                                    viewModel.revealOsd(4000L)
-                                } else {
-                                    viewModel.toggleVodPlayPauseWithFeedback()
-                                }
-                                return true
-                            }
-                        }
+                    return true
+                }
+                TvKeyAction.ToggleVodPlayPause -> {
+                    viewModel.toggleVodPlayPauseWithFeedback()
+                    return true
+                }
+                is TvKeyAction.ScrubVod -> {
+                    viewModel.playerController.scrubBy(action.deltaMs)
+                    viewModel.revealOsd(action.revealMs)
+                    return true
+                }
+                TvKeyAction.OpenVodSources -> {
+                    viewModel.openVodPanel(VodPlayerPanel.SOURCES)
+                    return true
+                }
+                TvKeyAction.OpenVodUpDrawer -> {
+                    if ((st.selectedVodItem?.episodes?.size ?: 0) > 1) {
+                        viewModel.openVodEpisodeDrawer()
                     } else {
-                        when (event.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP,
-                            KeyEvent.KEYCODE_DPAD_DOWN,
-                            KeyEvent.KEYCODE_DPAD_LEFT,
-                            KeyEvent.KEYCODE_DPAD_RIGHT,
-                            KeyEvent.KEYCODE_DPAD_CENTER,
-                            KeyEvent.KEYCODE_ENTER -> {
-                                viewModel.revealOsd(7500L)
-                            }
-                        }
+                        viewModel.openVodPanel(VodPlayerPanel.SOURCES)
                     }
+                    return true
+                }
+                TvKeyAction.FocusVodToolbar -> {
+                    viewModel.focusVodToolbar()
+                    return true
+                }
+                TvKeyAction.CommitVodScrubOrPlayPause -> {
+                    if (viewModel.playerController.commitPendingScrub()) {
+                        viewModel.revealOsd(4000L)
+                    } else {
+                        viewModel.toggleVodPlayPauseWithFeedback()
+                    }
+                    return true
+                }
+                is TvKeyAction.RevealVodOsd -> {
+                    viewModel.revealOsd(action.durationMs)
                 }
             }
         }

@@ -16,6 +16,10 @@ object SubtitleParser {
     )
     private val ASS_TAG_REGEX = Regex("""\{[^}]*\}""")
     private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
+    private val ASS_COLOR_REGEX = Regex("""\\(?:1?c)&H([0-9a-fA-F]{6})&""", RegexOption.IGNORE_CASE)
+    private val ASS_TOP_ALIGN_REGEX = Regex("""\\an([789])(?![0-9])""")
+    private val ASS_BOLD_REGEX = Regex("""\\b1(?![0-9])""")
+    private val ASS_ITALIC_REGEX = Regex("""\\i1(?![0-9])""")
 
     fun parseBytes(rawBytes: ByteArray, extHint: String = ""): List<SubtitleCue> {
         if (rawBytes.isEmpty()) return emptyList()
@@ -84,7 +88,7 @@ object SubtitleParser {
         return String(bytes, gbCharset)
     }
 
-    fun findActiveLines(cues: List<SubtitleCue>, positionMs: Long): List<String> {
+    fun findActiveCues(cues: List<SubtitleCue>, positionMs: Long): List<SubtitleCue> {
         if (cues.isEmpty() || positionMs < 0L) return emptyList()
 
         var lo = 0
@@ -101,16 +105,19 @@ object SubtitleParser {
         }
         if (idx < 0) return emptyList()
 
-        val matched = mutableListOf<String>()
+        val matched = mutableListOf<SubtitleCue>()
         val minScan = (idx - 64).coerceAtLeast(0)
         for (i in minScan..idx) {
             val c = cues[i]
             if (positionMs in c.startMs..c.endMs) {
-                matched.add(c.text)
+                matched.add(c)
             }
         }
         return matched
     }
+
+    fun findActiveLines(cues: List<SubtitleCue>, positionMs: Long): List<String> =
+        findActiveCues(cues, positionMs).map { it.text }
 
     private fun parseSrtOrVtt(text: String): List<SubtitleCue> {
         val result = mutableListOf<SubtitleCue>()
@@ -189,9 +196,29 @@ object SubtitleParser {
                 .replace("\\N", "\n")
                 .replace("\\n", "\n")
                 .replace("\\h", " ")
+            val colorMatch = ASS_COLOR_REGEX.find(rawDialog)
+            val colorArgb = colorMatch?.groupValues?.getOrNull(1)?.let { bgr ->
+                val b = bgr.substring(0, 2).toLongOrNull(16) ?: return@let null
+                val g = bgr.substring(2, 4).toLongOrNull(16) ?: return@let null
+                val r = bgr.substring(4, 6).toLongOrNull(16) ?: return@let null
+                0xFF000000L or (r shl 16) or (g shl 8) or b
+            }
+            val isTopAligned = ASS_TOP_ALIGN_REGEX.containsMatchIn(rawDialog)
+            val isBold = ASS_BOLD_REGEX.containsMatchIn(rawDialog)
+            val isItalic = ASS_ITALIC_REGEX.containsMatchIn(rawDialog)
             val cleaned = cleanCueText(rawDialog)
             if (cleaned.isNotEmpty()) {
-                result.add(SubtitleCue(startMs = startMs, endMs = endMs, text = cleaned))
+                result.add(
+                    SubtitleCue(
+                        startMs = startMs,
+                        endMs = endMs,
+                        text = cleaned,
+                        colorArgb = colorArgb,
+                        isBold = isBold,
+                        isItalic = isItalic,
+                        isTopAligned = isTopAligned
+                    )
+                )
             }
         }
         return result

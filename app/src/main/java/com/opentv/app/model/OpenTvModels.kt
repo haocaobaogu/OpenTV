@@ -17,6 +17,7 @@ enum class VodPlayerPanel {
     EPISODES,
     SOURCES,
     QUALITY,
+    AUDIO,
     SUBTITLE_SEARCH,
     SUBTITLE_STYLE
 }
@@ -52,6 +53,16 @@ enum class AspectMode(val label: String, val shortLabel: String) {
         COVER -> CINEMA_21_9
         CINEMA_21_9 -> CONTAIN
     }
+
+    fun nextForLive(): AspectMode = when (this) {
+        CONTAIN -> STRETCH_16_9
+        STRETCH_16_9 -> COVER
+        COVER, CINEMA_21_9 -> CONTAIN
+    }
+
+    companion object {
+        val LIVE_MODES: List<AspectMode> = listOf(CONTAIN, STRETCH_16_9, COVER)
+    }
 }
 
 data class VideoQualityOption(
@@ -63,7 +74,11 @@ data class VideoQualityOption(
 data class SubtitleCue(
     val startMs: Long,
     val endMs: Long,
-    val text: String
+    val text: String,
+    val colorArgb: Long? = null,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false,
+    val isTopAligned: Boolean = false
 )
 
 data class SubtitleSearchItem(
@@ -82,6 +97,48 @@ data class EmbeddedSubtitleTrack(
     val label: String,
     val language: String = ""
 )
+
+data class AudioTrackOption(
+    val index: Int,
+    val label: String,
+    val language: String = "",
+    val codec: String = "",
+    val channels: Int = 2
+)
+
+enum class PlayerErrorCategory {
+    NETWORK_TIMEOUT,
+    FORBIDDEN_OR_BLOCKED,
+    SOURCE_NOT_FOUND,
+    DECODER_FAILED,
+    BEHIND_LIVE,
+    UNKNOWN
+}
+
+data class PlayerErrorInfo(
+    val category: PlayerErrorCategory,
+    val userTitle: String,
+    val detail: String,
+    val canSwitchSoftware: Boolean = false,
+    val canSwitchRoute: Boolean = true
+)
+
+data class EpgNowNext(
+    val currentTitle: String = "",
+    val currentStartMs: Long = 0L,
+    val currentEndMs: Long = 0L,
+    val nextTitle: String = "",
+    val nextStartMs: Long = 0L,
+    val nextEndMs: Long = 0L
+) {
+    val progressFraction: Float
+        get() {
+            val total = currentEndMs - currentStartMs
+            if (total <= 0L) return 0f
+            val elapsed = System.currentTimeMillis() - currentStartMs
+            return (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+}
 
 data class SubtitleStyleSettings(
     val enabled: Boolean = true,
@@ -113,7 +170,10 @@ data class LiveChannel(
     val category: String,
     val routes: List<String>,
     val number: Int,
-    val logoUrl: String = ""
+    val logoUrl: String = "",
+    val catchupType: String = "",
+    val catchupSource: String = "",
+    val headers: Map<String, String> = emptyMap()
 )
 
 data class VodSite(
@@ -193,14 +253,24 @@ data class VodStreamProbeResult(
     val bitrateKbps: Int = 0,
     val codec: String = "",
     val latencyMs: Int = 0,
-    val playable: Boolean = false
+    val playable: Boolean = false,
+    val fps: Float = 0f,
+    val effectiveBitrateKbps: Int = 0,
+    val bpp: Float = 0f,
+    val isHdr: Boolean = false,
+    val isEncrypted: Boolean = false,
+    val sampleCount: Int = 0,
+    val isLowBitrateWarning: Boolean = false
 ) {
     val qualityTier: String
         get() = when {
             width >= 3200 || height >= 1800 -> "4K"
+            width >= 2400 || height >= 1400 -> "2K"
             width >= 1800 || height >= 1000 -> "1080P"
             width >= 1200 || height >= 680 -> "720P"
             width > 0 || height > 0 -> "标清"
+            isEncrypted && bitrateKbps >= 3000 -> "加密高清"
+            isEncrypted && bitrateKbps > 0 -> "加密流"
             else -> ""
         }
 
@@ -211,21 +281,101 @@ data class VodStreamProbeResult(
             else -> ""
         }
 
+    val computedCodecMultiplier: Float
+        get() = when {
+            codec.contains("AV1", ignoreCase = true) -> 1.45f
+            codec.contains("HEVC", ignoreCase = true) || codec.contains("H265", ignoreCase = true) -> 1.35f
+            codec.contains("VP9", ignoreCase = true) -> 1.25f
+            else -> 1.0f
+        }
+
+    val computedEffectiveBitrateKbps: Int
+        get() = if (effectiveBitrateKbps > 0) effectiveBitrateKbps
+        else (bitrateKbps * computedCodecMultiplier).toInt()
+
+    val computedBpp: Float
+        get() {
+            if (bpp > 0f) return bpp
+            if (width <= 0 || height <= 0 || computedEffectiveBitrateKbps <= 0) return 0f
+            val effFps = if (fps > 1f) fps.coerceIn(20f, 60f) else 24f
+            return (computedEffectiveBitrateKbps * 1000f) / (width.toFloat() * height.toFloat() * effFps)
+        }
+
+    val isFakeHd: Boolean
+        get() = isLowBitrateWarning ||
+            ((width >= 1800 || height >= 1000) && bitrateKbps > 0 && computedEffectiveBitrateKbps < 1500)
+
+    val clarityLabel: String
+        get() = buildList {
+            if (qualityTier.isNotEmpty()) add(qualityTier)
+            if (bitrateLabel.isNotEmpty()) add(bitrateLabel)
+            if (codec.isNotEmpty()) add(codec)
+            if (isHdr) add("HDR")
+            if (isFakeHd) add("低码率")
+        }.joinToString(" · ")
+
     val qualityScore: Int
         get() {
             if (!playable) return -1
-            val resScore = when {
-                width >= 3200 || height >= 1800 -> 4000
-                width >= 1800 || height >= 1000 -> 3000
-                width >= 1200 || height >= 680 -> 2000
-                width > 0 || height > 0 -> 1000
+            val effKbps = computedEffectiveBitrateKbps
+            val curBpp = computedBpp
+            val clarityFromBitrate = bitrateDrivenClarity(effKbps)
+
+            val resCeiling = when {
+                width >= 3200 || height >= 1800 -> 4400
+                width >= 2400 || height >= 1400 -> 3800
+                width >= 1800 || height >= 1000 -> 3400
+                width >= 1200 || height >= 680 -> 2600
+                width > 0 || height > 0 -> 1700
+                else -> 0
+            }
+
+            var base = when {
+                resCeiling > 0 && bitrateKbps > 0 -> {
+                    var score = minOf(resCeiling, clarityFromBitrate + 300)
+                    if (curBpp in 0.0001f..0.032f) {
+                        val penalty = (((0.032f - curBpp) / 0.032f) * 650f).toInt().coerceIn(0, 650)
+                        score -= penalty
+                    }
+                    val bppBonus = (curBpp * 3800f).toInt().coerceIn(0, 380)
+                    score + bppBonus
+                }
+                resCeiling > 0 -> (resCeiling * 0.72f).toInt()
+                bitrateKbps > 0 -> clarityFromBitrate
                 else -> 500
             }
-            val hevcBoost = if (codec.contains("HEVC", ignoreCase = true) || codec.contains("H265", ignoreCase = true)) 1.25f else 1.0f
-            val bitrateScore = ((bitrateKbps * hevcBoost).toInt() / 12).coerceIn(0, 900)
-            val latencyPenalty = (latencyMs / 25).coerceIn(0, 300)
-            return resScore + bitrateScore - latencyPenalty
+
+            if (isHdr) base += 180
+            if (fps >= 48f) base += 100
+            val latencyPenalty = (latencyMs / 25).coerceIn(0, 250)
+            return (base - latencyPenalty).coerceAtLeast(100)
         }
+
+    companion object {
+        internal fun bitrateDrivenClarity(effectiveKbps: Int): Int {
+            if (effectiveKbps <= 0) return 400
+            val pts = arrayOf(
+                0 to 400,
+                600 to 1200,
+                1200 to 1900,
+                2200 to 2600,
+                3500 to 3150,
+                6000 to 3650,
+                10000 to 4200,
+                16000 to 4500
+            )
+            if (effectiveKbps >= pts.last().first) return pts.last().second
+            for (i in 0 until pts.lastIndex) {
+                val (x0, y0) = pts[i]
+                val (x1, y1) = pts[i + 1]
+                if (effectiveKbps in x0..x1) {
+                    val ratio = (effectiveKbps - x0).toFloat() / (x1 - x0).toFloat()
+                    return y0 + ((y1 - y0) * ratio).toInt()
+                }
+            }
+            return 4500
+        }
+    }
 }
 
 data class VodPageResult(
@@ -317,7 +467,11 @@ data class AppSettings(
     val autoCheckUpdate: Boolean = true,
     val loudnessBalance: Boolean = true,
     val alwaysOnClock: Boolean = true,
-    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
+    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings(),
+    val afrEnabled: Boolean = false,
+    val audioPassthrough: Boolean = false,
+    val udpxyBaseUrl: String = "",
+    val hdrToneMappingCompat: Boolean = false
 )
 
 data class ChildLockState(
@@ -331,6 +485,7 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val errorMessage: String? = null,
+    val playerError: PlayerErrorInfo? = null,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val currentPositionMs: Long = 0L,
@@ -339,6 +494,10 @@ data class PlayerUiState(
     val selectedMaxHeight: Int = 0,
     val hasMultiQualityTracks: Boolean = false,
     val availableQualities: List<VideoQualityOption> = emptyList(),
+    val availableAudioTracks: List<AudioTrackOption> = emptyList(),
+    val selectedAudioTrackIndex: Int = -1,
+    val hdrFormatLabel: String = "",
+    val isSoftwareDecoderActive: Boolean = false,
     val embeddedSubtitleTracks: List<EmbeddedSubtitleTrack> = emptyList(),
     val selectedEmbeddedSubtitleIndex: Int = -1,
     val embeddedSubtitleCues: List<String> = emptyList()

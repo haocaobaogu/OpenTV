@@ -1,6 +1,17 @@
 package com.opentv.app.data
 
 import android.content.Context
+import com.opentv.app.core.db.FmFavoriteEntity
+import com.opentv.app.core.db.LiveChannelEntity
+import com.opentv.app.core.db.LiveFavoriteEntity
+import com.opentv.app.core.db.OpenTvDatabase
+import com.opentv.app.core.db.SearchHistoryEntity
+import com.opentv.app.core.db.SettingsDataStore
+import com.opentv.app.core.db.VodFavoriteEntity
+import com.opentv.app.core.db.VodSiteHealthEntity
+import com.opentv.app.core.db.VodWatchRecordEntity
+import com.opentv.app.core.network.OpenTvHttpClient
+import com.opentv.app.core.search.PinyinUtils
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
 import com.opentv.app.model.DoubanHotShelf
@@ -25,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -32,12 +45,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
@@ -46,12 +59,21 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
-class OpenTvRepository(context: Context) {
+class OpenTvRepository(
+    context: Context,
+    private val database: OpenTvDatabase = OpenTvDatabase.getInstance(context.applicationContext),
+    private val settingsStore: SettingsDataStore = SettingsDataStore(context.applicationContext)
+) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("opentv_native_v3", Context.MODE_PRIVATE)
+
+    init {
+        VodStreamProber.attachCacheDao(database.vodProbeCacheDao())
+    }
 
     companion object {
         const val FM_LOCAL_CATEGORY = "本省"
@@ -1433,8 +1455,274 @@ class OpenTvRepository(context: Context) {
     private val vodPageMemo = ConcurrentHashMap<String, CachedVodPage>()
 
     fun prewarmHostDns(url: String) {
-        val host = runCatching { URL(url).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
-        runCatching { InetAddress.getByName(host) }
+        OpenTvHttpClient.prewarmHost(url)
+    }
+
+    suspend fun migrateLegacyPrefsIfNeeded() = withContext(Dispatchers.IO) {
+        if (settingsStore.isMigrated()) return@withContext
+        runCatching {
+            settingsStore.saveSettings(loadSettings())
+            loadLastLiveChannelId()?.let { settingsStore.saveLastLiveChannelId(it) }
+            loadLastFmStationId()?.let { settingsStore.saveLastFmStationId(it) }
+            settingsStore.saveChildLockPin(loadChildLockPin())
+
+            val favs = loadFavorites()
+            if (favs.isNotEmpty()) database.liveFavoriteDao().replaceAll(favs)
+
+            val fmFavs = loadFmFavorites()
+            if (fmFavs.isNotEmpty()) database.fmFavoriteDao().replaceAll(fmFavs)
+
+            val channels = loadCachedLiveChannels()
+            if (channels.isNotEmpty()) saveCachedLiveChannelsAsync(channels)
+
+            val history = loadVodHistory()
+            if (history.isNotEmpty()) saveVodHistoryAsync(history)
+
+            val vodFavs = loadVodFavorites()
+            if (vodFavs.isNotEmpty()) saveVodFavoritesAsync(vodFavs)
+
+            val searchHist = loadSearchHistory()
+            if (searchHist.isNotEmpty()) saveSearchHistoryAsync(searchHist)
+
+            settingsStore.markMigrated()
+        }
+    }
+
+    suspend fun loadSettingsAsync(): AppSettings = settingsStore.loadSettings()
+    suspend fun saveSettingsAsync(s: AppSettings) {
+        settingsStore.saveSettings(s)
+        saveSettings(s)
+    }
+
+    suspend fun loadLastLiveChannelIdAsync(): String? = settingsStore.loadLastLiveChannelId() ?: loadLastLiveChannelId()
+    suspend fun saveLastLiveChannelIdAsync(channelId: String) {
+        settingsStore.saveLastLiveChannelId(channelId)
+        saveLastLiveChannelId(channelId)
+    }
+
+    suspend fun loadLastFmStationIdAsync(): String? = settingsStore.loadLastFmStationId() ?: loadLastFmStationId()
+    suspend fun saveLastFmStationIdAsync(id: String) {
+        settingsStore.saveLastFmStationId(id)
+        saveLastFmStationId(id)
+    }
+
+    suspend fun loadChildLockPinAsync(): String = settingsStore.loadChildLockPin()
+    suspend fun saveChildLockPinAsync(pin: String) {
+        settingsStore.saveChildLockPin(pin)
+        saveChildLockPin(pin)
+    }
+
+    suspend fun loadFavoritesAsync(): Set<String> = withContext(Dispatchers.IO) {
+        database.liveFavoriteDao().getAllIds().toSet().ifEmpty { loadFavorites() }
+    }
+
+    suspend fun saveFavoritesAsync(ids: Set<String>) = withContext(Dispatchers.IO) {
+        database.liveFavoriteDao().replaceAll(ids)
+        saveFavorites(ids)
+    }
+
+    suspend fun loadFmFavoritesAsync(): Set<String> = withContext(Dispatchers.IO) {
+        database.fmFavoriteDao().getAllIds().toSet().ifEmpty { loadFmFavorites() }
+    }
+
+    suspend fun saveFmFavoritesAsync(ids: Set<String>) = withContext(Dispatchers.IO) {
+        database.fmFavoriteDao().replaceAll(ids)
+        saveFmFavorites(ids)
+    }
+
+    suspend fun loadCachedLiveChannelsAsync(): List<LiveChannel> = withContext(Dispatchers.IO) {
+        val entities = database.liveChannelDao().getAll()
+        if (entities.isEmpty()) return@withContext loadCachedLiveChannels()
+        entities.mapNotNull { e ->
+            val routes = runCatching {
+                val arr = JSONArray(e.routesJson)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val u = arr.optString(i, "")
+                        if (u.isNotBlank() && !isBlockedLiveStreamUrl(u)) add(u)
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (routes.isEmpty()) return@mapNotNull null
+            val headers = runCatching {
+                if (e.headersJson.isBlank()) emptyMap()
+                else {
+                    val obj = JSONObject(e.headersJson)
+                    buildMap {
+                        obj.keys().forEach { k -> put(k, obj.optString(k, "")) }
+                    }
+                }
+            }.getOrDefault(emptyMap())
+            LiveChannel(
+                id = e.id,
+                name = e.name,
+                category = e.category,
+                routes = routes,
+                number = e.number,
+                logoUrl = e.logoUrl,
+                catchupType = e.catchupType,
+                catchupSource = e.catchupSource,
+                headers = headers
+            )
+        }
+    }
+
+    suspend fun saveCachedLiveChannelsAsync(channels: List<LiveChannel>) = withContext(Dispatchers.IO) {
+        val entities = channels.map { c ->
+            val routesArr = JSONArray().apply { c.routes.forEach { put(it) } }
+            val headersJson = if (c.headers.isEmpty()) "" else JSONObject(c.headers).toString()
+            LiveChannelEntity(
+                id = c.id,
+                name = c.name,
+                pinyinInitials = PinyinUtils.toInitials(c.name),
+                category = c.category,
+                routesJson = routesArr.toString(),
+                number = c.number,
+                logoUrl = c.logoUrl,
+                catchupType = c.catchupType,
+                catchupSource = c.catchupSource,
+                headersJson = headersJson
+            )
+        }
+        database.liveChannelDao().replaceAll(entities)
+        prefs.edit().putLong(KEY_LIVE_CHANNELS_CACHED_AT, System.currentTimeMillis()).apply()
+    }
+
+    suspend fun loadVodHistoryAsync(): List<VodWatchRecord> = withContext(Dispatchers.IO) {
+        val rows = database.vodWatchHistoryDao().getAll()
+        if (rows.isEmpty()) return@withContext loadVodHistory()
+        deduplicateVodHistory(
+            rows.map { r ->
+                VodWatchRecord(
+                    itemId = r.itemId,
+                    title = r.title,
+                    siteId = r.siteId,
+                    siteName = r.siteName,
+                    posterUrl = r.posterUrl,
+                    episodeIdx = r.episodeIdx,
+                    episodeName = r.episodeName,
+                    positionMs = r.positionMs,
+                    durationMs = r.durationMs,
+                    updatedAt = r.updatedAt
+                )
+            }
+        )
+    }
+
+    suspend fun saveVodHistoryAsync(records: List<VodWatchRecord>) = withContext(Dispatchers.IO) {
+        val deduped = deduplicateVodHistory(records)
+        database.vodWatchHistoryDao().clearAll()
+        if (deduped.isNotEmpty()) {
+            database.vodWatchHistoryDao().insertAll(
+                deduped.map { r ->
+                    VodWatchRecordEntity(
+                        itemId = r.itemId,
+                        title = r.title,
+                        siteId = r.siteId,
+                        siteName = r.siteName,
+                        posterUrl = r.posterUrl,
+                        episodeIdx = r.episodeIdx,
+                        episodeName = r.episodeName,
+                        positionMs = r.positionMs,
+                        durationMs = r.durationMs,
+                        updatedAt = r.updatedAt
+                    )
+                }
+            )
+        }
+    }
+
+    suspend fun loadVodWatchMetaAsync(itemId: String): Triple<String, Long, String>? = withContext(Dispatchers.IO) {
+        val row = database.vodWatchHistoryDao().get(itemId) ?: return@withContext null
+        Triple(row.subtitleUrl, row.subtitleOffsetMs, row.audioTrackId)
+    }
+
+    suspend fun saveVodWatchMetaAsync(
+        itemId: String,
+        subtitleUrl: String? = null,
+        subtitleOffsetMs: Long? = null,
+        audioTrackId: String? = null
+    ) = withContext(Dispatchers.IO) {
+        val prev = database.vodWatchHistoryDao().get(itemId) ?: return@withContext
+        database.vodWatchHistoryDao().upsert(
+            prev.copy(
+                subtitleUrl = subtitleUrl ?: prev.subtitleUrl,
+                subtitleOffsetMs = subtitleOffsetMs ?: prev.subtitleOffsetMs,
+                audioTrackId = audioTrackId ?: prev.audioTrackId
+            )
+        )
+    }
+
+    suspend fun clearVodHistoryAsync() = withContext(Dispatchers.IO) {
+        database.vodWatchHistoryDao().clearAll()
+        clearVodHistory()
+    }
+
+    suspend fun loadVodFavoritesAsync(): List<VodFavoriteRecord> = withContext(Dispatchers.IO) {
+        val rows = database.vodFavoriteDao().getAll()
+        if (rows.isEmpty()) return@withContext loadVodFavorites()
+        deduplicateVodFavorites(
+            rows.map { r ->
+                VodFavoriteRecord(
+                    itemId = r.itemId,
+                    title = r.title,
+                    siteId = r.siteId,
+                    siteName = r.siteName,
+                    posterUrl = r.posterUrl,
+                    typeName = r.typeName,
+                    year = r.year,
+                    remarks = r.remarks,
+                    savedAt = r.savedAt
+                )
+            }
+        )
+    }
+
+    suspend fun saveVodFavoritesAsync(records: List<VodFavoriteRecord>) = withContext(Dispatchers.IO) {
+        val deduped = deduplicateVodFavorites(records)
+        database.vodFavoriteDao().clearAll()
+        if (deduped.isNotEmpty()) {
+            database.vodFavoriteDao().insertAll(
+                deduped.map { r ->
+                    VodFavoriteEntity(
+                        itemId = r.itemId,
+                        title = r.title,
+                        siteId = r.siteId,
+                        siteName = r.siteName,
+                        posterUrl = r.posterUrl,
+                        typeName = r.typeName,
+                        year = r.year,
+                        remarks = r.remarks,
+                        savedAt = r.savedAt
+                    )
+                }
+            )
+        }
+    }
+
+    suspend fun clearVodFavoritesAsync() = withContext(Dispatchers.IO) {
+        database.vodFavoriteDao().clearAll()
+        clearVodFavorites()
+    }
+
+    suspend fun loadSearchHistoryAsync(): List<String> = withContext(Dispatchers.IO) {
+        database.searchHistoryDao().getAll().ifEmpty { loadSearchHistory() }
+    }
+
+    suspend fun saveSearchHistoryAsync(keywords: List<String>) = withContext(Dispatchers.IO) {
+        val clean = keywords.map { it.trim() }.filter { it.isNotEmpty() && !isUnsafeContent(it) }.distinct().take(12)
+        database.searchHistoryDao().clearAll()
+        if (clean.isNotEmpty()) {
+            val baseTs = System.currentTimeMillis()
+            database.searchHistoryDao().insertAll(
+                clean.mapIndexed { idx, kw -> SearchHistoryEntity(kw, baseTs - idx) }
+            )
+        }
+    }
+
+    suspend fun clearSearchHistoryAsync() = withContext(Dispatchers.IO) {
+        database.searchHistoryDao().clearAll()
+        clearSearchHistory()
     }
 
     private suspend fun loadNiubihuConfig(force: Boolean = false): NiubihuConfig? = configMutex.withLock {
@@ -1783,7 +2071,10 @@ class OpenTvRepository(context: Context) {
         val name: String,
         val url: String,
         val category: String,
-        val logoUrl: String = ""
+        val logoUrl: String = "",
+        val catchupType: String = "",
+        val catchupSource: String = "",
+        val headers: Map<String, String> = emptyMap()
     )
 
     private data class LiveSyncResult(
@@ -1829,6 +2120,9 @@ class OpenTvRepository(context: Context) {
 
             val merged = LinkedHashMap<String, Pair<String, LinkedHashSet<String>>>()
             val displayNames = LinkedHashMap<String, String>()
+            val catchupMeta = LinkedHashMap<String, Pair<String, String>>()
+            val channelHeaders = LinkedHashMap<String, MutableMap<String, String>>()
+            val channelLogos = LinkedHashMap<String, String>()
 
             for (res in orderedResults) {
                 for (entry in res.entries) {
@@ -1844,6 +2138,15 @@ class OpenTvRepository(context: Context) {
                         if (existing.second.size < 10) {
                             existing.second.add(entry.url)
                         }
+                    }
+                    if (entry.catchupSource.isNotBlank() && key !in catchupMeta) {
+                        catchupMeta[key] = entry.catchupType to entry.catchupSource
+                    }
+                    if (entry.headers.isNotEmpty()) {
+                        channelHeaders.getOrPut(key) { LinkedHashMap() }.putAll(entry.headers)
+                    }
+                    if (entry.logoUrl.isNotBlank() && key !in channelLogos) {
+                        channelLogos[key] = entry.logoUrl
                     }
                 }
             }
@@ -1863,13 +2166,17 @@ class OpenTvRepository(context: Context) {
             val channels = sortedKeys.mapIndexed { idx, key ->
                 val (cat, urls) = merged[key]!!
                 val display = displayNames[key] ?: key
+                val cu = catchupMeta[key]
                 LiveChannel(
                     id = key,
                     name = display,
                     category = cat,
                     routes = urls.toList(),
                     number = idx + 1,
-                    logoUrl = ""
+                    logoUrl = channelLogos[key].orEmpty(),
+                    catchupType = cu?.first.orEmpty(),
+                    catchupSource = cu?.second.orEmpty(),
+                    headers = channelHeaders[key]?.toMap() ?: emptyMap()
                 )
             }
             TvDiagnostics.log("SYNC", "Merged ${channels.size} unique live channels from 1.json lives[]")
@@ -1902,8 +2209,13 @@ class OpenTvRepository(context: Context) {
             var pendingName = ""
             var pendingGroup = ""
             var pendingLogo = ""
+            var pendingCatchupType = ""
+            var pendingCatchupSource = ""
+            val pendingHeaders = LinkedHashMap<String, String>()
             val groupRegex = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
             val logoRegex = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
+            val catchupRegex = Regex("""catchup="([^"]*)"""", RegexOption.IGNORE_CASE)
+            val catchupSourceRegex = Regex("""catchup-source="([^"]*)"""", RegexOption.IGNORE_CASE)
             for (line in lines) {
                 if (result.size >= maxEntries) break
                 val trimmed = line.trim()
@@ -1911,8 +2223,27 @@ class OpenTvRepository(context: Context) {
                 if (trimmed.startsWith("#EXTINF", ignoreCase = true)) {
                     pendingGroup = groupRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
                     pendingLogo = logoRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
+                    pendingCatchupType = catchupRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
+                    pendingCatchupSource = catchupSourceRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim() ?: ""
                     pendingName = trimmed.substringAfterLast(",", "").trim()
-                } else if (!trimmed.startsWith("#") && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))) {
+                    pendingHeaders.clear()
+                } else if (trimmed.startsWith("#EXTVLCOPT:", ignoreCase = true)) {
+                    val opt = trimmed.substringAfter(':').trim()
+                    when {
+                        opt.startsWith("http-user-agent=", ignoreCase = true) ->
+                            pendingHeaders["User-Agent"] = opt.substringAfter('=').trim()
+                        opt.startsWith("http-referrer=", ignoreCase = true) ->
+                            pendingHeaders["Referer"] = opt.substringAfter('=').trim()
+                        opt.startsWith("http-origin=", ignoreCase = true) ->
+                            pendingHeaders["Origin"] = opt.substringAfter('=').trim()
+                    }
+                } else if (!trimmed.startsWith("#") &&
+                    (trimmed.startsWith("http://") ||
+                        trimmed.startsWith("https://") ||
+                        trimmed.startsWith("rtsp://") ||
+                        trimmed.startsWith("rtp://") ||
+                        trimmed.startsWith("udp://"))
+                ) {
                     val streamUrl = trimmed.substringBefore("$").trim()
                     val lowerUrl = streamUrl.lowercase(Locale.US)
                     if (pendingName.isNotEmpty() && streamUrl.isNotEmpty() &&
@@ -1925,10 +2256,23 @@ class OpenTvRepository(context: Context) {
                         !lowerUrl.endsWith(".mp3") &&
                         !lowerUrl.contains("/songs/")
                     ) {
-                        result.add(ParsedLiveEntry(pendingName, streamUrl, pendingGroup, pendingLogo))
+                        result.add(
+                            ParsedLiveEntry(
+                                name = pendingName,
+                                url = streamUrl,
+                                category = pendingGroup,
+                                logoUrl = pendingLogo,
+                                catchupType = pendingCatchupType,
+                                catchupSource = pendingCatchupSource,
+                                headers = pendingHeaders.toMap()
+                            )
+                        )
                     }
                     pendingName = ""
                     pendingLogo = ""
+                    pendingCatchupType = ""
+                    pendingCatchupSource = ""
+                    pendingHeaders.clear()
                 }
             }
         } else {
@@ -2100,21 +2444,76 @@ class OpenTvRepository(context: Context) {
 
     suspend fun searchVod(sites: List<VodSite>, keyword: String, page: Int = 1): VodPageResult =
         withContext(Dispatchers.IO) {
-            val q = URLEncoder.encode(keyword.trim(), "UTF-8")
-            val enabled = sites.filter { it.enabled }.take(12)
-            val pages = coroutineScope {
-                enabled.map { site ->
-                    async {
-                        val sep = if (site.api.contains("?")) "&" else "?"
-                        parseVodPageResponse(site, "${site.api}${sep}ac=detail&wd=$q&pg=$page", page)
-                    }
-                }.awaitAll()
+            val ranked = rankSitesByHealth(sites.filter { it.enabled }).take(12)
+            val allItems = mutableListOf<VodItem>()
+            var maxPageCount = page
+            searchVodStreaming(ranked, keyword, page).collect { batch ->
+                allItems.addAll(batch.items)
+                if (batch.pageCount > maxPageCount) maxPageCount = batch.pageCount
             }
-            val merged = pages.flatMap { it.items }
-                .filter { matchesVodSearchQuery(it, keyword) }
-            val maxPageCount = pages.maxOfOrNull { it.pageCount } ?: page
-            VodPageResult(items = merged, page = page, pageCount = maxPageCount)
+            VodPageResult(items = allItems, page = page, pageCount = maxPageCount)
         }
+
+    fun searchVodStreaming(sites: List<VodSite>, keyword: String, page: Int = 1): Flow<VodPageResult> =
+        channelFlow {
+            val q = URLEncoder.encode(keyword.trim(), "UTF-8")
+            val ranked = rankSitesByHealth(sites.filter { it.enabled }).take(14)
+            if (ranked.isEmpty()) return@channelFlow
+
+            val tier1 = ranked.take(5)
+            val tier2 = ranked.drop(5)
+            val healthDao = database.vodSiteHealthDao()
+
+            suspend fun querySite(site: VodSite) {
+                val t0 = System.currentTimeMillis()
+                val sep = if (site.api.contains("?")) "&" else "?"
+                val res = parseVodPageResponse(site, "${site.api}${sep}ac=detail&wd=$q&pg=$page", page)
+                val elapsed = (System.currentTimeMillis() - t0).toInt().coerceAtLeast(1)
+                val ok = res.items.isNotEmpty()
+                runCatching {
+                    val prev = healthDao.get(site.id)
+                    val prevAvg = prev?.avgLatencyMs ?: elapsed
+                    val newAvg = if (prev == null) elapsed else (prevAvg * 2 + elapsed) / 3
+                    healthDao.upsert(
+                        VodSiteHealthEntity(
+                            siteId = site.id,
+                            avgLatencyMs = newAvg,
+                            successCount = (prev?.successCount ?: 0) + if (ok) 1 else 0,
+                            failCount = (prev?.failCount ?: 0) + if (ok) 0 else 1,
+                            lastCheckedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                }
+                val filtered = res.items.filter { matchesVodSearchQuery(it, keyword) }
+                if (filtered.isNotEmpty()) {
+                    send(VodPageResult(items = filtered, page = res.page, pageCount = res.pageCount))
+                }
+            }
+
+            withContext(Dispatchers.IO) {
+                coroutineScope {
+                    tier1.map { site -> async { querySite(site) } }.awaitAll()
+                }
+                if (tier2.isNotEmpty()) {
+                    coroutineScope {
+                        tier2.map { site -> async { querySite(site) } }.awaitAll()
+                    }
+                }
+            }
+        }
+
+    private suspend fun rankSitesByHealth(sites: List<VodSite>): List<VodSite> {
+        val healthMap = runCatching {
+            database.vodSiteHealthDao().getAll().associateBy { it.siteId }
+        }.getOrDefault(emptyMap())
+        if (healthMap.isEmpty()) return sites
+        return sites.sortedBy { s ->
+            val h = healthMap[s.id]
+            val failPenalty = ((h?.failCount ?: 0) - (h?.successCount ?: 0)).coerceAtLeast(0) * 600
+            val baseLatency = h?.avgLatencyMs?.takeIf { it > 0 } ?: s.latencyMs.takeIf { it > 0 } ?: 1200
+            baseLatency + failPenalty
+        }
+    }
 
     private fun parseVodPageResponse(site: VodSite, url: String, requestedPage: Int): VodPageResult {
         return runCatching {
@@ -2599,52 +2998,36 @@ class OpenTvRepository(context: Context) {
         destFile: File,
         onProgress: (Long, Long) -> Unit
     ) {
-        var current = urlStr
-        for (hop in 0..5) {
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 25_000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    if (!loc.isNullOrBlank()) {
-                        current = URL(URL(current), loc).toString()
-                        continue
-                    }
-                }
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val total = conn.contentLengthLong
-                conn.inputStream.use { input ->
-                    FileOutputStream(destFile).use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        var downloaded = 0L
-                        var lastReportAt = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastReportAt >= 180L) {
-                                lastReportAt = now
-                                onProgress(downloaded, total)
-                            }
+        val client = OpenTvHttpClient.apiClient.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .build()
+        val req = Request.Builder().url(urlStr).get().build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            val body = resp.body ?: throw IllegalStateException("Empty response body")
+            val total = body.contentLength()
+            body.byteStream().use { input ->
+                FileOutputStream(destFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var downloaded = 0L
+                    var lastReportAt = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        downloaded += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportAt >= 180L) {
+                            lastReportAt = now
+                            onProgress(downloaded, total)
                         }
-                        output.flush()
-                        onProgress(downloaded, if (total > 0L) total else downloaded)
                     }
+                    output.flush()
+                    onProgress(downloaded, if (total > 0L) total else downloaded)
                 }
-                return
-            } finally {
-                conn.disconnect()
             }
         }
-        throw IllegalStateException("Too many redirects while downloading APK")
     }
 
     private fun verifyValidApk(file: File): Boolean {
@@ -2792,6 +3175,12 @@ class OpenTvRepository(context: Context) {
         timeoutMs: Int = 8000,
         maxBytes: Int = 4 * 1024 * 1024
     ): ByteArray {
+        val client = OpenTvHttpClient.apiClient.newBuilder()
+            .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
         var current = urlStr
         for (hop in 0..4) {
             val parsed = URL(current)
@@ -2801,30 +3190,18 @@ class OpenTvRepository(context: Context) {
             if (host.isNullOrBlank() || isBlockedPrivateHost(host)) {
                 throw IllegalStateException("Blocked host")
             }
-            val conn = (parsed.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-                setRequestProperty("Accept-Encoding", "gzip")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
+            val req = Request.Builder().url(current).get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code in 300..399) {
+                    val loc = resp.header("Location")
                     if (!loc.isNullOrBlank()) {
                         current = URL(parsed, loc).toString()
-                        continue
+                        return@use
                     }
                 }
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val rawStream = if ("gzip".equals(conn.contentEncoding, ignoreCase = true)) {
-                    GZIPInputStream(conn.inputStream)
-                } else {
-                    conn.inputStream
-                }
-                rawStream.use { stream ->
+                if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+                val body = resp.body ?: throw IllegalStateException("Empty body")
+                body.byteStream().use { stream ->
                     val out = ByteArrayOutputStream()
                     val buf = ByteArray(8192)
                     var total = 0
@@ -2837,8 +3214,6 @@ class OpenTvRepository(context: Context) {
                     }
                     return out.toByteArray()
                 }
-            } finally {
-                conn.disconnect()
             }
         }
         throw IllegalStateException("Too many redirects")
@@ -2856,50 +3231,30 @@ class OpenTvRepository(context: Context) {
         connectTimeoutMs: Int = timeoutMs,
         maxRedirects: Int = 3
     ): String {
-        var current = urlStr
-        for (hop in 0..maxRedirects) {
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = connectTimeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-                setRequestProperty("Accept-Encoding", "gzip")
-                setRequestProperty("Connection", "keep-alive")
-                extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    if (!loc.isNullOrBlank()) {
-                        current = URL(URL(current), loc).toString()
-                        continue
-                    }
+        val client = OpenTvHttpClient.apiClient.newBuilder()
+            .connectTimeout(connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .followRedirects(maxRedirects > 0)
+            .followSslRedirects(maxRedirects > 0)
+            .build()
+        val reqBuilder = Request.Builder().url(urlStr).get()
+        extraHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            val body = resp.body ?: return ""
+            body.byteStream().use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > maxBytes) break
+                    out.write(buf, 0, n)
                 }
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val rawStream = if ("gzip".equals(conn.contentEncoding, ignoreCase = true)) {
-                    GZIPInputStream(conn.inputStream)
-                } else {
-                    conn.inputStream
-                }
-                rawStream.use { stream ->
-                    val out = ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val n = stream.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > maxBytes) break
-                        out.write(buf, 0, n)
-                    }
-                    return out.toString("UTF-8")
-                }
-            } finally {
-                conn.disconnect()
+                return out.toString("UTF-8")
             }
         }
-        throw IllegalStateException("Too many redirects")
     }
 }

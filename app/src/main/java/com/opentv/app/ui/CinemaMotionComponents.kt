@@ -1,12 +1,9 @@
 package com.opentv.app.ui
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
-import android.util.LruCache
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -47,16 +44,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Stop
+import com.opentv.app.ui.icons.Backspace
+import com.opentv.app.ui.icons.Forward10
+import com.opentv.app.ui.icons.Pause
+import com.opentv.app.ui.icons.Replay10
+import com.opentv.app.ui.icons.SkipNext
+import com.opentv.app.ui.icons.SkipPrevious
+import com.opentv.app.ui.icons.Stop
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,20 +135,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.opentv.app.model.NavTab
 import com.opentv.app.player.PlaybackProgressState
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -1891,86 +1882,6 @@ fun TvToastHud(message: String?) {
     }
 }
 
-private fun isBlockedPrivateHost(host: String): Boolean {
-    val addrs = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return true
-    if (addrs.isEmpty()) return true
-    return addrs.any { addr ->
-        val raw = addr.address
-        val isIpv6Ula = raw.size == 16 && (raw[0].toInt() and 0xFE) == 0xFC
-        addr.isLoopbackAddress ||
-            addr.isSiteLocalAddress ||
-            addr.isLinkLocalAddress ||
-            addr.isAnyLocalAddress ||
-            addr.isMulticastAddress ||
-            isIpv6Ula
-    }
-}
-
-private object PosterBitmapCache {
-    private val maxCacheKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 8L)
-        .toInt()
-        .coerceIn(20 * 1024, 48 * 1024)
-
-    val cache = object : LruCache<String, ImageBitmap>(maxCacheKb) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int {
-            return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L)
-                .toInt()
-                .coerceAtLeast(1)
-        }
-    }
-    val networkSemaphore = Semaphore(6)
-    val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
-    private const val DISK_CACHE_LIMIT_BYTES = 50L * 1024L * 1024L
-    @Volatile
-    private var lastPrunedAtMs = 0L
-
-    fun cacheKey(url: String, maxDim: Int): String = "$url#$maxDim"
-
-    fun diskFile(context: Context, url: String): File {
-        val dir = File(context.applicationContext.cacheDir, "poster_cache")
-        if (!dir.exists()) dir.mkdirs()
-        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return File(dir, "$hex.img")
-    }
-
-    fun maybePruneDiskCache(context: Context) {
-        val now = System.currentTimeMillis()
-        if (now - lastPrunedAtMs < 120_000L) return
-        lastPrunedAtMs = now
-        runCatching {
-            val dir = File(context.applicationContext.cacheDir, "poster_cache")
-            val files = dir.listFiles() ?: return
-            var total = files.sumOf { it.length() }
-            if (total <= DISK_CACHE_LIMIT_BYTES) return
-            files.sortBy { it.lastModified() }
-            for (f in files) {
-                if (total <= DISK_CACHE_LIMIT_BYTES * 3 / 4) break
-                val len = f.length()
-                if (f.delete()) total -= len
-            }
-        }
-    }
-}
-
-private fun decodeScaledPoster(bytes: ByteArray, maxDim: Int = 512): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val w = bounds.outWidth
-    val h = bounds.outHeight
-    if (w <= 0 || h <= 0) return null
-    var sample = 1
-    while ((w / sample) > maxDim || (h / sample) > maxDim) {
-        sample *= 2
-    }
-    val isPng = bounds.outMimeType?.equals("image/png", ignoreCase = true) == true
-    val opts = BitmapFactory.Options().apply {
-        inSampleSize = sample
-        inPreferredConfig = if (isPng) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-    }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
-}
-
 @Composable
 fun TvPosterImage(
     url: String,
@@ -1981,133 +1892,34 @@ fun TvPosterImage(
     showFallbackText: Boolean = true
 ) {
     val context = LocalContext.current
-    val memKey = remember(url, maxDim) { PosterBitmapCache.cacheKey(url, maxDim) }
-    var bitmap by remember(memKey) { mutableStateOf(PosterBitmapCache.cache.get(memKey)) }
-    val fadeAnim = remember(memKey) { Animatable(if (bitmap != null) 1f else 0f) }
-
-    LaunchedEffect(memKey) {
-        if (bitmap != null) {
-            fadeAnim.snapTo(1f)
-            return@LaunchedEffect
-        }
-        if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
-            return@LaunchedEffect
-        }
-        val existingDeferred = PosterBitmapCache.inFlight[memKey]
-        val loaded = if (existingDeferred != null) {
-            existingDeferred.await()
-        } else {
-            val created = CompletableDeferred<ImageBitmap?>()
-            val race = PosterBitmapCache.inFlight.putIfAbsent(memKey, created)
-            if (race != null) {
-                race.await()
-            } else {
-                try {
-                    val result = withContext(Dispatchers.IO) {
-                        // 1. Check disk cache first for instant cold-start hit
-                        val diskFile = runCatching { PosterBitmapCache.diskFile(context, url) }.getOrNull()
-                        if (diskFile != null && diskFile.exists() && diskFile.length() > 0L) {
-                            val diskBmp = runCatching {
-                                diskFile.setLastModified(System.currentTimeMillis())
-                                decodeScaledPoster(diskFile.readBytes(), maxDim)
-                            }.getOrNull()
-                            if (diskBmp != null) return@withContext diskBmp
-                        }
-
-                        // 2. Network fetch under bounded semaphore
-                        PosterBitmapCache.networkSemaphore.withPermit {
-                            runCatching {
-                                var currentUrl = url
-                                var decoded: ImageBitmap? = null
-                                for (hop in 0 until 4) {
-                                    val parsed = URL(currentUrl)
-                                    val proto = parsed.protocol.lowercase()
-                                    if (proto != "http" && proto != "https") break
-                                    val host = parsed.host
-                                    if (host.isNullOrBlank() || isBlockedPrivateHost(host)) break
-                                    val conn = (parsed.openConnection() as HttpURLConnection).apply {
-                                        connectTimeout = 4500
-                                        readTimeout = 5500
-                                        instanceFollowRedirects = false
-                                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36")
-                                        if (host.contains("doubanio.com", ignoreCase = true) || host.contains("douban.com", ignoreCase = true)) {
-                                            setRequestProperty("Referer", "https://movie.douban.com/")
-                                        }
-                                    }
-                                    try {
-                                        val code = conn.responseCode
-                                        if (code in listOf(301, 302, 303, 307, 308)) {
-                                            val loc = conn.getHeaderField("Location")?.trim()
-                                            if (loc.isNullOrBlank()) break
-                                            currentUrl = URL(parsed, loc).toString()
-                                            continue
-                                        }
-                                        if (code in 200..299) {
-                                            val maxBytes = 6 * 1024 * 1024
-                                            val bytes = conn.inputStream.use { input ->
-                                                val out = ByteArrayOutputStream()
-                                                val buf = ByteArray(8192)
-                                                var total = 0
-                                                while (true) {
-                                                    val n = input.read(buf)
-                                                    if (n <= 0) break
-                                                    total += n
-                                                    if (total > maxBytes) return@use null
-                                                    out.write(buf, 0, n)
-                                                }
-                                                out.toByteArray()
-                                            }
-                                            if (bytes != null && bytes.isNotEmpty()) {
-                                                decoded = decodeScaledPoster(bytes, maxDim)
-                                                if (decoded != null && diskFile != null) {
-                                                    runCatching {
-                                                        diskFile.writeBytes(bytes)
-                                                        PosterBitmapCache.maybePruneDiskCache(context)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        break
-                                    } finally {
-                                        conn.disconnect()
-                                    }
-                                }
-                                decoded
-                            }.getOrNull()
-                        }
-                    }
-                    created.complete(result)
-                    result
-                } finally {
-                    PosterBitmapCache.inFlight.remove(memKey, created)
-                }
-            }
-        }
-        if (loaded != null) {
-            PosterBitmapCache.cache.put(memKey, loaded)
-            bitmap = loaded
-            withContext(TvMotionScale) {
-                fadeAnim.animateTo(1f, tween(200))
-            }
-        }
+    val validUrl = remember(url) {
+        url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
     }
+    var loaded by remember(validUrl, maxDim) { mutableStateOf(false) }
 
     Box(
         modifier = modifier.background(PosterFallbackBrush),
         contentAlignment = Alignment.Center
     ) {
-        val bmp = bitmap
-        if (bmp != null) {
-            Image(
-                bitmap = bmp,
+        if (validUrl != null) {
+            val request = remember(validUrl, maxDim) {
+                ImageRequest.Builder(context)
+                    .data(validUrl)
+                    .size(maxDim)
+                    .crossfade(180)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = title,
                 contentScale = contentScale,
                 filterQuality = FilterQuality.Medium,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = fadeAnim.value }
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
+                modifier = Modifier.fillMaxSize()
             )
-        } else if (showFallbackText) {
+        }
+        if (!loaded && showFallbackText) {
             Text(
                 text = title.take(6),
                 color = Color(0x99CBD5E1),

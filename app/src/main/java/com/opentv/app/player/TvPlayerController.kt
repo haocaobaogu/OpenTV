@@ -10,6 +10,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -17,12 +18,13 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -30,8 +32,10 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.TrackGroupArray
@@ -42,10 +46,15 @@ import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.opentv.app.core.network.OpenTvHttpClient
 import com.opentv.app.data.TvDiagnostics
+import com.opentv.app.model.AudioTrackOption
 import com.opentv.app.model.EmbeddedSubtitleTrack
+import com.opentv.app.model.PlayerErrorCategory
+import com.opentv.app.model.PlayerErrorInfo
 import com.opentv.app.model.PlayerUiState
 import com.opentv.app.model.VideoQualityOption
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,7 +81,7 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(12_000, 32_000, 1_200, 2_800)
+        .setBufferDurationsMs(10_000, 30_000, 500, 1_500)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -217,28 +226,18 @@ class TvPlayerController(
     private var currentMode: PlaybackMode = PlaybackMode.LIVE
     private val loadErrorPolicy = FastTvLoadErrorHandlingPolicy { currentMode }
 
-    private val liveHttpFactory = DefaultHttpDataSource.Factory()
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(5_000)
-        .setReadTimeoutMs(12_000)
+    private val liveHttpFactory = OkHttpDataSource.Factory(OpenTvHttpClient.liveClient)
         .setDefaultRequestProperties(
             mapOf(
-                "Connection" to "keep-alive",
-                "Accept" to "*/*",
-                "Accept-Encoding" to "identity"
+                "Accept" to "*/*"
             )
         )
         .setUserAgent(defaultUserAgent)
 
-    private val vodHttpFactory = DefaultHttpDataSource.Factory()
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(8_000)
-        .setReadTimeoutMs(22_000)
+    private val vodHttpFactory = OkHttpDataSource.Factory(OpenTvHttpClient.vodClient)
         .setDefaultRequestProperties(
             mapOf(
-                "Connection" to "keep-alive",
-                "Accept" to "*/*",
-                "Accept-Encoding" to "identity"
+                "Accept" to "*/*"
             )
         )
         .setUserAgent(defaultUserAgent)
@@ -257,6 +256,15 @@ class TvPlayerController(
         .setPlaylistParserFactory(vodHlsPlaylistParserFactory)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
+    private val liveDashMediaSourceFactory = DashMediaSource.Factory(liveHttpFactory)
+        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+
+    private val vodDashMediaSourceFactory = DashMediaSource.Factory(vodHttpFactory)
+        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+
+    private val rtspMediaSourceFactory = RtspMediaSource.Factory()
+        .setForceUseRtpTcp(true)
+
     private val liveDefaultMediaSourceFactory = DefaultMediaSourceFactory(context.applicationContext)
         .setDataSourceFactory(liveHttpFactory)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
@@ -267,6 +275,10 @@ class TvPlayerController(
 
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnabled: Boolean = true
+    private var udpxyBaseUrl: String = ""
+    private var afrEnabled: Boolean = false
+    private var audioPassthroughEnabled: Boolean = false
+
     private data class PlayRequest(
         val url: String,
         val isLive: Boolean,
@@ -274,11 +286,13 @@ class TvPlayerController(
         val playbackRate: Float,
         val startPositionMs: Long,
         val mode: PlaybackMode,
-        val userAgent: String?
+        val userAgent: String?,
+        val headers: Map<String, String> = emptyMap()
     )
 
     private var preferredMaxHeight: Int = 0
     private var embeddedTextTrackRefs: List<Pair<Tracks.Group, Int>> = emptyList()
+    private var audioTrackRefs: List<Pair<Tracks.Group, Int>> = emptyList()
     private var activeVideoDecoderName: String = "none"
     private val softwareFallbackUrls = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     private var lastRenderedFrameCount: Int = -1
@@ -309,7 +323,14 @@ class TvPlayerController(
         ) {
             TvDiagnostics.log("CDN", "$currentMode stream stalled > ${stallTimeoutMs()}ms, triggering failover")
             val msg = if (currentMode == PlaybackMode.VOD) "当前片源缓冲超时" else "当前线路连接超时"
-            _state.update { it.copy(isBuffering = false, errorMessage = msg) }
+            val errInfo = PlayerErrorInfo(
+                category = PlayerErrorCategory.NETWORK_TIMEOUT,
+                userTitle = msg,
+                detail = "网络响应超过 ${stallTimeoutMs() / 1000} 秒，建议切换备用线路或重试",
+                canSwitchSoftware = false,
+                canSwitchRoute = true
+            )
+            _state.update { it.copy(isBuffering = false, errorMessage = msg, playerError = errInfo) }
             onStreamFatalError(msg)
         }
     }
@@ -433,7 +454,11 @@ class TvPlayerController(
                 initializationDurationMs: Long
             ) {
                 activeVideoDecoderName = decoderName
-                TvDiagnostics.log("VDEC", "init=$decoderName")
+                val isSw = decoderName.contains("c2.android", ignoreCase = true) ||
+                    decoderName.contains("OMX.google", ignoreCase = true) ||
+                    decoderName.contains("ffmpeg", ignoreCase = true)
+                _state.update { it.copy(isSoftwareDecoderActive = isSw) }
+                TvDiagnostics.log("VDEC", "init=$decoderName sw=$isSw")
             }
         })
 
@@ -441,7 +466,7 @@ class TvPlayerController(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
-                        _state.update { it.copy(isBuffering = true, errorMessage = null) }
+                        _state.update { it.copy(isBuffering = true, errorMessage = null, playerError = null) }
                         val timeout = stallTimeoutMs()
                         if (timeout > 0L) {
                             mainHandler.removeCallbacks(stallWatchdog)
@@ -457,7 +482,8 @@ class TvPlayerController(
                             it.copy(
                                 isBuffering = false,
                                 isPlaying = exoPlayer.playWhenReady,
-                                errorMessage = null
+                                errorMessage = null,
+                                playerError = null
                             )
                         }
                         onStreamReady()
@@ -481,33 +507,99 @@ class TvPlayerController(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     TvDiagnostics.log("VIDEO", "Hardware decoded ${videoSize.width}x${videoSize.height}")
-                    _state.update {
-                        it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height)
+                    _state.update { cur ->
+                        val updatedQualities = if (!cur.hasMultiQualityTracks) {
+                            val badge = labelForResolution(videoSize.width, videoSize.height)
+                            listOf(
+                                VideoQualityOption(
+                                    maxHeight = 0,
+                                    label = "原画直出 · $badge",
+                                    detail = "当前片源为单码率直链，已锁定最高画质"
+                                )
+                            )
+                        } else {
+                            cur.availableQualities
+                        }
+                        cur.copy(
+                            videoWidth = videoSize.width,
+                            videoHeight = videoSize.height,
+                            availableQualities = updatedQualities
+                        )
                     }
                 }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
                 val detectedHeights = linkedMapOf<Int, Int>()
+                var maxDetectedWidth = 0
                 val textRefs = mutableListOf<Pair<Tracks.Group, Int>>()
                 val textTracks = mutableListOf<EmbeddedSubtitleTrack>()
+                val audRefs = mutableListOf<Pair<Tracks.Group, Int>>()
+                val audTracks = mutableListOf<AudioTrackOption>()
                 var selectedTextIdx = -1
+                var selectedAudioIdx = -1
+                var hdrLabel = ""
 
                 for (group in tracks.groups) {
                     if (group.type == C.TRACK_TYPE_VIDEO) {
                         for (i in 0 until group.length) {
                             val fmt = group.getTrackFormat(i)
+                            if (fmt.width > maxDetectedWidth) maxDetectedWidth = fmt.width
                             val h = fmt.height
                             if (h > 0) {
                                 val br = fmt.bitrate.coerceAtLeast(0)
                                 val prev = detectedHeights[h] ?: 0
                                 if (br >= prev) detectedHeights[h] = br
                             }
+                            if (group.isTrackSelected(i) || hdrLabel.isEmpty()) {
+                                val transfer = fmt.colorInfo?.colorTransfer ?: Format.NO_VALUE
+                                val detectedHdr = when (transfer) {
+                                    C.COLOR_TRANSFER_ST2084 -> "HDR10"
+                                    C.COLOR_TRANSFER_HLG -> "HLG"
+                                    else -> ""
+                                }
+                                if (detectedHdr.isNotEmpty()) hdrLabel = detectedHdr
+                            }
                         }
                     } else if (group.type == C.TRACK_TYPE_AUDIO) {
                         for (i in 0 until group.length) {
+                            val fmt = group.getTrackFormat(i)
+                            val idx = audRefs.size
+                            audRefs.add(group to i)
+                            val lang = fmt.language?.trim().orEmpty()
+                            val mimeShort = when {
+                                fmt.sampleMimeType?.contains("ac3", true) == true -> "AC3"
+                                fmt.sampleMimeType?.contains("eac3", true) == true -> "EAC3"
+                                fmt.sampleMimeType?.contains("dts", true) == true -> "DTS"
+                                fmt.sampleMimeType?.contains("mp4a", true) == true -> "AAC"
+                                else -> fmt.sampleMimeType?.substringAfterLast('/')?.uppercase().orEmpty()
+                            }
+                            val chLabel = when (fmt.channelCount) {
+                                6 -> "5.1"
+                                8 -> "7.1"
+                                2 -> "立体声"
+                                1 -> "单声道"
+                                else -> if (fmt.channelCount > 0) "${fmt.channelCount}ch" else ""
+                            }
+                            val rawLabel = fmt.label?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: lang.takeIf { it.isNotEmpty() }
+                                ?: "音轨 #${idx + 1}"
+                            val fullLabel = listOfNotNull(
+                                rawLabel,
+                                mimeShort.takeIf { it.isNotEmpty() },
+                                chLabel.takeIf { it.isNotEmpty() }
+                            ).distinct().joinToString(" · ")
+                            audTracks.add(
+                                AudioTrackOption(
+                                    index = idx,
+                                    label = fullLabel,
+                                    language = lang,
+                                    codec = mimeShort,
+                                    channels = fmt.channelCount
+                                )
+                            )
                             if (group.isTrackSelected(i)) {
-                                val fmt = group.getTrackFormat(i)
+                                selectedAudioIdx = idx
                                 TvDiagnostics.log(
                                     "AUDIO",
                                     "Selected ${fmt.sampleMimeType ?: "unknown"} ${fmt.sampleRate}Hz ${fmt.channelCount}ch"
@@ -530,6 +622,7 @@ class TvPlayerController(
                     }
                 }
                 embeddedTextTrackRefs = textRefs
+                audioTrackRefs = audRefs
 
                 val sortedHeights = detectedHeights.keys.sortedDescending()
                 val hasMulti = sortedHeights.size > 1
@@ -550,8 +643,13 @@ class TvPlayerController(
                         )
                     }
                 } else {
+                    val onlyWidth = if (maxDetectedWidth > 0) maxDetectedWidth else _state.value.videoWidth
                     val onlyHeight = sortedHeights.firstOrNull() ?: _state.value.videoHeight
-                    val badge = if (onlyHeight > 0) labelForHeight(onlyHeight) else "原画高清"
+                    val badge = if (onlyWidth > 0 || onlyHeight > 0) {
+                        labelForResolution(onlyWidth, onlyHeight)
+                    } else {
+                        "原画高清"
+                    }
                     options.add(
                         VideoQualityOption(
                             maxHeight = 0,
@@ -567,6 +665,9 @@ class TvPlayerController(
                         hasMultiQualityTracks = hasMulti,
                         availableQualities = options,
                         selectedMaxHeight = if (hasMulti) preferredMaxHeight else 0,
+                        availableAudioTracks = audTracks,
+                        selectedAudioTrackIndex = selectedAudioIdx,
+                        hdrFormatLabel = hdrLabel,
                         embeddedSubtitleTracks = textTracks,
                         selectedEmbeddedSubtitleIndex = if (isTextDisabled) -2 else selectedTextIdx
                     )
@@ -606,14 +707,25 @@ class TvPlayerController(
                     }
                     return
                 }
-                val reason = error.errorCodeName ?: "视频流加载失败"
-                TvDiagnostics.log("EXO_ERR", "$reason: ${error.cause?.message ?: error.message ?: ""}")
+                val errInfo = mapPlaybackException(error)
+                val reason = errInfo.userTitle
+                TvDiagnostics.log("EXO_ERR", "${error.errorCodeName}: ${error.cause?.message ?: error.message ?: ""}")
                 _state.update {
-                    it.copy(isBuffering = false, isPlaying = false, errorMessage = reason)
+                    it.copy(isBuffering = false, isPlaying = false, errorMessage = reason, playerError = errInfo)
                 }
                 onStreamFatalError(reason)
             }
         })
+    }
+
+    private fun labelForResolution(width: Int, height: Int): String = when {
+        width >= 3840 || height >= 2160 -> "4K 超清"
+        width >= 2560 || height >= 1440 -> "2K 臻彩"
+        width >= 1920 || height >= 1080 -> "1080P 蓝光"
+        width >= 1280 || height >= 720 -> "720P 高清"
+        height >= 540 -> "540P 标清"
+        height > 0 -> "${height}P 流畅"
+        else -> "原画高清"
     }
 
     private fun labelForHeight(height: Int): String = when {
@@ -679,6 +791,131 @@ class TvPlayerController(
         exoPlayer.trackSelectionParameters = builder.build()
     }
 
+    fun selectAudioTrack(trackIndex: Int) {
+        val ref = audioTrackRefs.getOrNull(trackIndex) ?: return
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .addOverride(TrackSelectionOverride(ref.first.mediaTrackGroup, ref.second))
+        exoPlayer.trackSelectionParameters = builder.build()
+        _state.update { it.copy(selectedAudioTrackIndex = trackIndex) }
+    }
+
+    fun setAutoFrameRateEnabled(enabled: Boolean) {
+        afrEnabled = enabled
+        exoPlayer.videoChangeFrameRateStrategy =
+            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+            } else {
+                C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            }
+    }
+
+    fun setAudioPassthroughEnabled(enabled: Boolean) {
+        audioPassthroughEnabled = enabled
+        val offloadMode = if (enabled) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val prefs = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(offloadMode)
+            .build()
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .setAudioOffloadPreferences(prefs)
+            .build()
+    }
+
+    fun setUdpxyBaseUrl(url: String) {
+        udpxyBaseUrl = url.trim()
+    }
+
+    fun forceSoftwareFallbackForCurrent() {
+        val req = lastPlayRequest ?: return
+        synchronized(softwareFallbackUrls) {
+            if (softwareFallbackUrls.size >= 32) softwareFallbackUrls.clear()
+            softwareFallbackUrls.add(req.url)
+        }
+        val resumePos = if (req.mode == PlaybackMode.VOD) {
+            exoPlayer.currentPosition.coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        play(
+            url = req.url,
+            isLive = req.isLive,
+            highestQuality = req.highestQuality,
+            playbackRate = req.playbackRate,
+            startPositionMs = resumePos,
+            mode = req.mode,
+            userAgent = req.userAgent,
+            headers = req.headers
+        )
+    }
+
+    private fun mapPlaybackException(error: PlaybackException): PlayerErrorInfo {
+        val cause = error.cause
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+            return when (cause.responseCode) {
+                401, 403 -> PlayerErrorInfo(
+                    category = PlayerErrorCategory.FORBIDDEN_OR_BLOCKED,
+                    userTitle = "访问受限 (HTTP ${cause.responseCode})",
+                    detail = "该线路需要特定防盗链或有地区限制，建议切换其他线路",
+                    canSwitchSoftware = false,
+                    canSwitchRoute = true
+                )
+                404, 410 -> PlayerErrorInfo(
+                    category = PlayerErrorCategory.SOURCE_NOT_FOUND,
+                    userTitle = "片源地址失效 (HTTP ${cause.responseCode})",
+                    detail = "当前线路资源不存在或已过期，请切换备用片源",
+                    canSwitchSoftware = false,
+                    canSwitchRoute = true
+                )
+                else -> PlayerErrorInfo(
+                    category = PlayerErrorCategory.NETWORK_TIMEOUT,
+                    userTitle = "网络服务异常 (HTTP ${cause.responseCode})",
+                    detail = cause.message ?: "服务器返回异常状态码",
+                    canSwitchSoftware = false,
+                    canSwitchRoute = true
+                )
+            }
+        }
+        return when (error.errorCode) {
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED -> PlayerErrorInfo(
+                category = PlayerErrorCategory.DECODER_FAILED,
+                userTitle = "硬件解码失败",
+                detail = "当前电视硬件解码器不兼容此编码，可一键切换软件解码尝试恢复",
+                canSwitchSoftware = true,
+                canSwitchRoute = true
+            )
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> PlayerErrorInfo(
+                category = PlayerErrorCategory.NETWORK_TIMEOUT,
+                userTitle = "网络连接超时",
+                detail = "无法连接当前流媒体服务器或读取超时，建议更换线路",
+                canSwitchSoftware = false,
+                canSwitchRoute = true
+            )
+            PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> PlayerErrorInfo(
+                category = PlayerErrorCategory.BEHIND_LIVE,
+                userTitle = "直播窗口已过期",
+                detail = "直播缓冲落后过多，请点击重试回到最新直播进度",
+                canSwitchSoftware = false,
+                canSwitchRoute = true
+            )
+            else -> PlayerErrorInfo(
+                category = PlayerErrorCategory.UNKNOWN,
+                userTitle = "播放异常 (${error.errorCodeName})",
+                detail = error.cause?.message ?: error.message ?: "请尝试切换线路或软件解码",
+                canSwitchSoftware = true,
+                canSwitchRoute = true
+            )
+        }
+    }
+
     fun play(
         url: String,
         isLive: Boolean,
@@ -686,11 +923,14 @@ class TvPlayerController(
         playbackRate: Float = 1.0f,
         startPositionMs: Long = 0L,
         mode: PlaybackMode = if (isLive) PlaybackMode.LIVE else PlaybackMode.VOD,
-        userAgent: String? = null
+        userAgent: String? = null,
+        headers: Map<String, String> = emptyMap()
     ) {
+        val resolvedUrl = StreamUrlRewriter.rewriteForPlayback(url, udpxyBaseUrl)
         currentMode = mode
         loadControl.mode = mode
         embeddedTextTrackRefs = emptyList()
+        audioTrackRefs = emptyList()
         activeVideoDecoderName = "none"
         lastRenderedFrameCount = -1
         behindLiveRecoveryCount = 0
@@ -702,20 +942,29 @@ class TvPlayerController(
             playbackRate = playbackRate,
             startPositionMs = startPositionMs,
             mode = mode,
-            userAgent = userAgent
+            userAgent = userAgent,
+            headers = headers
         )
-        TvDiagnostics.log("PLAY", "[$mode] ${url.take(120)}")
+        TvDiagnostics.log("PLAY", "[$mode] ${resolvedUrl.take(120)}")
         mainHandler.removeCallbacks(stallWatchdog)
         mainHandler.removeCallbacks(progressTicker)
         mainHandler.removeCallbacks(videoFreezeWatchdog)
         mainHandler.removeCallbacks(scrubCommitRunnable)
         pendingScrubTargetMs = null
 
-        val resolvedUa = userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent
+        val resolvedUa = headers["User-Agent"]?.takeIf { it.isNotBlank() }
+            ?: userAgent?.takeIf { it.isNotBlank() }
+            ?: defaultUserAgent
+        val requestProps = LinkedHashMap<String, String>().apply {
+            put("Accept", "*/*")
+            headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) put(k, v) }
+        }
         if (mode == PlaybackMode.VOD) {
             vodHttpFactory.setUserAgent(resolvedUa)
+            vodHttpFactory.setDefaultRequestProperties(requestProps)
         } else {
             liveHttpFactory.setUserAgent(resolvedUa)
+            liveHttpFactory.setDefaultRequestProperties(requestProps)
         }
 
         _progressState.value = PlaybackProgressState(
@@ -726,6 +975,7 @@ class TvPlayerController(
             isBuffering = true,
             isPlaying = false,
             errorMessage = null,
+            playerError = null,
             selectedMaxHeight = preferredMaxHeight,
             hasMultiQualityTracks = false,
             availableQualities = listOf(
@@ -736,35 +986,52 @@ class TvPlayerController(
         val trackBuilder = exoPlayer.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
         applyVideoQualityCapToBuilder(trackBuilder, preferredMaxHeight, highestQuality)
         exoPlayer.trackSelectionParameters = trackBuilder.build()
 
         exoPlayer.playbackParameters = PlaybackParameters(playbackRate.coerceIn(0.5f, 2.5f))
         exoPlayer.setSeekParameters(if (mode == PlaybackMode.VOD) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
-        val isHls = url.contains(".m3u8", ignoreCase = true) ||
-            url.contains("m3u8", ignoreCase = true) ||
-            url.contains("/hls/", ignoreCase = true)
-        val mediaSource = if (isHls) {
-            val hlsBuilder = MediaItem.Builder()
-                .setUri(url)
-                .setMimeType(MimeTypes.APPLICATION_M3U8)
-            if (mode != PlaybackMode.VOD) {
-                hlsBuilder.setLiveConfiguration(
-                    MediaItem.LiveConfiguration.Builder()
-                        .setTargetOffsetMs(4_000L)
-                        .setMinOffsetMs(2_000L)
-                        .setMaxOffsetMs(14_000L)
-                        .setMinPlaybackSpeed(0.96f)
-                        .setMaxPlaybackSpeed(1.04f)
-                        .build()
-                )
+
+        val protocol = StreamUrlRewriter.detectProtocol(resolvedUrl)
+        val mediaSource = when (protocol) {
+            StreamProtocol.HLS -> {
+                val hlsBuilder = MediaItem.Builder()
+                    .setUri(resolvedUrl)
+                    .setMimeType(MimeTypes.APPLICATION_M3U8)
+                if (mode != PlaybackMode.VOD) {
+                    hlsBuilder.setLiveConfiguration(
+                        MediaItem.LiveConfiguration.Builder()
+                            .setTargetOffsetMs(3_200L)
+                            .setMinOffsetMs(1_500L)
+                            .setMaxOffsetMs(12_000L)
+                            .setMinPlaybackSpeed(0.96f)
+                            .setMaxPlaybackSpeed(1.04f)
+                            .build()
+                    )
+                }
+                val hlsFactory = if (mode == PlaybackMode.VOD) vodHlsMediaSourceFactory else liveHlsMediaSourceFactory
+                hlsFactory.createMediaSource(hlsBuilder.build())
             }
-            val hlsItem = hlsBuilder.build()
-            val hlsFactory = if (mode == PlaybackMode.VOD) vodHlsMediaSourceFactory else liveHlsMediaSourceFactory
-            hlsFactory.createMediaSource(hlsItem)
-        } else {
-            val factory = if (mode == PlaybackMode.VOD) vodDefaultMediaSourceFactory else liveDefaultMediaSourceFactory
-            factory.createMediaSource(MediaItem.fromUri(url))
+            StreamProtocol.DASH -> {
+                val dashItem = MediaItem.Builder()
+                    .setUri(resolvedUrl)
+                    .setMimeType(MimeTypes.APPLICATION_MPD)
+                    .build()
+                val dashFactory = if (mode == PlaybackMode.VOD) vodDashMediaSourceFactory else liveDashMediaSourceFactory
+                dashFactory.createMediaSource(dashItem)
+            }
+            StreamProtocol.RTSP -> {
+                val rtspItem = MediaItem.Builder()
+                    .setUri(resolvedUrl)
+                    .setMimeType(MimeTypes.APPLICATION_RTSP)
+                    .build()
+                rtspMediaSourceFactory.createMediaSource(rtspItem)
+            }
+            StreamProtocol.PROGRESSIVE -> {
+                val factory = if (mode == PlaybackMode.VOD) vodDefaultMediaSourceFactory else liveDefaultMediaSourceFactory
+                factory.createMediaSource(MediaItem.fromUri(resolvedUrl))
+            }
         }
         val startPos = if (mode == PlaybackMode.VOD && startPositionMs > 5_000L) startPositionMs else C.TIME_UNSET
         exoPlayer.setMediaSource(mediaSource, startPos)
@@ -801,6 +1068,7 @@ class TvPlayerController(
         } else {
             positionMs.coerceAtLeast(0L)
         }
+        applyAdaptiveSeekParameters(safePos)
         exoPlayer.seekTo(safePos)
         _progressState.update {
             it.copy(currentPositionMs = safePos, previewSeekPositionMs = null, scrubDeltaMs = 0L)
@@ -838,11 +1106,23 @@ class TvPlayerController(
         mainHandler.removeCallbacks(scrubCommitRunnable)
         pendingScrubTargetMs = null
         scrubOriginPositionMs = null
+        applyAdaptiveSeekParameters(target)
         exoPlayer.seekTo(target)
         _progressState.update {
             it.copy(currentPositionMs = target, previewSeekPositionMs = null, scrubDeltaMs = 0L)
         }
         return true
+    }
+
+    private fun applyAdaptiveSeekParameters(targetMs: Long) {
+        if (currentMode != PlaybackMode.VOD) {
+            exoPlayer.setSeekParameters(SeekParameters.DEFAULT)
+            return
+        }
+        val delta = abs(targetMs - exoPlayer.currentPosition)
+        exoPlayer.setSeekParameters(
+            if (delta <= 15_000L) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC
+        )
     }
 
     fun setPlaybackRate(rate: Float) {
