@@ -1045,20 +1045,6 @@ def write_manifest_and_report(
                 "channelCount": live_route_count,
             }
         ]
-        for up in upstream_stats[:3]:
-            final_live.append(
-                {
-                    "id": f"niubihu-live-{up['id']}",
-                    "name": f"备用 · {up['name']}",
-                    "url": up["url"],
-                    "description": "云端定时同步备用直播源",
-                    "format": "m3u",
-                    "enabled": False,
-                    "builtin": True,
-                    "latencyMs": up["latencyMs"],
-                    "channelCount": up["channelCount"],
-                }
-            )
     else:
         final_live = existing.get("liveSources", [])
 

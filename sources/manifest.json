@@ -5,7 +5,7 @@
   "updatedAt": "2026-12-06T14:24:52Z",
   "updatedAtBeijing": "2026-12-06 22:24",
   "vodCount": 13,
-  "liveCount": 4,
+  "liveCount": 1,
   "vodSites": [
     {
       "id": "niubihu-xiguazy-tv",
@@ -201,39 +201,6 @@
       "builtin": true,
       "latencyMs": 120,
       "channelCount": 175
-    },
-    {
-      "id": "niubihu-live-vbskycn-iptv4",
-      "name": "备用 · vbskycn IPv4 精选",
-      "url": "https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u",
-      "description": "云端定时同步备用直播源",
-      "format": "m3u",
-      "enabled": false,
-      "builtin": true,
-      "latencyMs": 2865,
-      "channelCount": 313
-    },
-    {
-      "id": "niubihu-live-niubihu-live",
-      "name": "备用 · niubihu 综合直播",
-      "url": "https://raw.githubusercontent.com/niubihu1/tvbox/main/live.txt",
-      "description": "云端定时同步备用直播源",
-      "format": "m3u",
-      "enabled": false,
-      "builtin": true,
-      "latencyMs": 1633,
-      "channelCount": 2109
-    },
-    {
-      "id": "niubihu-live-guovin-iptv4",
-      "name": "备用 · Guovin IPv4 每日测速",
-      "url": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
-      "description": "云端定时同步备用直播源",
-      "format": "m3u",
-      "enabled": false,
-      "builtin": true,
-      "latencyMs": 1416,
-      "channelCount": 473
     }
   ]
 }

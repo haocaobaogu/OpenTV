@@ -903,6 +903,7 @@ class OpenTvRepository(
         }
 
         private val TIER1_VOD_HOSTS = listOf(
+            "xiguazy.tv",
             "dyttzyapi.com",
             "jszyapi.com",
             "bfzyapi.com",
@@ -1067,7 +1068,7 @@ class OpenTvRepository(
             merged[src.id] = src
         }
         val disabled = loadDisabledLiveSourceIds()
-        return merged.values.map { it.copy(enabled = it.id !in disabled) }
+        return merged.values.map { it.copy(enabled = it.enabled && it.id !in disabled) }
     }
 
     fun loadLiveSources(): List<LiveSource> {
