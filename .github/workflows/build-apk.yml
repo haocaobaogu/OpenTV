@@ -86,29 +86,64 @@ jobs:
       - name: Publish GitHub Release with direct APK download and version.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_VERSION: ${{ steps.version.outputs.version }}
+          REL_TAG: ${{ steps.version.outputs.tag }}
+          REL_REPO: ${{ github.repository }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          TAG="${{ steps.version.outputs.tag }}"
-          REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：修复检查更新核心 Bug——原 TvDiagnostics.APP_VERSION 被写死为 1.1.8，导致安装新版后应用内版本号仍显示 1.1.8 且反复提示更新；现已改为自动读取 Gradle BuildConfig.VERSION_NAME（单一版本号真相源），并在检测到新版本时清理旧版安装包缓存路径。"
-          cat > dist-apk/version.json <<EOF
-          {
-            "version": "${VERSION}",
-            "tag": "${TAG}",
-            "releaseName": "OpenTV ${TAG}",
-            "releaseNotes": "${NOTES}",
-            "publishedAt": "${PUBLISHED_AT}",
-            "downloadUrl": "https://github.com/${REPO}/releases/download/${TAG}/OpenTV-release.apk",
-            "releaseUrl": "https://github.com/${REPO}/releases/tag/${TAG}"
+          export PUBLISHED_AT
+          python3 -c '
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          version = os.environ["REL_VERSION"]
+          tag = os.environ["REL_TAG"]
+          repo = os.environ["REL_REPO"]
+          published_at = os.environ["PUBLISHED_AT"]
+
+          tag_msg = subprocess.check_output(
+              ["git", "tag", "-l", "--format=%(contents)", tag], text=True
+          ).strip()
+          generic_re = re.compile(rf"^(?:release\s+)?v?{re.escape(version)}$", re.I)
+
+          notes = ""
+          if tag_msg and not generic_re.match(tag_msg):
+              notes = tag_msg
+          else:
+              prev_tag = subprocess.run(
+                  ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                  capture_output=True, text=True
+              ).stdout.strip()
+              log_range = f"{prev_tag}..HEAD" if prev_tag else "-n 8"
+              cmd = ["git", "log", *log_range.split(), "--no-merges", "--pretty=format:- %s"]
+              commits = subprocess.check_output(cmd, text=True).strip()
+              if commits:
+                  notes = f"OpenTV {tag} 更新内容：\n{commits}"
+              else:
+                  notes = f"OpenTV {tag} 常规更新与性能优化。"
+
+          Path("dist-apk/release-notes.md").write_text(notes + "\n", encoding="utf-8")
+          payload = {
+              "version": version,
+              "tag": tag,
+              "releaseName": f"OpenTV {tag}",
+              "releaseNotes": notes,
+              "publishedAt": published_at,
+              "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/OpenTV-release.apk",
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/{tag}",
           }
-          EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" dist-apk/version.json --clobber
-            gh release edit "$TAG" --title "OpenTV ${TAG}" --notes "$NOTES" --latest
+          Path("dist-apk/version.json").write_text(
+              json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          print("Generated releaseNotes:\n" + notes)
+          '
+          if gh release view "$REL_TAG" >/dev/null 2>&1; then
+            gh release upload "$REL_TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${REL_VERSION}-release.apk" dist-apk/version.json --clobber
+            gh release edit "$REL_TAG" --title "OpenTV ${REL_TAG}" --notes-file dist-apk/release-notes.md --latest
           else
-            gh release create "$TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${VERSION}-release.apk" dist-apk/version.json \
-              --title "OpenTV ${TAG}" \
-              --notes "$NOTES" \
+            gh release create "$REL_TAG" dist-apk/OpenTV-release.apk "dist-apk/OpenTV-v${REL_VERSION}-release.apk" dist-apk/version.json \
+              --title "OpenTV ${REL_TAG}" \
+              --notes-file dist-apk/release-notes.md \
               --latest
           fi
