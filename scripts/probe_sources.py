@@ -1084,16 +1084,31 @@ def write_manifest_and_report(
         md.append("")
     if curated_channels:
         md.extend([
-            "## 精选直播频道实测（前 30 个展示）",
+            "## 精选直播频道总览（全部频道）",
             "",
             "| 频道 | 分组 | 可用线路 | 最快首帧 | 实测带宽 |",
             "|---|---|---:|---:|---:|",
         ])
-        for ch in curated_channels[:30]:
+        for ch in curated_channels:
             b = ch["routes"][0]
             md.append(
                 f"| {ch['name']} | {ch['group']} | {len(ch['routes'])} | {b['ttfbMs']} ms | {b['speedKbps']} kbps |"
             )
+        md.append("")
+        md.extend([
+            "## 精选直播线路明细（全部频道 · 全部线路）",
+            "",
+            "按线路综合表现排序（1 为最快）；分辨率由 TS 流探测，`—` 表示未能解析。",
+            "",
+            "| 频道 | # | 首帧 TTFB | 实测带宽 | 分辨率 | 线路 |",
+            "|---|---:|---:|---:|---|---|",
+        ])
+        for ch in curated_channels:
+            for idx, r in enumerate(ch["routes"], 1):
+                res_txt = f"{r['width']}x{r['height']}" if r.get("width") and r.get("height") else "—"
+                md.append(
+                    f"| {ch['name']} | {idx} | {r['ttfbMs']} ms | {r['speedKbps']} kbps | {res_txt} | `{r['url']}` |"
+                )
         md.append("")
     REPORT_PATH.write_text("\n".join(md), encoding="utf-8")
 
