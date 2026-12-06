@@ -729,6 +729,9 @@ class OpenTvRepository(
             }.distinct()
         }
 
+        const val REMOTE_MANIFEST_URL =
+            "https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
+
         const val NIUBIHU_CONFIG_URL =
             "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
 
@@ -1733,6 +1736,29 @@ class OpenTvRepository(
             return@withLock memo
         }
         val startedAt = System.currentTimeMillis()
+        val manifestRaw = fetchTextWithMirrorsRace(
+            url = REMOTE_MANIFEST_URL,
+            connectTimeoutMs = 3_000,
+            readTimeoutMs = 5_000,
+            maxBytes = 1024 * 1024
+        )
+        if (!manifestRaw.isNullOrBlank()) {
+            val manifestRoot = runCatching { JSONObject(manifestRaw.trim()) }.getOrNull()
+            val manifestConfig = manifestRoot?.let { parseManifestConfig(it) }
+            if (manifestConfig != null &&
+                manifestConfig.vodSites.isNotEmpty() &&
+                manifestConfig.liveSources.isNotEmpty()
+            ) {
+                configMemo = manifestConfig
+                configMemoAt = System.currentTimeMillis()
+                val elapsed = System.currentTimeMillis() - startedAt
+                TvDiagnostics.log(
+                    "CONFIG",
+                    "manifest.json fetched in ${elapsed}ms → ${manifestConfig.vodSites.size} VOD sites, ${manifestConfig.liveSources.size} live sources"
+                )
+                return@withLock manifestConfig
+            }
+        }
         val raw = fetchTextWithMirrorsRace(
             url = NIUBIHU_CONFIG_URL,
             connectTimeoutMs = 3_500,
@@ -1760,6 +1786,64 @@ class OpenTvRepository(
             "1.json fetched in ${elapsed}ms → ${config.vodSites.size} VOD sites, ${config.liveSources.size} live sources"
         )
         return@withLock config
+    }
+
+    private fun parseManifestConfig(root: JSONObject): NiubihuConfig? {
+        val vodArr = root.optJSONArray("vodSites") ?: return null
+        val liveArr = root.optJSONArray("liveSources") ?: return null
+        val vodOut = mutableListOf<VodSite>()
+        val seenVodHosts = HashSet<String>()
+        for (i in 0 until vodArr.length()) {
+            val o = vodArr.optJSONObject(i) ?: continue
+            val api = normalizeVodApiUrl(o.optString("api", "")) ?: continue
+            val name = o.optString("name", "").trim()
+            val id = o.optString("id", "").trim()
+            if (name.isBlank() || id.isBlank() || isUnsafeContent("$id $name $api")) continue
+            val host = runCatching { URL(api).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+            if (host.isEmpty() || LOOPBACK_HOST_REGEX.containsMatchIn(host) || !seenVodHosts.add(host)) continue
+            vodOut.add(
+                VodSite(
+                    id = id,
+                    name = name,
+                    api = api,
+                    description = o.optString("description", "").ifBlank { "云端实测优选 · MacCMS v10" },
+                    enabled = o.optBoolean("enabled", true),
+                    builtin = o.optBoolean("builtin", true),
+                    latencyMs = o.optInt("latencyMs", 0).coerceAtLeast(0)
+                )
+            )
+        }
+        val liveOut = mutableListOf<LiveSource>()
+        val seenLiveIds = HashSet<String>()
+        val seenLiveUrls = HashSet<String>()
+        for (i in 0 until liveArr.length()) {
+            val o = liveArr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "").trim()
+            val name = o.optString("name", "").trim()
+            val url = o.optString("url", "").trim()
+            if (id.isBlank() || name.isBlank() || !url.startsWith("http")) continue
+            val host = runCatching { URL(url).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+            if (host.isEmpty() || LOOPBACK_HOST_REGEX.containsMatchIn(host)) continue
+            if (isUnsafeContent("$id $name $url") || isBloatedMvLiveSource(name, url)) continue
+            if (!seenLiveIds.add(id) || !seenLiveUrls.add(url.lowercase(Locale.US))) continue
+            liveOut.add(
+                LiveSource(
+                    id = id,
+                    name = name,
+                    url = url,
+                    description = o.optString("description", "").ifBlank { "云端实测优选直播源" },
+                    enabled = o.optBoolean("enabled", true),
+                    builtin = o.optBoolean("builtin", true),
+                    latencyMs = o.optInt("latencyMs", 0).coerceAtLeast(0),
+                    lastCount = o.optInt("channelCount", 0).coerceAtLeast(0),
+                    userAgent = o.optString("userAgent", "").trim(),
+                    logoTemplate = o.optString("logoTemplate", "").trim()
+                )
+            )
+        }
+        return if (vodOut.isNotEmpty() && liveOut.isNotEmpty()) {
+            NiubihuConfig(vodSites = vodOut, liveSources = liveOut)
+        } else null
     }
 
     private suspend fun fetchTextWithMirrorsRace(

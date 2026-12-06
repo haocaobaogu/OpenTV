@@ -608,7 +608,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleVodPlayPauseWithFeedback() {
         val wasPlaying = playerController.state.value.isPlaying
         playerController.togglePlayPause()
-        showVodQuickFeedback(if (wasPlaying) VodFeedbackKind.PAUSE else VodFeedbackKind.PLAY)
+        showVodQuickFeedback(
+            kind = if (wasPlaying) VodFeedbackKind.PAUSE else VodFeedbackKind.PLAY,
+            durationMs = if (wasPlaying) 500L else 420L
+        )
         revealOsd(4200L)
     }
 

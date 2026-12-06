@@ -215,6 +215,7 @@ import com.opentv.app.ui.search.UnifiedSearchOverlay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -5760,6 +5761,63 @@ private fun VodTransportIconButton(
     }
 }
 
+private enum class VodCenterVisualMode {
+    SCRUB,
+    PAUSE_STEADY,
+    PLAY_PULSE,
+    PILL_INFO
+}
+
+@Composable
+private fun VodScrubCenterBadge(progressStateFlow: StateFlow<PlaybackProgressState>) {
+    val progress by progressStateFlow.collectAsState()
+    var lastPreviewMs by remember { mutableStateOf(progress.currentPositionMs) }
+    var lastDeltaSec by remember { mutableIntStateOf(0) }
+    progress.previewSeekPositionMs?.let {
+        lastPreviewMs = it
+        lastDeltaSec = (progress.scrubDeltaMs / 1000L).toInt()
+    }
+    val previewMs = progress.previewSeekPositionMs ?: lastPreviewMs
+    val deltaSec = if (progress.previewSeekPositionMs != null) (progress.scrubDeltaMs / 1000L).toInt() else lastDeltaSec
+    val deltaText = when {
+        deltaSec > 0 -> "+${deltaSec}s"
+        deltaSec < 0 -> "${deltaSec}s"
+        else -> ""
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color(0xC2080D18))
+            .border(1.dp, Color(0x38FFFFFF), CircleShape)
+            .padding(horizontal = 20.dp, vertical = 11.dp)
+    ) {
+        Icon(
+            imageVector = if (deltaSec >= 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = formatDurationMs(previewMs),
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+        if (deltaText.isNotEmpty()) {
+            Text(
+                text = deltaText,
+                color = if (deltaSec > 0) TvAccentEmerald else TvAccentAmber,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+}
+
 @Composable
 private fun VodCenterFeedbackOverlay(
     quickFeedback: VodQuickFeedback?,
@@ -5768,121 +5826,140 @@ private fun VodCenterFeedbackOverlay(
     showScrubFeedback: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val progress by progressStateFlow.collectAsState()
-    val previewMs = progress.previewSeekPositionMs
-    val isScrubbing = showScrubFeedback && previewMs != null
-    val isVisible = isScrubbing || isPaused || quickFeedback != null
+    val isScrubActive by remember(progressStateFlow) {
+        progressStateFlow.map { it.previewSeekPositionMs != null }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    val isScrubbing = showScrubFeedback && isScrubActive
 
-    TvFadeOverlay(
-        visible = isVisible,
-        modifier = modifier
-    ) {
-        if (isScrubbing && previewMs != null) {
-            val deltaSec = (progress.scrubDeltaMs / 1000L).toInt()
-            val deltaText = when {
-                deltaSec > 0 -> "+${deltaSec}s"
-                deltaSec < 0 -> "${deltaSec}s"
-                else -> ""
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xC2080D18))
-                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
-                    .padding(horizontal = 20.dp, vertical = 11.dp)
-            ) {
-                Icon(
-                    imageVector = if (deltaSec >= 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = formatDurationMs(previewMs),
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-                if (deltaText.isNotEmpty()) {
-                    Text(
-                        text = deltaText,
-                        color = if (deltaSec > 0) TvAccentEmerald else TvAccentAmber,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+    val desiredMode = when {
+        isScrubbing -> VodCenterVisualMode.SCRUB
+        isPaused || quickFeedback?.kind == VodFeedbackKind.PAUSE -> VodCenterVisualMode.PAUSE_STEADY
+        quickFeedback?.kind == VodFeedbackKind.PLAY -> VodCenterVisualMode.PLAY_PULSE
+        quickFeedback?.kind == VodFeedbackKind.RATE || quickFeedback?.kind == VodFeedbackKind.ASPECT -> VodCenterVisualMode.PILL_INFO
+        else -> null
+    }
+
+    var renderedMode by remember { mutableStateOf(desiredMode ?: VodCenterVisualMode.PAUSE_STEADY) }
+    var retainedFeedback by remember { mutableStateOf(quickFeedback) }
+    if (desiredMode != null) {
+        renderedMode = desiredMode
+        if (quickFeedback != null) {
+            retainedFeedback = quickFeedback
+        }
+    }
+
+    val alphaAnim = remember { Animatable(0f) }
+    val scaleAnim = remember { Animatable(0.86f) }
+    val pulseTrigger = if (desiredMode == VodCenterVisualMode.PLAY_PULSE) quickFeedback else null
+
+    LaunchedEffect(desiredMode, pulseTrigger) {
+        withContext(TvMotionScale) {
+            when (desiredMode) {
+                VodCenterVisualMode.PLAY_PULSE -> {
+                    alphaAnim.snapTo(0.96f)
+                    scaleAnim.snapTo(0.94f)
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1.26f,
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    alphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                    )
+                }
+                VodCenterVisualMode.PAUSE_STEADY -> {
+                    launch {
+                        alphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    scaleAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                    )
+                }
+                VodCenterVisualMode.SCRUB, VodCenterVisualMode.PILL_INFO -> {
+                    launch {
+                        alphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    scaleAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+                    )
+                }
+                null -> {
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 0.88f,
+                            animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    alphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
                     )
                 }
             }
-        } else if (isPaused) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(116.dp)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x66000000), Color.Transparent)
-                            ),
-                            radius = size.minDimension * 0.5f
-                        )
-                    }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color(0x55000000),
-                    modifier = Modifier
-                        .size(88.dp)
-                        .offset(y = 2.dp)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(88.dp)
-                )
+        }
+    }
+
+    val curAlpha = alphaAnim.value.coerceIn(0f, 1f)
+    if (curAlpha <= 0.01f && desiredMode == null) return
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.graphicsLayer {
+            alpha = curAlpha
+            val s = scaleAnim.value
+            scaleX = s
+            scaleY = s
+        }
+    ) {
+        when (renderedMode) {
+            VodCenterVisualMode.SCRUB -> {
+                VodScrubCenterBadge(progressStateFlow = progressStateFlow)
             }
-        } else if (quickFeedback != null) {
-            when (quickFeedback.kind) {
-                VodFeedbackKind.PLAY, VodFeedbackKind.PAUSE -> {
-                    val fbIcon = if (quickFeedback.kind == VodFeedbackKind.PAUSE) {
-                        Icons.Rounded.Pause
-                    } else {
-                        Icons.Rounded.PlayArrow
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(116.dp)
-                            .drawBehind {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(Color(0x66000000), Color.Transparent)
-                                    ),
-                                    radius = size.minDimension * 0.5f
-                                )
+            VodCenterVisualMode.PAUSE_STEADY, VodCenterVisualMode.PLAY_PULSE -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(116.dp)
+                        .drawWithCache {
+                            val haloBrush = Brush.radialGradient(
+                                colors = listOf(Color(0x6E000000), Color.Transparent),
+                                radius = size.minDimension * 0.5f
+                            )
+                            val radius = size.minDimension * 0.5f
+                            onDrawBehind {
+                                drawCircle(brush = haloBrush, radius = radius)
                             }
-                    ) {
-                        Icon(
-                            imageVector = fbIcon,
-                            contentDescription = null,
-                            tint = Color(0x55000000),
-                            modifier = Modifier
-                                .size(88.dp)
-                                .offset(y = 2.dp)
-                        )
-                        Icon(
-                            imageVector = fbIcon,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(88.dp)
-                        )
-                    }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color(0x55000000),
+                        modifier = Modifier
+                            .size(88.dp)
+                            .offset(y = 2.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(88.dp)
+                    )
                 }
-                VodFeedbackKind.RATE, VodFeedbackKind.ASPECT -> {
+            }
+            VodCenterVisualMode.PILL_INFO -> {
+                val info = retainedFeedback
+                if (info != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -5893,7 +5970,7 @@ private fun VodCenterFeedbackOverlay(
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Icon(
-                            imageVector = if (quickFeedback.kind == VodFeedbackKind.RATE) {
+                            imageVector = if (info.kind == VodFeedbackKind.RATE) {
                                 Icons.Rounded.Speed
                             } else {
                                 Icons.Rounded.AspectRatio
@@ -5903,7 +5980,7 @@ private fun VodCenterFeedbackOverlay(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = quickFeedback.detail,
+                            text = info.detail,
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,

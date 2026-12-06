@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "description": "OpenTV Cloud Prober Candidate Pool (edit this file to add/remove custom VOD or Live upstream sources)",
+  "niubihuConfigUrl": "https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json",
+  "githubProxies": [
+    "https://gh-proxy.org/",
+    "https://ghfast.top/",
+    "https://gh-proxy.com/"
+  ],
+  "vodBenchmarkTitles": [
+    "流浪地球2",
+    "哪吒之魔童降世",
+    "狂飙"
+  ],
+  "vodCandidates": [
+    {
+      "id": "curated-dyttzy",
+      "name": "电影天堂",
+      "api": "http://caiji.dyttzyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (电影天堂)"
+    },
+    {
+      "id": "curated-jszyapi-com",
+      "name": "极速资源",
+      "api": "https://jszyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (极速资源)"
+    },
+    {
+      "id": "curated-ffzy",
+      "name": "非凡资源",
+      "api": "https://api.ffzyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (非凡资源)"
+    },
+    {
+      "id": "curated-zuid",
+      "name": "最大资源",
+      "api": "https://api.zuidapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (最大资源)"
+    },
+    {
+      "id": "curated-mdzy",
+      "name": "魔都资源",
+      "api": "https://www.mdzyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (魔都资源)"
+    },
+    {
+      "id": "curated-360zy",
+      "name": "360资源",
+      "api": "https://360zy.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (360资源)"
+    },
+    {
+      "id": "curated-ruyi",
+      "name": "如意资源",
+      "api": "https://cj.rycjapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (如意资源)"
+    },
+    {
+      "id": "curated-bfzy",
+      "name": "暴风资源",
+      "api": "https://bfzyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (暴风资源)"
+    },
+    {
+      "id": "curated-lzi",
+      "name": "量子资源",
+      "api": "https://cj.lziapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (量子资源)"
+    },
+    {
+      "id": "curated-ikun",
+      "name": "iKun资源",
+      "api": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/at/json",
+      "description": "优选直连 · MacCMS v10 点播源 (iKun资源)"
+    }
+  ],
+  "liveUpstreams": [
+    {
+      "id": "vbskycn-iptv4",
+      "name": "vbskycn IPv4 精选",
+      "url": "https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u",
+      "priority": 1
+    },
+    {
+      "id": "niubihu-live",
+      "name": "niubihu 综合直播",
+      "url": "https://raw.githubusercontent.com/niubihu1/tvbox/main/live.txt",
+      "priority": 2
+    },
+    {
+      "id": "guovin-iptv4",
+      "name": "Guovin IPv4 每日测速",
+      "url": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/ipv4/result.m3u",
+      "priority": 3
+    },
+    {
+      "id": "guovin-all",
+      "name": "Guovin 综合测速",
+      "url": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
+      "priority": 4
+    },
+    {
+      "id": "suxuang-ipv4",
+      "name": "suxuang IPv4 精选",
+      "url": "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
+      "priority": 5
+    },
+    {
+      "id": "china-iptv",
+      "name": "ChinaIPTV 实时更新",
+      "url": "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8",
+      "priority": 6
+    }
+  ],
+  "liveFilter": {
+    "ipv4Only": true,
+    "maxRoutesPerChannel": 4,
+    "minSpeedKbps": 900,
+    "maxTtfbMs": 3800,
+    "maxCandidateRoutesPerChannel": 12
+  }
+}
