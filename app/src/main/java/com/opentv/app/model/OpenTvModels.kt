@@ -40,15 +40,17 @@ enum class SettingsCategory(val label: String, val subtitle: String) {
     SYSTEM("系统与更新", "应用内一键更新、硬件解码自检与维护")
 }
 
-enum class AspectMode(val label: String) {
-    CONTAIN("适应屏幕"),
-    COVER("全屏裁切"),
-    STRETCH_16_9("强制 16:9");
+enum class AspectMode(val label: String, val shortLabel: String) {
+    CONTAIN("原始比例", "原始"),
+    STRETCH_16_9("强制 16:9", "16:9"),
+    COVER("全屏铺满", "铺满"),
+    CINEMA_21_9("21:9 宽荧幕", "21:9");
 
     fun next(): AspectMode = when (this) {
-        CONTAIN -> COVER
-        COVER -> STRETCH_16_9
-        STRETCH_16_9 -> CONTAIN
+        CONTAIN -> STRETCH_16_9
+        STRETCH_16_9 -> COVER
+        COVER -> CINEMA_21_9
+        CINEMA_21_9 -> CONTAIN
     }
 }
 
@@ -165,6 +167,14 @@ data class DoubanSubjectMeta(
     val duration: String = "",
     val episodesCount: String = "",
     val shortComment: String = ""
+)
+
+data class DoubanHotShelf(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val accentHex: Long,
+    val items: List<VodItem>
 )
 
 data class VodAggregatedGroup(

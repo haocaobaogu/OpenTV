@@ -3,6 +3,7 @@ package com.opentv.app.data
 import android.content.Context
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.DoubanHotShelf
 import com.opentv.app.model.DoubanSubjectMeta
 import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
@@ -2182,78 +2183,120 @@ class OpenTvRepository(context: Context) {
         }
     }
 
-    suspend fun fetchDoubanHotItems(): List<VodItem> = withContext(Dispatchers.IO) {
-        val headers = mapOf("Referer" to "https://movie.douban.com/")
-        val tvUrl = "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=16&page_start=0"
-        val movieUrl = "https://movie.douban.com/j/search_subjects?type=movie&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=16&page_start=0"
-
-        fun parseSubjects(raw: String, isTv: Boolean): List<VodItem> {
-            val arr = runCatching { JSONObject(raw).optJSONArray("subjects") }.getOrNull() ?: return emptyList()
-            val out = mutableListOf<VodItem>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val sid = o.optString("id", "").trim()
-                val title = decodeHtmlEntities(o.optString("title", ""))
-                    .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E]"), "")
-                    .trim()
-                if (sid.isEmpty() || title.isEmpty() || isUnsafeContent(title)) continue
-                val cover = o.optString("cover", "").trim()
-                val rate = o.optString("rate", "").trim()
-                val epInfo = o.optString("episodes_info", "").trim()
-                out.add(
-                    VodItem(
-                        id = "douban_$sid",
-                        title = title,
-                        siteId = "douban_hot",
-                        siteName = "豆瓣热播",
-                        posterUrl = cover,
-                        remarks = epInfo.ifBlank { if (isTv) "热播剧集" else "热播电影" },
-                        year = "",
-                        area = "",
-                        typeName = if (isTv) "电视剧" else "电影",
-                        actors = "",
-                        summary = "",
-                        episodes = emptyList(),
-                        rating = rate,
-                        doubanId = sid
-                    )
+    private fun parseDoubanSubjects(
+        raw: String,
+        typeName: String,
+        defaultRemark: String
+    ): List<VodItem> {
+        val arr = runCatching { JSONObject(raw).optJSONArray("subjects") }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<VodItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val sid = o.optString("id", "").trim()
+            val title = decodeHtmlEntities(o.optString("title", ""))
+                .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E]"), "")
+                .trim()
+            if (sid.isEmpty() || title.isEmpty() || isUnsafeContent(title)) continue
+            val cover = o.optString("cover", "").trim()
+            val rate = o.optString("rate", "").trim()
+            val epInfo = o.optString("episodes_info", "").trim()
+            out.add(
+                VodItem(
+                    id = "douban_$sid",
+                    title = title,
+                    siteId = "douban_hot",
+                    siteName = "豆瓣热播",
+                    posterUrl = cover,
+                    remarks = epInfo.ifBlank { defaultRemark },
+                    year = "",
+                    area = "",
+                    typeName = typeName,
+                    actors = "",
+                    summary = "",
+                    episodes = emptyList(),
+                    rating = rate,
+                    doubanId = sid
                 )
-            }
-            return out
+            )
+        }
+        return out
+    }
+
+    suspend fun fetchDoubanHotShelves(): List<DoubanHotShelf> = withContext(Dispatchers.IO) {
+        val headers = mapOf("Referer" to "https://movie.douban.com/")
+        val sem = Semaphore(4)
+
+        suspend fun fetchTag(
+            type: String,
+            tag: String,
+            limit: Int,
+            typeName: String,
+            defaultRemark: String
+        ): List<VodItem> = sem.withPermit {
+            val encodedTag = URLEncoder.encode(tag, "UTF-8")
+            val url = "https://movie.douban.com/j/search_subjects?type=$type&tag=$encodedTag&sort=recommend&page_limit=$limit&page_start=0"
+            runCatching {
+                val raw = httpGetText(url, timeoutMs = 5500, maxBytes = 512 * 1024, extraHeaders = headers)
+                parseDoubanSubjects(raw, typeName = typeName, defaultRemark = defaultRemark)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                TvDiagnostics.log("DOUBAN", "$type/$tag hot failed: ${err.message}")
+            }.getOrDefault(emptyList())
         }
 
-        val (tvList, movieList) = coroutineScope {
-            val tvDef = async {
-                runCatching {
-                    parseSubjects(httpGetText(tvUrl, timeoutMs = 5500, maxBytes = 512 * 1024, extraHeaders = headers), isTv = true)
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
-                    TvDiagnostics.log("DOUBAN", "tv hot failed: ${err.message}")
-                }.getOrDefault(emptyList())
-            }
-            val mvDef = async {
-                runCatching {
-                    parseSubjects(httpGetText(movieUrl, timeoutMs = 5500, maxBytes = 512 * 1024, extraHeaders = headers), isTv = false)
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
-                    TvDiagnostics.log("DOUBAN", "movie hot failed: ${err.message}")
-                }.getOrDefault(emptyList())
-            }
-            tvDef.await() to mvDef.await()
-        }
+        return@withContext coroutineScope {
+            val dMovieHot = async { fetchTag("movie", "热门", 16, "电影", "热播电影") }
+            val dTvCn = async { fetchTag("tv", "国产剧", 16, "国产剧", "热播国产剧") }
+            val dTvUs = async { fetchTag("tv", "美剧", 16, "美剧", "热门美剧") }
+            val dTvUk = async { fetchTag("tv", "英剧", 16, "英剧", "精选英剧") }
+            val dTvKr = async { fetchTag("tv", "韩剧", 10, "日韩剧", "热门韩剧") }
+            val dTvJp = async { fetchTag("tv", "日剧", 10, "日韩剧", "口碑日剧") }
+            val dVariety = async { fetchTag("tv", "综艺", 16, "综艺", "热门综艺") }
+            val dAnime = async { fetchTag("tv", "日本动画", 16, "动漫", "热门动漫") }
+            val dDoc = async { fetchTag("tv", "纪录片", 16, "纪录片", "高分纪录片") }
+            val dMovieTop = async { fetchTag("movie", "豆瓣高分", 16, "高分电影", "豆瓣高分") }
 
+            val tvKr = dTvKr.await()
+            val tvJp = dTvJp.await()
+            val krJpMerged = mutableListOf<VodItem>()
+            val krJpSeen = HashSet<String>()
+            val krJpMax = maxOf(tvKr.size, tvJp.size)
+            for (i in 0 until krJpMax) {
+                listOfNotNull(tvKr.getOrNull(i), tvJp.getOrNull(i)).forEach { item ->
+                    val key = normalizeVodTitle(item.title)
+                    if (key.isNotEmpty() && krJpSeen.add(key)) {
+                        krJpMerged.add(item)
+                    }
+                }
+            }
+
+            listOf(
+                DoubanHotShelf("movie_hot", "热播电影", "豆瓣近期热映", 0xFFF59E0B, dMovieHot.await()),
+                DoubanHotShelf("tv_cn", "热播国产剧", "热门华语好剧", 0xFF38BDF8, dTvCn.await()),
+                DoubanHotShelf("tv_us", "高分美剧", "欧美高能剧集", 0xFF818CF8, dTvUs.await()),
+                DoubanHotShelf("tv_uk", "精选英剧", "英伦品质剧作", 0xFFA78BFA, dTvUk.await()),
+                DoubanHotShelf("tv_kr_jp", "日韩热剧", "人气韩剧 · 口碑日剧", 0xFFF472B6, krJpMerged),
+                DoubanHotShelf("variety", "热门综艺", "爆款真人秀与晚会", 0xFF34D399, dVariety.await()),
+                DoubanHotShelf("anime", "热门动漫", "高分番剧推荐", 0xFFFB7185, dAnime.await()),
+                DoubanHotShelf("doc", "豆瓣纪录片", "口碑高分纪实", 0xFF2DD4BF, dDoc.await()),
+                DoubanHotShelf("movie_top", "豆瓣高分电影", "影迷精选必看", 0xFFFBBF24, dMovieTop.await())
+            ).filter { it.items.isNotEmpty() }
+        }
+    }
+
+    suspend fun fetchDoubanHotItems(): List<VodItem> {
+        val shelves = fetchDoubanHotShelves()
         val merged = mutableListOf<VodItem>()
         val seenKeys = HashSet<String>()
-        val maxLen = maxOf(tvList.size, movieList.size)
-        for (i in 0 until maxLen) {
-            listOfNotNull(tvList.getOrNull(i), movieList.getOrNull(i)).forEach { item ->
+        shelves.forEach { shelf ->
+            shelf.items.forEach { item ->
                 val key = normalizeVodTitle(item.title)
                 if (key.isNotEmpty() && seenKeys.add(key)) {
                     merged.add(item)
                 }
             }
         }
-        merged
+        return merged
     }
 
     suspend fun fetchDoubanSubjectDetail(doubanId: String): DoubanSubjectMeta? = withContext(Dispatchers.IO) {

@@ -10,6 +10,7 @@ import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
 import com.opentv.app.model.ChildLockState
 import com.opentv.app.model.DeviceDiagnostics
+import com.opentv.app.model.DoubanHotShelf
 import com.opentv.app.model.FmStation
 import com.opentv.app.model.LiveChannel
 import com.opentv.app.model.LiveSource
@@ -38,6 +39,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +88,7 @@ data class OpenTvUiState(
     val vodCategories: List<VodCategory> = emptyList(),
     val activeVodTypeId: String = "",
     val vodItems: List<VodItem> = emptyList(),
+    val doubanShelves: List<DoubanHotShelf> = emptyList(),
     val doubanHotItems: List<VodItem> = emptyList(),
     val isLoadingDoubanHot: Boolean = false,
     val spotlightVodId: String? = null,
@@ -248,6 +253,25 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             val diag = TvDiagnostics.collectDiagnostics()
             _uiState.update { it.copy(diagnostics = diag) }
+        }
+
+        viewModelScope.launch {
+            playerController.state
+                .map { it.isPlaying }
+                .distinctUntilChanged()
+                .collect { playing ->
+                    val st = _uiState.value
+                    if (
+                        playing &&
+                        st.showOsd &&
+                        !st.showLiveDrawer &&
+                        !st.showLiveMenu &&
+                        st.activeVodPanel == VodPlayerPanel.NONE &&
+                        osdHideJob?.isActive != true
+                    ) {
+                        revealOsd(2500L)
+                    }
+                }
         }
 
         syncLiveChannels(silent = true)
@@ -430,8 +454,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showOsd = true) }
         osdHideJob = viewModelScope.launch {
             delay(durationMs)
+            if (playerController.state.value.isBuffering) {
+                playerController.state.first { !it.isBuffering }
+                delay(1200L)
+            }
             val st = _uiState.value
-
             val paused = !playerController.state.value.isPlaying
             if (!paused && !st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
                 _uiState.update { it.copy(showOsd = false, isVodToolbarFocused = false, isLiveToolbarFocused = false) }
@@ -1299,10 +1326,21 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun loadDoubanHot() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingDoubanHot = true) }
-            val items = repo.fetchDoubanHotItems()
+            val shelves = repo.fetchDoubanHotShelves()
+            val merged = mutableListOf<VodItem>()
+            val seen = HashSet<String>()
+            shelves.forEach { shelf ->
+                shelf.items.forEach { item ->
+                    val key = OpenTvRepository.normalizeVodTitle(item.title)
+                    if (key.isNotEmpty() && seen.add(key)) {
+                        merged.add(item)
+                    }
+                }
+            }
             _uiState.update { st ->
                 st.copy(
-                    doubanHotItems = items.ifEmpty { st.doubanHotItems },
+                    doubanShelves = shelves.ifEmpty { st.doubanShelves },
+                    doubanHotItems = merged.ifEmpty { st.doubanHotItems },
                     isLoadingDoubanHot = false
                 )
             }
@@ -1498,12 +1536,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             0L
         }
 
+        osdHideJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedVodItem = item,
                 activeVodEpisodeIdx = safeIdx,
                 isFullscreenVod = true,
                 isFullscreenLive = false,
+                showOsd = false,
                 isVodToolbarFocused = false,
                 activeVodPanel = VodPlayerPanel.NONE,
                 subtitleSearchQuery = item.title,
@@ -1544,7 +1584,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             showToast("已为您从上次观看位置 %02d:%02d 继续播放".format(mins, secs))
         }
         startVodProgressSaver()
-        revealOsd(4200L)
     }
 
     fun resumeVodFromHistory(record: VodWatchRecord) {
@@ -1706,11 +1745,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val ep = variant.episodes[targetEpIdx]
         backExitGuard.reset()
         loadedLiveUrl = null
+        osdHideJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedVodItem = variant,
                 activeVodEpisodeIdx = targetEpIdx,
                 activeVodPanel = VodPlayerPanel.NONE,
+                showOsd = false,
                 isVodToolbarFocused = false
             )
         }
@@ -1727,13 +1768,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         showToast("已切至「${variant.siteName}」继续播放")
         startVodProgressSaver()
-        revealOsd(4200L)
     }
 
     fun closeVodPanel() {
-        backExitGuard.reset()
-        _uiState.update { it.copy(activeVodPanel = VodPlayerPanel.NONE, isVodToolbarFocused = false) }
-        revealOsd(3200L)
+        _uiState.update { it.copy(activeVodPanel = VodPlayerPanel.NONE) }
+        hideOsd()
     }
 
     fun openVodEpisodeDrawer() = openVodPanel(VodPlayerPanel.EPISODES)
@@ -1878,12 +1917,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val next = _uiState.value.settings.aspectMode.next()
         updateSettings(_uiState.value.settings.copy(aspectMode = next))
         if (_uiState.value.isFullscreenVod) {
-            val shortLabel = when (next) {
-                AspectMode.CONTAIN -> "适应"
-                AspectMode.COVER -> "满屏"
-                AspectMode.STRETCH_16_9 -> "16:9"
-            }
-            showVodQuickFeedback(VodFeedbackKind.ASPECT, shortLabel)
+            showVodQuickFeedback(VodFeedbackKind.ASPECT, next.shortLabel)
         } else {
             showToast("画面比例：${next.label}")
         }
