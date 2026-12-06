@@ -157,6 +157,7 @@ data class OpenTvUiState(
     val childLock: ChildLockState = ChildLockState(),
     val showChildLockModal: Boolean = false,
     val showExitConfirmDialog: Boolean = false,
+    val showUpdateDialog: Boolean = false,
     val updateInfo: UpdateInfo? = null,
     val checkingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
@@ -520,7 +521,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isVodSourcePickerOpen = false,
                 isFmSearchOpen = false,
                 showChildLockModal = false,
-                showExitConfirmDialog = false
+                showExitConfirmDialog = false,
+                showUpdateDialog = false
             )
         }
         if (tab == NavTab.VOD || tab == NavTab.FAVORITES) {
@@ -2863,7 +2865,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 childLock = it.childLock.copy(isLocked = true, lockDeadlineMs = null),
                 showChildLockModal = false,
-                showExitConfirmDialog = false
+                showExitConfirmDialog = false,
+                showUpdateDialog = false
             )
         }
     }
@@ -2877,25 +2880,33 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         return false
     }
 
+    fun dismissUpdateDialog() {
+        val downloading = _uiState.value.isDownloadingUpdate
+        _uiState.update { it.copy(showUpdateDialog = false) }
+        if (downloading) {
+            showToast("正在后台下载更新，完成后将自动拉起安装")
+        }
+    }
+
     fun checkForUpdate(silent: Boolean = false) {
         if (_uiState.value.checkingUpdate) return
         viewModelScope.launch {
             _uiState.update { it.copy(checkingUpdate = true) }
             val info = repo.checkForUpdate()
+            val canOfferPopup = info.hasUpdate && info.downloadUrl.isNotBlank()
             _uiState.update {
                 val resetPath = if (it.updateInfo?.latestVersion != info.latestVersion) null else it.downloadedApkPath
                 it.copy(
                     updateInfo = info,
                     checkingUpdate = false,
-                    downloadedApkPath = resetPath
+                    downloadedApkPath = resetPath,
+                    showUpdateDialog = if (canOfferPopup && !it.childLock.isLocked) true else it.showUpdateDialog
                 )
             }
-            if (!silent) {
+            if (!silent && !canOfferPopup) {
                 showToast(
                     if (info.hasUpdate) "发现新版本 OpenTV v${info.latestVersion}" else "当前已是最新版本 v${info.currentVersion}"
                 )
-            } else if (info.hasUpdate) {
-                showToast("发现新版本 OpenTV v${info.latestVersion}，可在系统设置一键下载安装")
             }
         }
     }
@@ -2983,6 +2994,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         if (st.childLock.isLocked ||
             st.showChildLockModal ||
             st.showExitConfirmDialog ||
+            st.showUpdateDialog ||
             pState.errorMessage != null ||
             st.isTopNavFocused ||
             st.isLiveSearchOpen ||
@@ -3174,6 +3186,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (st.showExitConfirmDialog) {
             _uiState.update { it.copy(showExitConfirmDialog = false) }
+            return true
+        }
+        if (st.showUpdateDialog) {
+            dismissUpdateDialog()
             return true
         }
         if (_unifiedSearchState.value.isOpen) {

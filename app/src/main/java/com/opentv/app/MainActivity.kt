@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 st.childLock.isLocked ||
                     st.showChildLockModal ||
                     st.showExitConfirmDialog ||
+                    st.showUpdateDialog ||
                     pState.errorMessage != null
             if (!hasOverlayBlockingShortcuts) {
                 if (st.isFullscreenLive && !st.showLiveDrawer && !st.showLiveMenu && !st.isLiveToolbarFocused) {

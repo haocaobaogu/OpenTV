@@ -366,6 +366,17 @@ fun OpenTvApp(
                 }
             }
 
+            if (uiState.showUpdateDialog && uiState.updateInfo?.hasUpdate == true && !uiState.childLock.isLocked) {
+                UpdatePromptDialog(
+                    uiState = uiState,
+                    onDownloadOrInstall = { viewModel.downloadAndInstallUpdate(onInstallApk) },
+                    onDismiss = { viewModel.dismissUpdateDialog() },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(25f)
+                )
+            }
+
             HoldFavoriteRingOverlay(
                 hudStateFlow = viewModel.holdFavoriteHud,
                 modifier = Modifier
@@ -7268,6 +7279,263 @@ private fun ExitConfirmDialog(
                             text = "退出应用",
                             color = if (isFocused) Color.White else Color(0xCCFFFFFF),
                             fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatePromptDialog(
+    uiState: OpenTvUiState,
+    onDownloadOrInstall: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val upd = uiState.updateInfo ?: return
+    val installFocus = remember { FocusRequester() }
+    val enterAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(upd.latestVersion) {
+        withFrameNanos { }
+        runCatching { installFocus.requestFocus() }
+        withContext(TvMotionScale) {
+            enterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    val a = enterAnim.value.coerceIn(0f, 1f)
+    val isFailed = uiState.updateDownloadText.contains("失败")
+    val isReadyToInstall = !uiState.isDownloadingUpdate && !uiState.downloadedApkPath.isNullOrBlank()
+    val primaryLabel = when {
+        uiState.isDownloadingUpdate -> "下载中 ${uiState.updateDownloadPercent}%"
+        isReadyToInstall -> "立即安装 v${upd.latestVersion}"
+        isFailed -> "重新下载并安装"
+        else -> "立即下载并安装"
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xE004070F).copy(alpha = 0.88f * a))
+            .clickable(enabled = false) { },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(620.dp)
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(0x2E38BDF8),
+                        0.55f to Color(0x1434D399),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .width(520.dp)
+                .graphicsLayer {
+                    val s = 0.94f + 0.06f * a
+                    scaleX = s
+                    scaleY = s
+                    alpha = a
+                }
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xF60F172A),
+                        1.0f to Color(0xFC070B14)
+                    )
+                )
+                .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(28.dp))
+                .padding(horizontal = 32.dp, vertical = 28.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0B1222))
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFF38BDF8), Color(0xFF34D399))
+                        ),
+                        shape = CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                text = "发现 OpenTV 新版本",
+                color = Color.White,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x1838BDF8))
+                    .border(1.dp, Color(0x3838BDF8), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "v${upd.currentVersion}",
+                    color = TvTextSecondary,
+                    fontSize = 12.5.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "→",
+                    color = TvAccentBlue,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "v${upd.latestVersion}",
+                    color = Color(0xFF34D399),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            if (upd.releaseNotes.isNotBlank()) {
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp, max = 140.dp)
+                        .clip(Shape16)
+                        .background(Color(0x12FFFFFF))
+                        .border(1.dp, Color(0x1EFFFFFF), Shape16)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = upd.releaseNotes,
+                        color = Color(0xD8FFFFFF),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+            }
+
+            if (uiState.isDownloadingUpdate || uiState.updateDownloadPercent > 0 || isFailed || isReadyToInstall) {
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.updateDownloadText.ifBlank {
+                            if (isReadyToInstall) "v${upd.latestVersion} 安装包已就绪，点击下方按钮立即安装" else ""
+                        },
+                        color = when {
+                            isFailed -> Color(0xFFFCA5A5)
+                            isReadyToInstall -> Color(0xFF34D399)
+                            else -> TvAccentBlue
+                        },
+                        fontSize = 12.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (uiState.isDownloadingUpdate || isReadyToInstall) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(Shape10)
+                                .background(Color(0x22FFFFFF))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth((uiState.updateDownloadPercent / 100f).coerceIn(0.04f, 1f))
+                                    .clip(Shape10)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color(0xFF38BDF8), Color(0xFF34D399))
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TvFocusCard(
+                    onClick = { if (!uiState.isDownloadingUpdate) onDownloadOrInstall() },
+                    shape = CircleShape,
+                    containerColor = Color(0xFF0EA5E9),
+                    focusedColor = Color.White,
+                    focusScale = 1.04f,
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(48.dp)
+                        .focusRequester(installFocus)
+                ) { isFocused ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(
+                            text = primaryLabel,
+                            color = if (isFocused) TvBgDeep else Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                TvFocusCard(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    containerColor = Color(0x18FFFFFF),
+                    focusedColor = Color(0xFF334155),
+                    focusScale = 1.04f,
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .height(48.dp)
+                ) { isFocused ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(
+                            text = if (uiState.isDownloadingUpdate) "后台下载" else "稍后再说",
+                            color = if (isFocused) Color.White else Color(0xCCFFFFFF),
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )

@@ -53,6 +53,7 @@ object TvKeyRouter {
         val blocked = st.childLock.isLocked ||
             st.showChildLockModal ||
             st.showExitConfirmDialog ||
+            st.showUpdateDialog ||
             hasPlaybackError
         if (blocked) return TvKeyAction.PassThrough
 
