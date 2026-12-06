@@ -91,7 +91,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           REPO="${{ github.repository }}"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          NOTES="OpenTV ${TAG}：1）点播详情页交互与排版精简：去除右下角冗余线路提示、重复进度栏与冗余画质胶囊，将「继续播放 / 立即播放」与「收藏」放回主流影视 Hero 下方主位，并优化上下视觉留白消除底部空洞；2）点击点播历史记录默认进入详情/选源界面，点击下方片源卡片即可直接切源起播并续播；3）移除选源卡片中的「推荐」标签，仅展示客观探测分辨率、码率、编码与延迟数据；4）拆分直播与点播画面比例配置（独立持久化，点播 21:9 等比例切换不再影响直播频道）；5）移除视频加载动画中网速右侧的点状波形。"
+          NOTES="OpenTV ${TAG}：修复检查更新核心 Bug——原 TvDiagnostics.APP_VERSION 被写死为 1.1.8，导致安装新版后应用内版本号仍显示 1.1.8 且反复提示更新；现已改为自动读取 Gradle BuildConfig.VERSION_NAME（单一版本号真相源），并在检测到新版本时清理旧版安装包缓存路径。"
           cat > dist-apk/version.json <<EOF
           {
             "version": "${VERSION}",

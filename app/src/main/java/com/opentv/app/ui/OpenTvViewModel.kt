@@ -2499,7 +2499,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(checkingUpdate = true) }
             val info = repo.checkForUpdate()
-            _uiState.update { it.copy(updateInfo = info, checkingUpdate = false) }
+            _uiState.update {
+                val resetPath = if (it.updateInfo?.latestVersion != info.latestVersion) null else it.downloadedApkPath
+                it.copy(
+                    updateInfo = info,
+                    checkingUpdate = false,
+                    downloadedApkPath = resetPath
+                )
+            }
             if (!silent) {
                 showToast(
                     if (info.hasUpdate) "发现新版本 OpenTV v${info.latestVersion}" else "当前已是最新版本 v${info.currentVersion}"

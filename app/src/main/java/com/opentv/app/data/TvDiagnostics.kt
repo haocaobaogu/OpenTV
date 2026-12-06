@@ -2,6 +2,7 @@ package com.opentv.app.data
 
 import android.media.MediaCodecList
 import android.os.Build
+import com.opentv.app.BuildConfig
 import com.opentv.app.model.CodecCapability
 import com.opentv.app.model.DeviceDiagnostics
 import org.json.JSONArray
@@ -22,7 +23,8 @@ import java.util.concurrent.Executors
 
 object TvDiagnostics {
 
-    const val APP_VERSION = "1.1.8"
+    val APP_VERSION: String
+        get() = BuildConfig.VERSION_NAME
     private const val PREFERRED_PORT = 28765
 
     private val logRing = ConcurrentLinkedDeque<String>()
