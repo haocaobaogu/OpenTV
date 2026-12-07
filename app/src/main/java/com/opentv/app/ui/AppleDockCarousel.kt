@@ -162,12 +162,6 @@ fun <T> AppleDockCarousel(
     val n = items.size
     val safeInitial = selectedIndex.coerceIn(0, n - 1)
 
-    var targetSlot by remember(n) { mutableIntStateOf(safeInitial) }
-    val focusPos = remember(n) { Animatable(safeInitial.toFloat()) }
-    val cameraPos = remember(n) { Animatable(0f) }
-    var targetCamera by remember(n) { mutableFloatStateOf(0f) }
-    var lastSettledIndex by remember(n) { mutableIntStateOf(-1) }
-    var lastListKey by remember(n) { mutableStateOf(itemKey(items.first())) }
     var isDockFocused by remember { mutableStateOf(false) }
     val focusAnim = remember { Animatable(0f) }
 
@@ -207,6 +201,14 @@ fun <T> AppleDockCarousel(
             else ((containerWidthPx - startPadPx * 2f + spacingPx) / stridePx).coerceAtLeast(1f)
         }
 
+        val initialCam = computeNaturalCameraTarget(safeInitial, 0f, n, visibleSlots)
+        var targetSlot by remember(n) { mutableIntStateOf(safeInitial) }
+        val focusPos = remember(n) { Animatable(safeInitial.toFloat()) }
+        val cameraPos = remember(n) { Animatable(initialCam) }
+        var targetCamera by remember(n) { mutableFloatStateOf(initialCam) }
+        var lastSettledIndex by remember(n) { mutableIntStateOf(-1) }
+        var lastListKey by remember(n) { mutableStateOf(itemKey(items.first())) }
+
         // Sync external selection/category changes without forcing left-slot pinning
         val firstKey = itemKey(items.first())
         LaunchedEffect(n, selectedIndex, firstKey, visibleSlots) {
@@ -222,15 +224,18 @@ fun <T> AppleDockCarousel(
                 cameraPos.snapTo(nextCam)
                 return@LaunchedEffect
             }
-            if (safeTarget == lastSettledIndex) {
-                return@LaunchedEffect
-            }
-            if (targetSlot != safeTarget) {
+            if (safeTarget != lastSettledIndex && targetSlot != safeTarget) {
                 targetSlot = safeTarget
                 val nextCam = computeNaturalCameraTarget(safeTarget, targetCamera, n, visibleSlots)
                 targetCamera = nextCam
                 launch(TvMotionScale) { focusPos.animateTo(safeTarget.toFloat(), AppleDockSpring) }
                 launch(TvMotionScale) { cameraPos.animateTo(nextCam, AppleDockSpring) }
+            } else {
+                val ensuredCam = computeNaturalCameraTarget(targetSlot, targetCamera, n, visibleSlots)
+                if (abs(ensuredCam - targetCamera) > 0.001f) {
+                    targetCamera = ensuredCam
+                    cameraPos.snapTo(ensuredCam)
+                }
             }
         }
 

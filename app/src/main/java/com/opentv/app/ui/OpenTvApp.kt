@@ -110,6 +110,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -1443,6 +1444,35 @@ private fun liveCategoryTint(category: String): Color {
     }
 }
 
+internal fun buildLiveLobbyVisibleChannels(
+    channels: List<LiveChannel>,
+    favoriteIds: Set<String>,
+    searchQuery: String,
+    pinnedChannelId: String?,
+    maxCurated: Int = 16
+): List<LiveChannel> {
+    val trimmedQuery = searchQuery.trim()
+    if (trimmedQuery.isNotBlank()) {
+        return channels.filter { ch ->
+            ch.name.contains(trimmedQuery, ignoreCase = true) ||
+                ch.category.contains(trimmedQuery, ignoreCase = true) ||
+                String.format("%03d", ch.number).contains(trimmedQuery)
+        }
+    }
+    val favs = channels.filter { it.id in favoriteIds }
+    val curated = (favs + channels).distinctBy { it.id }.take(maxCurated)
+    val pinned = if (!pinnedChannelId.isNullOrBlank() && curated.none { it.id == pinnedChannelId }) {
+        channels.find { it.id == pinnedChannelId }
+    } else {
+        null
+    }
+    return if (pinned != null) {
+        listOf(pinned) + curated.take((maxCurated - 1).coerceAtLeast(0))
+    } else {
+        curated
+    }
+}
+
 @Composable
 private fun LiveLobbyScreen(
     uiState: OpenTvUiState,
@@ -1450,17 +1480,46 @@ private fun LiveLobbyScreen(
     viewModel: OpenTvViewModel
 ) {
     val liveSearchQuery = uiState.liveSearchQuery.trim()
-    val visibleChannels = remember(uiState.channels, uiState.favoriteChannelIds, liveSearchQuery) {
+    val curatedChannels = remember(uiState.channels, uiState.favoriteChannelIds) {
+        val favs = uiState.channels.filter { it.id in uiState.favoriteChannelIds }
+        (favs + uiState.channels).distinctBy { it.id }.take(16)
+    }
+    var lastPinnedChannelId by remember { mutableStateOf<String?>(null) }
+    val currentLiveId = uiState.previewLiveChannelId ?: uiState.activeLiveChannel?.id
+    val effectivePinnedId = remember(
+        currentLiveId,
+        lastPinnedChannelId,
+        uiState.channels,
+        curatedChannels,
+        liveSearchQuery
+    ) {
         if (liveSearchQuery.isNotBlank()) {
-            uiState.channels.filter { ch ->
-                ch.name.contains(liveSearchQuery, ignoreCase = true) ||
-                    ch.category.contains(liveSearchQuery, ignoreCase = true) ||
-                    String.format("%03d", ch.number).contains(liveSearchQuery)
-            }
+            null
         } else {
-            val favs = uiState.channels.filter { it.id in uiState.favoriteChannelIds }
-            (favs + uiState.channels).distinctBy { it.id }.take(16)
+            val isNonCurated: (String?) -> Boolean = { id ->
+                !id.isNullOrBlank() &&
+                    uiState.channels.any { it.id == id } &&
+                    curatedChannels.none { it.id == id }
+            }
+            when {
+                isNonCurated(currentLiveId) -> currentLiveId
+                isNonCurated(lastPinnedChannelId) -> lastPinnedChannelId
+                else -> null
+            }
         }
+    }
+    SideEffect {
+        if (lastPinnedChannelId != effectivePinnedId) {
+            lastPinnedChannelId = effectivePinnedId
+        }
+    }
+    val visibleChannels = remember(uiState.channels, uiState.favoriteChannelIds, liveSearchQuery, effectivePinnedId) {
+        buildLiveLobbyVisibleChannels(
+            channels = uiState.channels,
+            favoriteIds = uiState.favoriteChannelIds,
+            searchQuery = liveSearchQuery,
+            pinnedChannelId = effectivePinnedId
+        )
     }
     val heroChannel = remember(uiState.channels, uiState.previewLiveChannelId, uiState.activeLiveChannel) {
         uiState.channels.find { it.id == uiState.previewLiveChannelId }

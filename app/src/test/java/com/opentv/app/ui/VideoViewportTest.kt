@@ -2,7 +2,9 @@ package com.opentv.app.ui
 
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.LiveChannel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoViewportTest {
@@ -93,5 +95,82 @@ class VideoViewportTest {
         assertEquals(AspectMode.CONTAIN, AspectMode.COVER.nextForLive())
         assertEquals(AspectMode.CONTAIN, AspectMode.CINEMA_21_9.nextForLive())
         assertEquals(4, AspectMode.entries.size)
+    }
+
+    @Test
+    fun `natural carousel camera places offscreen initial active slot inside visible viewport`() {
+        val visibleSlots = 4.5f
+        val cam = computeNaturalCameraTarget(
+            targetSlot = 8,
+            currentCam = 0f,
+            itemCount = 16,
+            visibleSlots = visibleSlots
+        )
+        assertTrue("Camera $cam should bring slot 8 into viewport", 8f >= cam && 8f <= cam + visibleSlots - 1f + 0.001f)
+        assertEquals(4.5f, cam, 0.001f)
+    }
+
+    @Test
+    fun `live lobby dock keeps curated order when active channel is already in top 16`() {
+        val channels = (1..25).map { idx ->
+            LiveChannel(
+                id = "ch-$idx",
+                name = "Channel $idx",
+                category = "央视",
+                routes = listOf("http://example.com/$idx.m3u8"),
+                number = idx
+            )
+        }
+        val visible = buildLiveLobbyVisibleChannels(
+            channels = channels,
+            favoriteIds = emptySet(),
+            searchQuery = "",
+            pinnedChannelId = "ch-10"
+        )
+        assertEquals(16, visible.size)
+        assertEquals((1..16).map { "ch-$it" }, visible.map { it.id })
+    }
+
+    @Test
+    fun `live lobby dock pins non-curated active channel at front without duplicates`() {
+        val channels = (1..25).map { idx ->
+            LiveChannel(
+                id = "ch-$idx",
+                name = "Channel $idx",
+                category = "央视",
+                routes = listOf("http://example.com/$idx.m3u8"),
+                number = idx
+            )
+        }
+        val visible = buildLiveLobbyVisibleChannels(
+            channels = channels,
+            favoriteIds = setOf("ch-20"),
+            searchQuery = "",
+            pinnedChannelId = "ch-25"
+        )
+        assertEquals(16, visible.size)
+        assertEquals("ch-25", visible.first().id)
+        assertEquals("ch-20", visible[1].id)
+        assertEquals(16, visible.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun `live lobby search ignores pinned channel and returns matching channels`() {
+        val channels = (1..25).map { idx ->
+            LiveChannel(
+                id = "ch-$idx",
+                name = "Channel $idx",
+                category = "央视",
+                routes = listOf("http://example.com/$idx.m3u8"),
+                number = idx
+            )
+        }
+        val visible = buildLiveLobbyVisibleChannels(
+            channels = channels,
+            favoriteIds = emptySet(),
+            searchQuery = "24",
+            pinnedChannelId = "ch-25"
+        )
+        assertEquals(listOf("ch-24"), visible.map { it.id })
     }
 }
