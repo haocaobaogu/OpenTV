@@ -116,6 +116,19 @@ WEISHI_CANONICAL: list[str] = [
     "甘肃卫视", "海南卫视", "旅游卫视", "凤凰卫视中文台", "凤凰卫视资讯台",
 ]
 
+LIVE_LOGO_BASE = "https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/"
+
+def resolve_channel_logo_url(canon_name: str, upstream_logo: str = "") -> str:
+    """Resolve a fast, consistent PNG channel logo URL for curated CCTV/卫视 channels."""
+    if canon_name.startswith("CCTV-"):
+        short_key = canon_name.split(" ", 1)[0].replace("-", "")
+        return LIVE_LOGO_BASE + urllib.parse.quote(f"{short_key}.png", safe="")
+    if canon_name in WEISHI_CANONICAL:
+        return LIVE_LOGO_BASE + urllib.parse.quote(f"{canon_name}.png", safe="")
+    if upstream_logo.startswith(("http://", "https://")):
+        return upstream_logo
+    return ""
+
 SSL_CTX = ssl.create_default_context()
 SSL_CTX.check_hostname = False
 SSL_CTX.verify_mode = ssl.CERT_NONE
@@ -756,26 +769,30 @@ def normalize_cn_channel(raw_name: str, raw_group: str) -> tuple[str, str] | Non
     return None
 
 
-def parse_live_playlist(text: str) -> list[tuple[str, str, str]]:
-    """Returns list of (raw_name, raw_group, url)."""
-    out: list[tuple[str, str, str]] = []
+def parse_live_playlist(text: str) -> list[tuple[str, str, str, str]]:
+    """Returns list of (raw_name, raw_group, url, logo_url)."""
+    out: list[tuple[str, str, str, str]] = []
     lines = text.replace("\r", "").split("\n")
     if "#EXTINF" in text.upper():
         cur_name = ""
         cur_group = ""
+        cur_logo = ""
         for ln in lines:
             s = ln.strip()
             if not s:
                 continue
             if s.upper().startswith("#EXTINF"):
                 gm = re.search(r'group-title="([^"]*)"', s, re.I)
+                lm = re.search(r'tvg-logo="([^"]*)"', s, re.I)
                 cur_group = gm.group(1).strip() if gm else ""
+                cur_logo = lm.group(1).strip() if lm else ""
                 cur_name = s.rsplit(",", 1)[-1].strip() if "," in s else ""
             elif not s.startswith("#") and s.startswith(("http://", "https://")):
                 u = s.split("$", 1)[0].strip()
                 if cur_name and u:
-                    out.append((cur_name, cur_group, u))
+                    out.append((cur_name, cur_group, u, cur_logo))
                 cur_name = ""
+                cur_logo = ""
     else:
         cur_group = ""
         for ln in lines:
@@ -791,7 +808,7 @@ def parse_live_playlist(text: str) -> list[tuple[str, str, str]]:
                 for part in rest.split("#"):
                     u = part.split("$", 1)[0].strip()
                     if nm and u.startswith(("http://", "https://")):
-                        out.append((nm, cur_group, u))
+                        out.append((nm, cur_group, u, ""))
     return out
 
 
@@ -1019,7 +1036,7 @@ def run_live_probe(
             continue
         entries = parse_live_playlist(raw_txt)
         kept = 0
-        for raw_name, raw_group, url in entries:
+        for raw_name, raw_group, url, raw_logo in entries:
             if ipv4_only and "//[" in url:
                 continue
             if "/audio/" in url.lower() or is_ad_live_relay(url):
@@ -1028,7 +1045,9 @@ def run_live_probe(
             if not norm:
                 continue
             canon_name, canon_group = norm
-            bucket = channel_pool.setdefault(canon_name, {"name": canon_name, "group": canon_group, "urls": []})
+            bucket = channel_pool.setdefault(canon_name, {"name": canon_name, "group": canon_group, "logo": "", "urls": []})
+            if raw_logo and not bucket["logo"]:
+                bucket["logo"] = raw_logo
             if url not in bucket["urls"] and len(bucket["urls"]) < max_cand_per_ch:
                 bucket["urls"].append(url)
                 kept += 1
@@ -1082,6 +1101,7 @@ def run_live_probe(
             {
                 "name": ch_name,
                 "group": routes[0]["group"],
+                "logo": resolve_channel_logo_url(ch_name, channel_pool[ch_name].get("logo", "")),
                 "routes": routes,
             }
         )
@@ -1102,8 +1122,10 @@ def write_live_m3u(curated_channels: list[dict[str, Any]], now_bj: str) -> int:
     ]
     route_count = 0
     for ch in curated_channels:
+        logo_url = ch.get("logo") or resolve_channel_logo_url(ch["name"])
+        logo_attr = f' tvg-logo="{logo_url}"' if logo_url else ""
         for r in ch["routes"]:
-            lines.append(f'#EXTINF:-1 tvg-name="{ch["name"]}" group-title="{ch["group"]}",{ch["name"]}')
+            lines.append(f'#EXTINF:-1 tvg-name="{ch["name"]}"{logo_attr} group-title="{ch["group"]}",{ch["name"]}')
             lines.append(r["url"])
             route_count += 1
     LIVE_M3U_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
