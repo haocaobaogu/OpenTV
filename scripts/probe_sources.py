@@ -795,6 +795,53 @@ def parse_live_playlist(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
+AD_LIVE_RELAY_PREFIXES = (
+    "74.91.26.",
+    "63.141.230.",
+    "107.150.50.",
+    "107.150.60.",
+    "192.187.115.",
+    "198.204.228.",
+    "198.204.240.",
+    "204.12.221.",
+    "204.12.241.",
+    "69.30.245.",
+    "38.75.136.",
+)
+AD_LIVE_RELAY_URL_RE = re.compile(
+    r"(/gslb/(?:zbdq|dsdq)|(?:^|[?&])(?:from|a)=zbdq|/live/cctv\d+md\.m3u8|/applive/.*(?:[?&]a=zbdq|[?&]u=\d+\.\d+\.\d+\.\d+))",
+    re.IGNORECASE,
+)
+
+
+def is_ad_live_relay(
+    raw_url: str,
+    final_url: str = "",
+    server_hdr: str = "",
+    playlist_text: str = "",
+) -> bool:
+    """Detects zbdq/dsdq ad-injecting re-encode relays by entry URL, 302 destination, server header & M3U8 template."""
+    for u in (raw_url, final_url):
+        if not u:
+            continue
+        if AD_LIVE_RELAY_URL_RE.search(u):
+            return True
+        if re.search(r"[?&]jsbt=\d+", u, re.I) and re.search(r"[?&]jsbk=[0-9a-f]{12,}", u, re.I):
+            return True
+        try:
+            host = (urllib.parse.urlparse(u).hostname or "").lower()
+        except Exception:
+            host = ""
+        if host and any(host.startswith(p) for p in AD_LIVE_RELAY_PREFIXES):
+            return True
+    if "openresty" in (server_hdr or "").lower() and playlist_text:
+        seg_matches = re.findall(r"segment_\d+\.ts", playlist_text)
+        fixed_10s = len(re.findall(r"#EXTINF:10\.000000\s*,", playlist_text))
+        if len(seg_matches) in (2, 3, 4) and fixed_10s >= 2:
+            return True
+    return False
+
+
 def probe_live_stream(
     url: str,
     timeout_sec: float,
@@ -810,11 +857,16 @@ def probe_live_stream(
             if status >= 400:
                 return {"ok": False}
             final_url = resp.geturl() or url
+            server_hdr = resp.headers.get("Server") or ""
+            if is_ad_live_relay(url, final_url, server_hdr):
+                return {"ok": False}
             ct = (resp.headers.get("Content-Type") or "").lower()
             is_hls = ".m3u8" in final_url.lower() or "mpegurl" in ct
             if is_hls:
                 pl_raw = resp.read(524_288).decode("utf-8", errors="replace")
                 if "#EXTM3U" not in pl_raw:
+                    return {"ok": False}
+                if is_ad_live_relay(url, final_url, server_hdr, pl_raw):
                     return {"ok": False}
                 # Follow master playlist if needed
                 next_uri = ""
@@ -970,7 +1022,7 @@ def run_live_probe(
         for raw_name, raw_group, url in entries:
             if ipv4_only and "//[" in url:
                 continue
-            if "/audio/" in url.lower():
+            if "/audio/" in url.lower() or is_ad_live_relay(url):
                 continue
             norm = normalize_cn_channel(raw_name, raw_group)
             if not norm:
