@@ -75,8 +75,8 @@ object TvKeyRouter {
             if (!st.showLiveDrawer && !st.showLiveMenu) {
                 digitFromKeyCode(keyCode)?.let { return TvKeyAction.PushLiveDigit(it) }
                 return when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> TvKeyAction.ZapLiveChannel(-1)
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> TvKeyAction.ZapLiveChannel(1)
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> TvKeyAction.ZapLiveChannel(1)
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> TvKeyAction.ZapLiveChannel(-1)
                     KeyEvent.KEYCODE_DPAD_LEFT -> TvKeyAction.SwitchLiveRoute(-1)
                     KeyEvent.KEYCODE_DPAD_RIGHT -> TvKeyAction.SwitchLiveRoute(1)
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> TvKeyAction.CommitLiveDigitsOrDrawer

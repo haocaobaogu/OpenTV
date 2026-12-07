@@ -117,6 +117,7 @@
     "maxRoutesPerChannel": 4,
     "minSpeedKbps": 900,
     "maxTtfbMs": 3800,
-    "maxCandidateRoutesPerChannel": 12
+    "maxDownloadRatio": 0.75,
+    "maxCandidateRoutesPerChannel": 20
   }
 }

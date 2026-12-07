@@ -81,7 +81,7 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(10_000, 30_000, 500, 1_500)
+        .setBufferDurationsMs(15_000, 45_000, 1_500, 3_000)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -204,7 +204,8 @@ class TvPlayerController(
     context: Context,
     private val onStreamFatalError: (String) -> Unit,
     private val onPlaybackEnded: () -> Unit,
-    private val onStreamReady: () -> Unit = {}
+    private val onStreamReady: () -> Unit = {},
+    private val onFrequentRebuffer: () -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(PlayerUiState())
@@ -301,6 +302,8 @@ class TvPlayerController(
     private var scrubOriginPositionMs: Long? = null
     private var behindLiveRecoveryCount: Int = 0
     private var lastBehindLiveRecoveryMs: Long = 0L
+    private var liveHasRenderedFirstFrame: Boolean = false
+    private val liveRebufferTimestamps = ArrayDeque<Long>()
 
     private fun shouldPreferSoftwareVideo(): Boolean {
         if (currentMode == PlaybackMode.FM) return false
@@ -467,6 +470,20 @@ class TvPlayerController(
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
                         _state.update { it.copy(isBuffering = true, errorMessage = null, playerError = null) }
+                        if (currentMode == PlaybackMode.LIVE && liveHasRenderedFirstFrame) {
+                            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                            while (liveRebufferTimestamps.isNotEmpty() && nowElapsed - liveRebufferTimestamps.first() > 35_000L) {
+                                liveRebufferTimestamps.removeFirst()
+                            }
+                            liveRebufferTimestamps.addLast(nowElapsed)
+                            if (liveRebufferTimestamps.size >= 3) {
+                                liveRebufferTimestamps.clear()
+                                mainHandler.removeCallbacks(stallWatchdog)
+                                TvDiagnostics.log("LIVE", "Frequent rebuffering (3x/35s) — switching route")
+                                onFrequentRebuffer()
+                                return
+                            }
+                        }
                         val timeout = stallTimeoutMs()
                         if (timeout > 0L) {
                             mainHandler.removeCallbacks(stallWatchdog)
@@ -475,6 +492,9 @@ class TvPlayerController(
                     }
                     Player.STATE_READY -> {
                         mainHandler.removeCallbacks(stallWatchdog)
+                        if (currentMode == PlaybackMode.LIVE) {
+                            liveHasRenderedFirstFrame = true
+                        }
                         if (android.os.SystemClock.elapsedRealtime() - lastBehindLiveRecoveryMs > 20_000L) {
                             behindLiveRecoveryCount = 0
                         }
@@ -687,12 +707,16 @@ class TvPlayerController(
 
             override fun onPlayerError(error: PlaybackException) {
                 mainHandler.removeCallbacks(stallWatchdog)
+                val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                if (nowElapsed - lastBehindLiveRecoveryMs > 60_000L) {
+                    behindLiveRecoveryCount = 0
+                }
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
                     currentMode != PlaybackMode.VOD &&
                     behindLiveRecoveryCount < 3
                 ) {
                     behindLiveRecoveryCount += 1
-                    lastBehindLiveRecoveryMs = android.os.SystemClock.elapsedRealtime()
+                    lastBehindLiveRecoveryMs = nowElapsed
                     TvDiagnostics.log(
                         "LIVE",
                         "Behind live window (#$behindLiveRecoveryCount), seeking back to live edge"
@@ -935,6 +959,8 @@ class TvPlayerController(
         lastRenderedFrameCount = -1
         behindLiveRecoveryCount = 0
         lastBehindLiveRecoveryMs = 0L
+        liveHasRenderedFirstFrame = false
+        liveRebufferTimestamps.clear()
         lastPlayRequest = PlayRequest(
             url = url,
             isLive = isLive,
@@ -999,17 +1025,6 @@ class TvPlayerController(
                 val hlsBuilder = MediaItem.Builder()
                     .setUri(resolvedUrl)
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
-                if (mode != PlaybackMode.VOD) {
-                    hlsBuilder.setLiveConfiguration(
-                        MediaItem.LiveConfiguration.Builder()
-                            .setTargetOffsetMs(3_200L)
-                            .setMinOffsetMs(1_500L)
-                            .setMaxOffsetMs(12_000L)
-                            .setMinPlaybackSpeed(0.96f)
-                            .setMaxPlaybackSpeed(1.04f)
-                            .build()
-                    )
-                }
                 val hlsFactory = if (mode == PlaybackMode.VOD) vodHlsMediaSourceFactory else liveHlsMediaSourceFactory
                 hlsFactory.createMediaSource(hlsBuilder.build())
             }

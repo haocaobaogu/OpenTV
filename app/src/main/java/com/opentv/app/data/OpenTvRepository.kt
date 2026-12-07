@@ -707,8 +707,9 @@ class OpenTvRepository(
         private const val GITHUB_REPO = "haocaobaogu/OpenTV"
 
         val GITHUB_UPDATE_PROXY_PREFIXES = listOf(
-            "https://ghfast.top/",
+            "https://hk.gh-proxy.org/",
             "https://gh-proxy.org/",
+            "https://ghfast.top/",
             "https://gh-proxy.com/"
         )
 
@@ -730,7 +731,7 @@ class OpenTvRepository(
         }
 
         const val REMOTE_MANIFEST_URL =
-            "https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
+            "https://hk.gh-proxy.org/https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
 
         const val NIUBIHU_CONFIG_URL =
             "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
@@ -784,22 +785,8 @@ class OpenTvRepository(
             RegexOption.IGNORE_CASE
         )
 
-        private val BLOCKED_LIVE_STREAM_HOSTS = setOf(
-            "74.91.26.218",
-            "198.204.240.250",
-            "69.30.245.50",
-            "63.141.230.178",
-            "107.150.60.122",
-            "204.12.221.218"
-        )
-
         fun isBloatedMvLiveSource(name: String, url: String = ""): Boolean {
             return BLOATED_MV_LIVE_SOURCE_REGEX.containsMatchIn("$name $url")
-        }
-
-        fun isBlockedLiveStreamUrl(url: String): Boolean {
-            val host = runCatching { URL(url.trim()).host.lowercase(Locale.US) }.getOrNull().orEmpty()
-            return host in BLOCKED_LIVE_STREAM_HOSTS
         }
 
         const val DEFAULT_LIVE_SOURCE_ID = "builtin-bestfan-cn-all-status"
@@ -980,7 +967,7 @@ class OpenTvRepository(
 
         fun isCacheStaleForSchedule(cachedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
             if (cachedAtMs <= 0L) return true
-            return cachedAtMs < latestUpstreamSlotMs(nowMs)
+            return (nowMs - cachedAtMs) >= LIVE_CACHE_TTL_MS
         }
     }
 
@@ -1145,7 +1132,7 @@ class OpenTvRepository(
                     val routes = buildList {
                         for (j in 0 until routesArr.length()) {
                             val u = routesArr.optString(j, "")
-                            if (u.isNotBlank() && !isBlockedLiveStreamUrl(u)) add(u)
+                            if (u.isNotBlank()) add(u)
                         }
                     }
                     if (routes.isEmpty()) continue
@@ -1543,7 +1530,7 @@ class OpenTvRepository(
                 buildList {
                     for (i in 0 until arr.length()) {
                         val u = arr.optString(i, "")
-                        if (u.isNotBlank() && !isBlockedLiveStreamUrl(u)) add(u)
+                        if (u.isNotBlank()) add(u)
                     }
                 }
             }.getOrDefault(emptyList())
@@ -2212,7 +2199,7 @@ class OpenTvRepository(
             for (res in orderedResults) {
                 for (entry in res.entries) {
                     val cleanName = cleanChannelName(entry.name)
-                    if (cleanName.isBlank() || entry.url.isBlank() || isBlockedLiveStreamUrl(entry.url)) continue
+                    if (cleanName.isBlank() || entry.url.isBlank()) continue
                     val key = normalizeChannelKey(cleanName)
                     val category = classifyCategory(cleanName, entry.category)
                     val existing = merged[key]
@@ -2399,9 +2386,10 @@ class OpenTvRepository(
     private fun buildGithubMirrors(url: String): List<String> {
         val rawGithubPrefix = "https://raw.githubusercontent.com/"
         val knownProxyPrefixes = listOf(
-            "https://gh.bravetimes.cn/",
+            "https://hk.gh-proxy.org/",
             "https://gh-proxy.org/",
             "https://ghfast.top/",
+            "https://gh.bravetimes.cn/",
             "https://gh-proxy.com/"
         )
         val matchedPrefix = knownProxyPrefixes.firstOrNull { url.startsWith("$it$rawGithubPrefix") }
@@ -2411,15 +2399,17 @@ class OpenTvRepository(
             else -> return listOf(url)
         }
         val rest = rawUrl.removePrefix(rawGithubPrefix)
+        val isOwnHourlySources = rest.startsWith("$GITHUB_REPO/main/sources/")
         val parts = rest.split("/", limit = 4)
-        val jsd = if (parts.size == 4) {
+        val jsd = if (!isOwnHourlySources && parts.size == 4) {
             "https://fastly.jsdelivr.net/gh/${parts[0]}/${parts[1]}@${parts[2]}/${parts[3]}"
         } else null
         return listOfNotNull(
             url.takeIf { matchedPrefix != null },
-            "https://gh.bravetimes.cn/$rawUrl",
+            "https://hk.gh-proxy.org/$rawUrl",
             "https://gh-proxy.org/$rawUrl",
             "https://ghfast.top/$rawUrl",
+            "https://gh.bravetimes.cn/$rawUrl",
             "https://gh-proxy.com/$rawUrl",
             jsd,
             rawUrl

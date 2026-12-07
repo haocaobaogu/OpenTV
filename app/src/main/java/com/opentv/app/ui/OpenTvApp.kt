@@ -5314,7 +5314,7 @@ private fun FullscreenVodPlayer(
 
     LaunchedEffect(item?.id, uiState.activeVodEpisodeIdx) {
         showAdDisclaimer = true
-        delay(8_500L)
+        delay(10_000L)
         showAdDisclaimer = false
     }
 
@@ -5362,41 +5362,57 @@ private fun FullscreenVodPlayer(
         TvFadeOverlay(
             visible = showAdDisclaimer && !panelOpen && playerState.errorMessage == null,
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 36.dp, top = 28.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 34.dp, start = 36.dp, end = 36.dp)
+                .zIndex(18f)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xC8090E1A))
-                    .border(1.dp, Color(0x36FBBF24), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .widthIn(max = 820.dp)
+                    .shadow(18.dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xF02A1A06), Color(0xF0171108), Color(0xF02A1A06))
+                        )
+                    )
+                    .border(1.5.dp, Color(0xD9F59E0B), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 20.dp, vertical = 13.dp)
             ) {
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .width(3.dp)
-                        .height(28.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(TvAccentAmber)
-                )
-                TvShieldLockIcon(
-                    tint = TvAccentAmber,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        .background(Color(0x33F59E0B))
+                        .border(1.dp, Color(0x88FBBF24), CircleShape)
+                ) {
+                    TvShieldLockIcon(
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = "观影安全提示",
-                        color = Color(0xFFFDE68A),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        color = Color(0xFF1A1002),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                     Text(
-                        text = "视频内嵌字幕或弹窗广告均来自第三方片源，切勿轻信博彩、充值或扫码信息",
-                        color = Color(0xE8F1F5F9),
-                        fontSize = 12.sp,
+                        text = "片中内嵌字幕或弹窗广告均来自第三方片源，切勿轻信博彩、充值或扫码信息",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )

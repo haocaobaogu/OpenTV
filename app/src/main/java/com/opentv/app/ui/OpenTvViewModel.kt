@@ -201,7 +201,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         context = application,
         onStreamFatalError = { reason -> handlePlaybackError(reason) },
         onPlaybackEnded = { handlePlaybackEnded() },
-        onStreamReady = { handleStreamReady() }
+        onStreamReady = { handleStreamReady() },
+        onFrequentRebuffer = { handleFrequentLiveRebuffer() }
     )
 
     val playerState: StateFlow<PlayerUiState> = playerController.state
@@ -3283,36 +3284,56 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun failoverToNextLiveRoute(
+        ch: LiveChannel,
+        st: OpenTvUiState,
+        reasonPrefix: String
+    ): Boolean {
+        if (ch.routes.size <= 1) return false
+        if (st.activeLiveRouteIdx in ch.routes.indices) {
+            val badUrl = ch.routes[st.activeLiveRouteIdx]
+            viewModelScope.launch(Dispatchers.IO) {
+                liveRouteRacer.recordFailure(ch.id, badUrl)
+            }
+        }
+        if (failedLiveChannelId != ch.id) {
+            failedLiveChannelId = ch.id
+            failedLiveRouteIndices.clear()
+        }
+        failedLiveRouteIndices.add(st.activeLiveRouteIdx)
+        val nextIdx = (1 until ch.routes.size)
+            .map { (st.activeLiveRouteIdx + it) % ch.routes.size }
+            .firstOrNull { it !in failedLiveRouteIndices }
+            ?: return false
+        if (st.isFullscreenLive) {
+            showToast("$reasonPrefix，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
+            playLiveChannel(ch, nextIdx, keepDrawerOpen = true)
+        } else {
+            previewLiveInLobby(ch, nextIdx)
+        }
+        return true
+    }
+
+    private fun handleFrequentLiveRebuffer() {
+        val st = _uiState.value
+        if (st.activeTab != NavTab.LIVE || !st.settings.autoFailover) return
+        val ch = st.activeLiveChannel ?: return
+        failoverToNextLiveRoute(ch, st, "当前线路卡顿")
+    }
+
     private fun handlePlaybackError(reason: String) {
         val st = _uiState.value
         if (st.activeTab == NavTab.LIVE) {
             val ch = st.activeLiveChannel
+            if (ch != null && st.settings.autoFailover &&
+                failoverToNextLiveRoute(ch, st, "线路 ${st.activeLiveRouteIdx + 1} 不可用")
+            ) {
+                return
+            }
             if (ch != null && st.activeLiveRouteIdx in ch.routes.indices) {
                 val badUrl = ch.routes[st.activeLiveRouteIdx]
                 viewModelScope.launch(Dispatchers.IO) {
                     liveRouteRacer.recordFailure(ch.id, badUrl)
-                }
-            }
-        }
-        if (st.activeTab == NavTab.LIVE && st.settings.autoFailover) {
-            val ch = st.activeLiveChannel
-            if (ch != null && ch.routes.size > 1) {
-                if (failedLiveChannelId != ch.id) {
-                    failedLiveChannelId = ch.id
-                    failedLiveRouteIndices.clear()
-                }
-                failedLiveRouteIndices.add(st.activeLiveRouteIdx)
-                val nextIdx = (1 until ch.routes.size)
-                    .map { (st.activeLiveRouteIdx + it) % ch.routes.size }
-                    .firstOrNull { it !in failedLiveRouteIndices }
-                if (nextIdx != null) {
-                    if (st.isFullscreenLive) {
-                        showToast("线路 ${st.activeLiveRouteIdx + 1} 不可用，自动切至线路 ${nextIdx + 1}/${ch.routes.size}")
-                        playLiveChannel(ch, nextIdx, keepDrawerOpen = true)
-                    } else {
-                        previewLiveInLobby(ch, nextIdx)
-                    }
-                    return
                 }
             }
         }

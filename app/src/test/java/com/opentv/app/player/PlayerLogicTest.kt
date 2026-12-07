@@ -163,10 +163,11 @@ class PlayerLogicTest {
         assertEquals(next0430, OpenTvRepository.nextUpstreamSlotMs(t2000))
 
         assertTrue(OpenTvRepository.isCacheStaleForSchedule(0L, t1000))
-        assertTrue(OpenTvRepository.isCacheStaleForSchedule(t0420, t1000))
+        assertFalse(OpenTvRepository.isCacheStaleForSchedule(t1000 - 5L * 60L * 60L * 1000L, t1000))
+        assertTrue(OpenTvRepository.isCacheStaleForSchedule(t1000 - 6L * 60L * 60L * 1000L, t1000))
         assertFalse(OpenTvRepository.isCacheStaleForSchedule(t0430, t1000))
         assertTrue(OpenTvRepository.isCacheStaleForSchedule(t1000, t2000))
-        assertFalse(OpenTvRepository.isCacheStaleForSchedule(t1630, t2000))
+        assertFalse(OpenTvRepository.isCacheStaleForSchedule(t2000 - 2L * 60L * 60L * 1000L, t2000))
     }
 
     @Test
@@ -239,8 +240,9 @@ class PlayerLogicTest {
     fun `update candidate builder prepends verified proxies with github origin strictly last`() {
         val originManifest = "https://github.com/haocaobaogu/OpenTV/releases/latest/download/version.json"
         val expectedManifest = listOf(
-            "https://ghfast.top/$originManifest",
+            "https://hk.gh-proxy.org/$originManifest",
             "https://gh-proxy.org/$originManifest",
+            "https://ghfast.top/$originManifest",
             "https://gh-proxy.com/$originManifest",
             originManifest
         )
@@ -248,8 +250,9 @@ class PlayerLogicTest {
 
         val originApk = "https://github.com/haocaobaogu/OpenTV/releases/latest/download/OpenTV-release.apk"
         val expectedApk = listOf(
-            "https://ghfast.top/$originApk",
+            "https://hk.gh-proxy.org/$originApk",
             "https://gh-proxy.org/$originApk",
+            "https://ghfast.top/$originApk",
             "https://gh-proxy.com/$originApk",
             originApk
         )

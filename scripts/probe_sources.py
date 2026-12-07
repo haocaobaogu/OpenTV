@@ -795,7 +795,13 @@ def parse_live_playlist(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def probe_live_stream(url: str, timeout_sec: float, min_speed_kbps: int, max_ttfb_ms: int) -> dict[str, Any]:
+def probe_live_stream(
+    url: str,
+    timeout_sec: float,
+    min_speed_kbps: int,
+    max_ttfb_ms: int,
+    max_download_ratio: float = 0.75,
+) -> dict[str, Any]:
     t0 = time.perf_counter()
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Connection": "close"})
     try:
@@ -834,23 +840,57 @@ def probe_live_stream(url: str, timeout_sec: float, min_speed_kbps: int, max_ttf
                         pl_raw = sub_txt
                         final_url = sub_final
 
-                seg_lines = [ln.strip() for ln in pl_raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
-                if not seg_lines:
+                segs: list[tuple[str, float]] = []
+                cur_dur = 0.0
+                for raw_ln in pl_raw.splitlines():
+                    ln = raw_ln.strip()
+                    if not ln:
+                        continue
+                    if ln.startswith("#EXTINF:"):
+                        try:
+                            cur_dur = float(ln[8:].split(",", 1)[0])
+                        except ValueError:
+                            cur_dur = 0.0
+                    elif not ln.startswith("#"):
+                        segs.append((urllib.parse.urljoin(final_url, ln), cur_dur if cur_dur > 0 else 5.0))
+                        cur_dur = 0.0
+                if not segs:
                     return {"ok": False}
-                seg_url = urllib.parse.urljoin(final_url, seg_lines[-1])
-                ok_seg, _, seg_ms, seg_bytes, _ = fetch_url(seg_url, timeout_sec=timeout_sec, max_bytes=393_216, as_bytes=True)
-                if not ok_seg or not isinstance(seg_bytes, (bytes, bytearray)) or len(seg_bytes) < 16_384:
+                # Test last 2 segments sequentially so a single pre-cached edge segment cannot hide slow origin throughput
+                test_segs = segs[-2:] if len(segs) >= 2 else segs[-1:]
+                worst_ratio = 0.0
+                total_seg_bytes = 0
+                total_seg_ms = 0.0
+                last_bytes = b""
+                for su, sd in test_segs:
+                    seg_timeout = min(max(sd * 1.1, 4.5), 7.5)
+                    ok_seg, _, seg_ms, seg_bytes, _ = fetch_url(
+                        su, timeout_sec=seg_timeout, max_bytes=8_000_000, as_bytes=True
+                    )
+                    if not ok_seg or not isinstance(seg_bytes, (bytes, bytearray)) or len(seg_bytes) < 16_384:
+                        return {"ok": False}
+                    ratio_i = (seg_ms / 1000.0) / max(1.0, sd)
+                    if ratio_i > worst_ratio:
+                        worst_ratio = ratio_i
+                    total_seg_bytes += len(seg_bytes)
+                    total_seg_ms += seg_ms
+                    last_bytes = bytes(seg_bytes)
+                ttfb_ms = int(round(((time.perf_counter() - t0) * 1000.0) - total_seg_ms))
+                if ttfb_ms < 1:
+                    ttfb_ms = int(round((time.perf_counter() - t0) * 1000.0))
+                dl_sec = max(0.01, total_seg_ms / 1000.0)
+                dl_ratio = round(worst_ratio, 2)
+                speed_kbps = int(round((total_seg_bytes * 8) / dl_sec / 1000.0))
+                if ttfb_ms > max_ttfb_ms or speed_kbps < min_speed_kbps:
                     return {"ok": False}
-                total_ms = int(round((time.perf_counter() - t0) * 1000.0))
-                speed_kbps = int(round((len(seg_bytes) * 8) / max(1.0, seg_ms)))
-                if total_ms > max_ttfb_ms or speed_kbps < min_speed_kbps:
-                    return {"ok": False}
-                ts_info = parse_ts_resolution(bytes(seg_bytes[:196_608]))
+                ts_info = parse_ts_resolution(last_bytes[:196_608])
                 return {
                     "ok": True,
                     "url": url,
-                    "ttfbMs": total_ms,
+                    "ttfbMs": ttfb_ms,
                     "speedKbps": speed_kbps,
+                    "dlRatio": dl_ratio,
+                    "smooth": dl_ratio <= max_download_ratio,
                     "width": ts_info[0] if ts_info else 0,
                     "height": ts_info[1] if ts_info else 0,
                 }
@@ -858,24 +898,41 @@ def probe_live_stream(url: str, timeout_sec: float, min_speed_kbps: int, max_ttf
                 ttfb_ms = int(round((time.perf_counter() - t0) * 1000.0))
                 if ttfb_ms > max_ttfb_ms:
                     return {"ok": False}
+                # Read continuously for 3.0s across 1s buckets to filter burst-then-starve relays
                 t_read = time.perf_counter()
-                sample = resp.read(262_144)
-                read_ms = max(1.0, (time.perf_counter() - t_read) * 1000.0)
-                if len(sample) < 32_768:
+                buckets = [0, 0, 0]
+                first_chunk = b""
+                while True:
+                    el = time.perf_counter() - t_read
+                    if el >= 3.0:
+                        break
+                    chunk = resp.read(32_768)
+                    if not chunk:
+                        break
+                    if not first_chunk:
+                        first_chunk = chunk
+                    buckets[min(2, int(el))] += len(chunk)
+                read_sec = time.perf_counter() - t_read
+                total_bytes = sum(buckets)
+                if read_sec < 2.2 or total_bytes < 65_536:
                     return {"ok": False}
                 # Basic container check: TS (0x47), FLV, fMP4, or MP4
-                valid_magic = (0x47 in sample[:376]) or sample.startswith(b"FLV") or b"ftyp" in sample[:64]
+                valid_magic = (0x47 in first_chunk[:376]) or first_chunk.startswith(b"FLV") or b"ftyp" in first_chunk[:64]
                 if not valid_magic:
                     return {"ok": False}
-                speed_kbps = int(round((len(sample) * 8) / read_ms))
-                if speed_kbps < min_speed_kbps:
+                min_late_kbps = int(round((min(buckets[1], buckets[2]) * 8) / 1000.0))
+                speed_kbps = int(round((total_bytes * 8) / max(0.1, read_sec) / 1000.0))
+                if min_late_kbps < min_speed_kbps:
                     return {"ok": False}
-                ts_info = parse_ts_resolution(sample) if 0x47 in sample[:376] else None
+                dl_ratio = round(max(0.05, min(1.5, 4500.0 / max(1, min_late_kbps))), 2)
+                ts_info = parse_ts_resolution(first_chunk) if 0x47 in first_chunk[:376] else None
                 return {
                     "ok": True,
                     "url": url,
                     "ttfbMs": ttfb_ms,
                     "speedKbps": speed_kbps,
+                    "dlRatio": dl_ratio,
+                    "smooth": min_late_kbps >= 2500,
                     "width": ts_info[0] if ts_info else 0,
                     "height": ts_info[1] if ts_info else 0,
                 }
@@ -894,7 +951,8 @@ def run_live_probe(
     max_routes = int(live_cfg.get("maxRoutesPerChannel", 4))
     min_speed_kbps = int(live_cfg.get("minSpeedKbps", 900))
     max_ttfb_ms = int(live_cfg.get("maxTtfbMs", 3800))
-    max_cand_per_ch = int(live_cfg.get("maxCandidateRoutesPerChannel", 12))
+    max_download_ratio = float(live_cfg.get("maxDownloadRatio", 0.75))
+    max_cand_per_ch = int(live_cfg.get("maxCandidateRoutesPerChannel", 20))
 
     upstreams = sorted(cfg.get("liveUpstreams", []), key=lambda x: int(x.get("priority", 99)))
     channel_pool: dict[str, dict[str, Any]] = {}
@@ -911,6 +969,8 @@ def run_live_probe(
         kept = 0
         for raw_name, raw_group, url in entries:
             if ipv4_only and "//[" in url:
+                continue
+            if "/audio/" in url.lower():
                 continue
             norm = normalize_cn_channel(raw_name, raw_group)
             if not norm:
@@ -935,7 +995,7 @@ def run_live_probe(
     passed_by_ch: dict[str, list[dict[str, Any]]] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=live_workers) as pool:
         fut_map = {
-            pool.submit(probe_live_stream, u, min(timeout_sec, 4.5), min_speed_kbps, max_ttfb_ms): (ch, grp)
+            pool.submit(probe_live_stream, u, min(timeout_sec, 4.5), min_speed_kbps, max_ttfb_ms, max_download_ratio): (ch, grp)
             for ch, grp, u in tasks
         }
         for fut in concurrent.futures.as_completed(fut_map):
@@ -954,11 +1014,16 @@ def run_live_probe(
 
     curated_channels: list[dict[str, Any]] = []
     for ch_name in sorted(passed_by_ch.keys(), key=channel_sort_key):
+        all_passed = passed_by_ch[ch_name]
+        smooth_only = [r for r in all_passed if r.get("smooth")]
+        pool_routes = smooth_only if smooth_only else all_passed
         routes = sorted(
-            passed_by_ch[ch_name],
+            pool_routes,
             key=lambda r: (
+                0 if r.get("smooth") else 1,
+                round(r.get("dlRatio", 1.0), 2),
                 -(1 if r["width"] >= 1800 else 0),
-                r["ttfbMs"] - min(1000, r["speedKbps"] // 15),
+                r["ttfbMs"],
             ),
         )[:max_routes]
         curated_channels.append(
@@ -970,9 +1035,10 @@ def run_live_probe(
         )
         best = routes[0]
         res_txt = f"{best['width']}x{best['height']}" if best["width"] > 0 else "SD/HD"
+        tag = "SMOOTH" if best.get("smooth") else "FALLBK"
         print(
-            f"  [LIVE][OK] {ch_name:<12} | routes={len(routes)} | "
-            f"best={best['ttfbMs']}ms {best['speedKbps']}kbps ({res_txt})"
+            f"  [LIVE][{tag}] {ch_name:<12} | routes={len(routes)} | "
+            f"dlRatio={best.get('dlRatio', 0):.2f} | best={best['ttfbMs']}ms {best['speedKbps']}kbps ({res_txt})"
         )
 
     return curated_channels, upstream_stats
