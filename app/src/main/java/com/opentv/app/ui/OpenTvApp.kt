@@ -207,6 +207,9 @@ import com.opentv.app.model.VodSite
 import com.opentv.app.model.VodWatchRecord
 import com.opentv.app.player.PlaybackProgressState
 import com.opentv.app.player.SubtitleParser
+import com.opentv.app.ui.drama.DramaDetailOverlay
+import com.opentv.app.ui.drama.DramaLobbyScreen
+import com.opentv.app.ui.drama.FullscreenDramaPlayer
 import com.opentv.app.ui.player.LiveEpgBanner
 import com.opentv.app.ui.player.NumericChannelHud
 import com.opentv.app.ui.player.RichVodSubtitleOverlay
@@ -240,7 +243,9 @@ fun OpenTvApp(
     CompositionLocalProvider(LocalTvMetrics provides metrics) {
         val showVideoCanvas = !uiState.childLock.isLocked &&
             (uiState.isFullscreenVod ||
+                uiState.drama.isFullscreen ||
                 (uiState.selectedVodItem == null &&
+                    uiState.drama.selectedDrama == null &&
                     !unifiedSearch.isOpen &&
                     (uiState.isFullscreenLive || (uiState.activeTab == NavTab.LIVE && uiState.channels.isNotEmpty()))))
 
@@ -256,7 +261,7 @@ fun OpenTvApp(
             if (showVideoCanvas) {
                 NativeExoVideoSurface(
                     exoPlayer = viewModel.playerController.exoPlayer,
-                    aspectMode = if (uiState.isFullscreenVod) uiState.settings.vodAspectMode else uiState.settings.aspectMode,
+                    aspectMode = if (uiState.isFullscreenVod || uiState.drama.isFullscreen) uiState.settings.vodAspectMode else uiState.settings.aspectMode,
                     videoWidth = playerState.videoWidth,
                     videoHeight = playerState.videoHeight,
                     hideNativeSubtitles = true,
@@ -279,6 +284,14 @@ fun OpenTvApp(
 
                 uiState.isFullscreenVod -> {
                     FullscreenVodPlayer(
+                        uiState = uiState,
+                        playerState = playerState,
+                        viewModel = viewModel
+                    )
+                }
+
+                uiState.drama.isFullscreen -> {
+                    FullscreenDramaPlayer(
                         uiState = uiState,
                         playerState = playerState,
                         viewModel = viewModel
@@ -353,6 +366,13 @@ fun OpenTvApp(
                             viewModel.searchVod(detailItem.title)
                         },
                         onClose = { viewModel.closeVodDetail() }
+                    )
+                }
+
+                uiState.drama.selectedDrama != null -> {
+                    DramaDetailOverlay(
+                        uiState = uiState,
+                        viewModel = viewModel
                     )
                 }
 
@@ -623,6 +643,10 @@ private fun ObsidianMainShell(
                         viewModel = viewModel,
                         vodTopSearchFocus = vodTopSearchFocus
                     )
+                    NavTab.DRAMA -> DramaLobbyScreen(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
                     NavTab.FM -> FmRadioScreen(
                         uiState = uiState,
                         playerState = playerState,
@@ -675,6 +699,7 @@ private fun ObsidianMainShell(
 private fun NavTab.shortNavLabel(): String = when (this) {
     NavTab.LIVE -> "直播"
     NavTab.VOD -> "点播"
+    NavTab.DRAMA -> "短剧"
     NavTab.FM -> "FM"
     NavTab.FAVORITES -> "收藏"
     NavTab.SETTINGS -> "设置"
@@ -689,7 +714,7 @@ private fun TopFloatingNavPillBar(
     settingsFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
-    val primaryTabs = remember { listOf(NavTab.LIVE, NavTab.VOD, NavTab.FM, NavTab.FAVORITES) }
+    val primaryTabs = remember { listOf(NavTab.LIVE, NavTab.VOD, NavTab.DRAMA, NavTab.FM, NavTab.FAVORITES) }
     val tabFocusRequesters = remember { primaryTabs.associateWith { FocusRequester() } }
     var focusedTab by remember { mutableStateOf<NavTab?>(null) }
 
@@ -872,6 +897,28 @@ private fun NavTabIcon(
                 }
                 drawPath(playPath, color = tint)
             }
+            NavTab.DRAMA -> {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.14f),
+                    topLeft = Offset(w * 0.24f, h * 0.10f),
+                    size = Size(w * 0.52f, h * 0.80f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.24f, h * 0.10f),
+                    size = Size(w * 0.52f, h * 0.80f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
+                    style = stroke
+                )
+                val reelPlay = Path().apply {
+                    moveTo(w * 0.43f, h * 0.37f)
+                    lineTo(w * 0.62f, h * 0.50f)
+                    lineTo(w * 0.43f, h * 0.63f)
+                    close()
+                }
+                drawPath(reelPlay, color = tint)
+            }
             NavTab.FM -> {
 
                 drawRoundRect(
@@ -1028,6 +1075,7 @@ private fun TvObsidianTopHeader(
     val settingsFocus = remember { FocusRequester() }
     val liveSearchInputFocus = remember { FocusRequester() }
     val vodSearchInputFocus = remember { FocusRequester() }
+    val dramaSearchInputFocus = remember { FocusRequester() }
 
     LaunchedEffect(activeTab, uiState.isLiveSearchOpen) {
         if (activeTab == NavTab.LIVE && uiState.isLiveSearchOpen) {
@@ -1040,6 +1088,13 @@ private fun TvObsidianTopHeader(
         if (activeTab == NavTab.VOD && uiState.isVodSearchOpen) {
             delay(60L)
             runCatching { vodSearchInputFocus.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(activeTab, uiState.drama.isSearchOpen) {
+        if (activeTab == NavTab.DRAMA && uiState.drama.isSearchOpen) {
+            delay(60L)
+            runCatching { dramaSearchInputFocus.requestFocus() }
         }
     }
 
@@ -1067,6 +1122,8 @@ private fun TvObsidianTopHeader(
     val isLiveSearch = isLiveTab && uiState.isLiveSearchOpen
     val isVodTab = activeTab == NavTab.VOD
     val isVodSearch = isVodTab && uiState.isVodSearchOpen
+    val isDramaTab = activeTab == NavTab.DRAMA
+    val isDramaSearch = isDramaTab && uiState.drama.isSearchOpen
     val isFmTab = activeTab == NavTab.FM
     val isFmSearch = isFmTab && uiState.isFmSearchOpen
 
@@ -1080,7 +1137,7 @@ private fun TvObsidianTopHeader(
                 viewModel.setTopNavFocused(fs.hasFocus)
             }
             .onPreviewKeyEvent { ev ->
-                if (!isVodSearch && onMoveDown != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                if (!isVodSearch && !isDramaSearch && onMoveDown != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
                     onMoveDown()
                     true
                 } else {
@@ -1088,7 +1145,7 @@ private fun TvObsidianTopHeader(
                 }
             }
             .background(
-                if (isLiveSearch || isVodSearch || isFmSearch) {
+                if (isLiveSearch || isVodSearch || isDramaSearch || isFmSearch) {
                     Brush.verticalGradient(
                         0.0f to Color(0xF5080A0F),
                         1.0f to Color(0xE8080A0F)
@@ -1103,7 +1160,7 @@ private fun TvObsidianTopHeader(
             )
             .padding(horizontal = metrics.horizontalPadding)
     ) {
-        val hasRightSearchPill = !isLiveSearch && !isVodSearch && !isFmSearch && (isLiveTab || isVodTab || isFmTab)
+        val hasRightSearchPill = !isLiveSearch && !isVodSearch && !isDramaSearch && !isFmSearch && (isLiveTab || isVodTab || isDramaTab || isFmTab)
         TopFloatingNavPillBar(
             activeTab = activeTab,
             topNavFocusRequestToken = uiState.topNavFocusRequestToken,
@@ -1147,6 +1204,27 @@ private fun TvObsidianTopHeader(
                     isSearching = uiState.isSearchingVod,
                     compact = true,
                     inputBoxModifier = Modifier.focusRequester(vodSearchInputFocus),
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .fillMaxWidth()
+                )
+            }
+        } else if (isDramaSearch) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f)
+            ) {
+                TvSearchInputBar(
+                    query = uiState.drama.searchQuery,
+                    onQueryChange = { viewModel.updateDramaSearchQuery(it) },
+                    onSearch = { viewModel.submitDramaSearch(it) },
+                    onClear = { viewModel.clearDramaSearch() },
+                    placeholder = "搜索短剧、漫剧...",
+                    actionLabel = "搜索",
+                    isSearching = uiState.drama.isSearching,
+                    compact = true,
+                    accentColor = TvAccentRose,
+                    inputBoxModifier = Modifier.focusRequester(dramaSearchInputFocus),
                     modifier = Modifier
                         .widthIn(max = 320.dp)
                         .fillMaxWidth()
@@ -1230,6 +1308,43 @@ private fun TvObsidianTopHeader(
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
+                }
+            }
+        } else if (isDramaTab) {
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier.weight(1f)
+            ) {
+                TvFocusCard(
+                    onClick = { viewModel.openDramaSearch() },
+                    shape = CircleShape,
+                    containerColor = Color(0x18FFFFFF),
+                    focusedColor = Color.White,
+                    focusScale = 1.03f,
+                    modifier = Modifier
+                        .widthIn(min = 176.dp, max = 224.dp)
+                        .focusRequester(rightSearchPillFocus)
+                ) { isFocused ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "搜索短剧",
+                            tint = if (isFocused) TvBgDeep else Color(0xB8FFFFFF),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "搜索短剧、漫剧...",
+                            color = if (isFocused) TvBgDeep else Color(0xB8FFFFFF),
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         } else if (isFmTab) {
@@ -1812,6 +1927,13 @@ private fun LiveLobbyScreen(
                     }
                 }
 
+                uiState.drama.selectedDrama != null -> {
+                    DramaDetailOverlay(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
+                }
+
                 else -> {
                     AppleDockCarousel(
                         items = visibleChannels,
@@ -1878,53 +2000,39 @@ private fun LiveHeroPreviewStage(
         offset = Offset(0f, 3f),
         blurRadius = 14f
     )
-    val is4k = playerState.videoHeight >= 2000 ||
-        channel.category.contains("4K", ignoreCase = true) ||
-        channel.name.contains("4K", ignoreCase = true)
-    val qualityLabel = when {
-        playerState.videoHeight > 0 -> playerState.qualityBadge
-        is4k -> "4K"
-        else -> "HD"
-    }
     val routeTotal = channel.routes.size.coerceAtLeast(1)
 
     Column(
         horizontalAlignment = Alignment.Start,
         modifier = modifier
     ) {
-        // 1. Compact Single Metadata Strip (VIP Merged Live + Quality Split Pill)
+        // Crisp Channel Title
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(0.78f)
         ) {
-            LiveQualitySplitBadge(qualityLabel = qualityLabel)
-
-            Text(
-                text = channel.category,
-                color = Color(0xD8F8FAFC),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+            TvChannelLogo(
+                url = channel.logoUrl,
+                name = channel.name,
+                height = 42.dp,
+                maxWidth = 112.dp
             )
-
+            Text(
+                text = channel.name,
+                color = Color.White,
+                fontSize = if (metrics.isCompact) 32.sp else 38.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                style = TextStyle(shadow = cinemaShadow),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
             if (playerState.isBuffering && playerState.errorMessage == null) {
-                CinemaFluidSpinner(size = 13.dp)
+                CinemaFluidSpinner(size = 16.dp)
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        // 2. Crisp Channel Title
-        Text(
-            text = channel.name,
-            color = Color.White,
-            fontSize = if (metrics.isCompact) 32.sp else 38.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
-            style = TextStyle(shadow = cinemaShadow),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(0.75f)
-        )
 
         Spacer(Modifier.height(10.dp))
 
@@ -2034,7 +2142,8 @@ private fun LiveHeroActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    isFavorite: Boolean = false
+    isFavorite: Boolean = false,
+    isLoading: Boolean = false
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -2099,12 +2208,43 @@ private fun LiveHeroActionPill(
             .clickable(onClick = onClick)
             .padding(horizontal = if (primary) 22.dp else 18.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(15.dp)
-        )
+        if (isLoading) {
+            val phase by rememberTvMotionPhase(active = true, periodMs = 900L)
+            val arcColor = if (primary || isFocused) Color(0xFF0284C7) else TvAccentBlue
+            val trackColor = if (primary || isFocused) Color(0x280A0E17) else Color(0x33FFFFFF)
+            Canvas(modifier = Modifier.size(15.dp)) {
+                val strokePx = 2.2.dp.toPx()
+                val inset = strokePx / 2f
+                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                val topLeft = Offset(inset, inset)
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx)
+                )
+                val startAngle = (phase / (2f * kotlin.math.PI.toFloat())) * 360f
+                drawArc(
+                    color = arcColor,
+                    startAngle = startAngle,
+                    sweepAngle = 250f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(15.dp)
+            )
+        }
         Text(
             text = label,
             color = textColor,
@@ -2263,17 +2403,14 @@ private fun LiveDockChannelCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        text = String.format("%03d", channel.number),
-                        color = if (isPlaying) TvAccentBlue else Color(0x99CBD5E1),
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+                if (channel.logoUrl.isNotBlank()) {
+                    TvChannelLogo(
+                        url = channel.logoUrl,
+                        name = channel.name,
+                        height = 28.dp,
+                        maxWidth = 80.dp
                     )
+                } else {
                     Text(
                         text = channel.category,
                         color = if (isPlaying) Color.White else Color(0xBBF8FAFC),
@@ -2322,9 +2459,9 @@ private fun LiveDockChannelCard(
             Text(
                 text = when {
                     isPlaying && isFocusedCard -> "正在预览 · 按 OK 全屏"
-                    isPlaying -> "正在播放"
+                    isPlaying -> "正在播放 · ${channel.category}"
                     isFocusedCard -> "按 OK 切换 · ${channel.routes.size} 路"
-                    else -> "${channel.routes.size} 路信号"
+                    else -> "${channel.category} · ${channel.routes.size} 路信号"
                 },
                 color = if (isFocusedCard || isPlaying) Color(0xFFBAE6FD) else Color(0x8AF8FAFC),
                 fontSize = 12.sp,
@@ -2434,27 +2571,16 @@ private fun FullscreenLivePlayer(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        val is4kLive = playerState.videoHeight >= 2000 ||
-                            activeChannel?.category?.contains("4K", ignoreCase = true) == true ||
-                            activeChannel?.name?.contains("4K", ignoreCase = true) == true
-                        val liveQualityLabel = when {
-                            playerState.videoHeight > 0 -> playerState.qualityBadge
-                            is4kLive -> "4K"
-                            else -> "HD"
-                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            LiveQualitySplitBadge(qualityLabel = liveQualityLabel)
                             if (activeChannel != null) {
-                                Text(
-                                    text = String.format("%03d", activeChannel.number),
-                                    color = Color(0xBBFFFFFF),
-                                    fontSize = 16.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    style = TextStyle(shadow = cinemaTextShadow)
+                                TvChannelLogo(
+                                    url = activeChannel.logoUrl,
+                                    name = activeChannel.name,
+                                    height = 30.dp,
+                                    maxWidth = 84.dp
                                 )
                             }
                             Text(
@@ -2860,10 +2986,6 @@ private fun LiveChannelDrawer(
     val selectedCatIdx = remember(categories, uiState.selectedCategory) {
         categories.indexOf(uiState.selectedCategory).coerceAtLeast(0)
     }
-    val activeChannel = uiState.activeLiveChannel
-    val (catAuraStart, _) = remember(uiState.selectedCategory) {
-        liveCategoryAccent(uiState.selectedCategory)
-    }
 
     LaunchedEffect(uiState.showLiveDrawer) {
         if (uiState.showLiveDrawer) {
@@ -2886,7 +3008,7 @@ private fun LiveChannelDrawer(
         }
     }
 
-    val cardHeight = if (metrics.isCompact) 76.dp else 82.dp
+    val cardHeight = if (metrics.isCompact) 54.dp else 58.dp
 
     Column(
         modifier = Modifier
@@ -2905,173 +3027,107 @@ private fun LiveChannelDrawer(
                 vertical = if (metrics.isCompact) 18.dp else 22.dp
             )
     ) {
-        // Matrix Header: Live Indicator + Now Watching + Category Count + Remote Hints
+        // Single-Row Category Filter Ribbon + Quiet Count
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            LazyRow(
+                state = categoryListState,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0x2EFF3B30))
-                        .border(0.8.dp, Color(0x66FF453A), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 3.5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF453A))
-                    )
-                    Text(
-                        text = "LIVE 节目导视",
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                if (activeChannel != null) {
-                    Text(
-                        text = "正在观看 ${String.format("%03d", activeChannel.number)} ${activeChannel.name} · 线路 ${uiState.activeLiveRouteIdx + 1}/${activeChannel.routes.size.coerceAtLeast(1)}",
-                        color = Color(0xD8E2E8F0),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Text(
-                    text = "${uiState.selectedCategory} · ${list.size}台",
-                    color = catAuraStart,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(catAuraStart.copy(alpha = 0.14f))
-                        .border(0.8.dp, catAuraStart.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 2.5.dp)
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("↑↓←→ 选台", "OK 切换", "返回 关闭").forEach { hint ->
-                    Text(
-                        text = hint,
-                        color = Color(0x99CBD5E1),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0x14FFFFFF))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        }
-
-        // Horizontal Category Filter Ribbon
-        LazyRow(
-            state = categoryListState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp)
-        ) {
-            items(categories, key = { "epg_matrix_cat_$it" }) { cat ->
-                val active = cat == uiState.selectedCategory
-                val (catColor, _) = remember(cat) { liveCategoryAccent(cat) }
-                TvFocusCard(
-                    onClick = {
-                        viewModel.selectCategory(cat)
-                        if (list.isNotEmpty()) {
-                            coroutineScope.launch {
-                                val hasPlaying = list.any { it.id == uiState.activeLiveChannel?.id }
-                                val targetIdx = if (hasPlaying) activeIdx else 0
-                                channelGridState.scrollToItem((targetIdx - 4).coerceAtLeast(0))
-                                withFrameNanos { }
-                                runCatching {
-                                    if (hasPlaying) activeFocusRequester.requestFocus() else firstChannelFocus.requestFocus()
+                items(categories, key = { "epg_matrix_cat_$it" }) { cat ->
+                    val active = cat == uiState.selectedCategory
+                    val (catColor, _) = remember(cat) { liveCategoryAccent(cat) }
+                    TvFocusCard(
+                        onClick = {
+                            viewModel.selectCategory(cat)
+                            if (list.isNotEmpty()) {
+                                coroutineScope.launch {
+                                    val hasPlaying = list.any { it.id == uiState.activeLiveChannel?.id }
+                                    val targetIdx = if (hasPlaying) activeIdx else 0
+                                    channelGridState.scrollToItem((targetIdx - 4).coerceAtLeast(0))
+                                    withFrameNanos { }
+                                    runCatching {
+                                        if (hasPlaying) activeFocusRequester.requestFocus() else firstChannelFocus.requestFocus()
+                                    }
                                 }
                             }
-                        }
-                    },
-                    shape = CircleShape,
-                    containerColor = if (active) catColor.copy(alpha = 0.24f) else Color(0x16FFFFFF),
-                    focusedColor = Color.White,
-                    selected = active,
-                    focusScale = 1.05f,
-                    modifier = Modifier
-                        .focusRequester(categoryFocusRequesters.getValue(cat))
-                        .onFocusChanged { fs ->
-                            if (fs.isFocused && uiState.selectedCategory != cat) {
-                                viewModel.selectCategory(cat)
+                        },
+                        shape = CircleShape,
+                        containerColor = if (active) catColor.copy(alpha = 0.24f) else Color(0x16FFFFFF),
+                        focusedColor = Color.White,
+                        selected = active,
+                        focusScale = 1.05f,
+                        modifier = Modifier
+                            .focusRequester(categoryFocusRequesters.getValue(cat))
+                            .onFocusChanged { fs ->
+                                if (fs.isFocused && uiState.selectedCategory != cat) {
+                                    viewModel.selectCategory(cat)
+                                }
                             }
-                        }
-                        .onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown) {
-                                when (ev.key) {
-                                    Key.DirectionDown -> {
-                                        if (list.isNotEmpty()) {
-                                            coroutineScope.launch {
-                                                val hasPlaying = list.any { it.id == uiState.activeLiveChannel?.id }
-                                                val targetIdx = if (hasPlaying) activeIdx else 0
-                                                channelGridState.scrollToItem((targetIdx - 4).coerceAtLeast(0))
-                                                withFrameNanos { }
-                                                runCatching {
-                                                    if (hasPlaying) activeFocusRequester.requestFocus() else firstChannelFocus.requestFocus()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown) {
+                                    when (ev.key) {
+                                        Key.DirectionDown -> {
+                                            if (list.isNotEmpty()) {
+                                                coroutineScope.launch {
+                                                    val hasPlaying = list.any { it.id == uiState.activeLiveChannel?.id }
+                                                    val targetIdx = if (hasPlaying) activeIdx else 0
+                                                    channelGridState.scrollToItem((targetIdx - 4).coerceAtLeast(0))
+                                                    withFrameNanos { }
+                                                    runCatching {
+                                                        if (hasPlaying) activeFocusRequester.requestFocus() else firstChannelFocus.requestFocus()
+                                                    }
                                                 }
                                             }
+                                            true
                                         }
-                                        true
+                                        Key.DirectionUp -> true
+                                        else -> false
                                     }
-                                    Key.DirectionUp -> true
-                                    else -> false
-                                }
-                            } else false
-                        }
-                ) { isFocused ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.5.dp)
-                    ) {
-                        if (active && !isFocused) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(catColor)
+                                } else false
+                            }
+                    ) { isFocused ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.5.dp)
+                        ) {
+                            if (active && !isFocused) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor)
+                                )
+                            }
+                            Text(
+                                text = cat,
+                                color = if (isFocused) TvBgDeep else if (active) Color.White else Color(0xC2CBD5E1),
+                                fontSize = 12.5.sp,
+                                fontWeight = if (active || isFocused) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
-                        Text(
-                            text = cat,
-                            color = if (isFocused) TvBgDeep else if (active) Color.White else Color(0xC2CBD5E1),
-                            fontSize = 12.5.sp,
-                            fontWeight = if (active || isFocused) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
                     }
                 }
             }
+
+            Text(
+                text = "${list.size} 个频道",
+                color = Color(0x88CBD5E1),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
-        // 4-Column Frosted Broadcast Card Grid
+        // 4-Column Compact Channel Grid
         if (list.isEmpty()) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -3089,8 +3145,8 @@ private fun LiveChannelDrawer(
             LazyVerticalGrid(
                 state = channelGridState,
                 columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -3100,7 +3156,6 @@ private fun LiveChannelDrawer(
                 gridItemsIndexed(list, key = { _, ch -> "epg_grid_${ch.id}" }) { idx, ch ->
                     val playing = uiState.activeLiveChannel?.id == ch.id
                     val isFav = ch.id in uiState.favoriteChannelIds
-                    val (tileAccentA, tileAccentB) = remember(ch.category) { liveCategoryAccent(ch.category) }
 
                     var itemMod: Modifier = Modifier
                         .fillMaxWidth()
@@ -3132,114 +3187,49 @@ private fun LiveChannelDrawer(
                                 viewModel.playLiveChannel(ch, 0)
                             }
                         },
-                        shape = Shape14,
+                        shape = Shape12,
                         containerColor = if (playing) Color(0xFF14243D) else Color(0xB80E1525),
                         focusedColor = Color(0xFFF8FAFC),
                         selected = playing,
                         focusScale = 1.035f,
                         modifier = itemMod
                     ) { isFocused ->
-                        Box(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .drawBehind {
-                                    if (!isFocused) {
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(
-                                                    tileAccentA.copy(alpha = if (playing) 0.28f else 0.12f),
-                                                    tileAccentB.copy(alpha = 0.03f),
-                                                    Color.Transparent
-                                                ),
-                                                center = Offset(size.width * 0.88f, size.height * 0.25f),
-                                                radius = size.width * 0.65f
-                                            ),
-                                            radius = size.width * 0.65f,
-                                            center = Offset(size.width * 0.88f, size.height * 0.25f)
-                                        )
-                                    }
-                                }
+                                .padding(horizontal = 13.dp)
                         ) {
-                            // Left category accent stripe
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .padding(vertical = 14.dp)
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(if (isFocused) tileAccentA else if (playing) TvAccentEmerald else tileAccentA.copy(alpha = 0.55f))
+                            TvChannelLogo(
+                                url = ch.logoUrl,
+                                name = ch.name,
+                                height = 22.dp,
+                                maxWidth = 56.dp,
+                                onLightBackground = isFocused
                             )
-
-                            Column(
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = 15.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = String.format("%03d", ch.number),
-                                            color = if (isFocused) TvBgDeep else if (playing) tileAccentA else Color(0xCCF1F5F9),
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(
-                                                    when {
-                                                        isFocused -> Color(0x160F172A)
-                                                        playing -> tileAccentA.copy(alpha = 0.22f)
-                                                        else -> Color(0x18FFFFFF)
-                                                    }
-                                                )
-                                                .padding(horizontal = 5.5.dp, vertical = 1.dp)
-                                        )
-                                        Text(
-                                            text = "${ch.routes.size}路",
-                                            color = if (isFocused) Color(0xFF475569) else Color(0x8894A3B8),
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        if (playing) {
-                                            LiveSignalBars(
-                                                color = if (isFocused) Color(0xFF0284C7) else TvAccentEmerald,
-                                                animated = true,
-                                                modifier = Modifier.size(width = 12.dp, height = 9.dp)
-                                            )
-                                        }
-                                        if (isFav) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Favorite,
-                                                contentDescription = "已收藏",
-                                                tint = if (isFocused) Color(0xFFD97706) else TvAccentAmber,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    text = ch.name,
-                                    color = if (isFocused) TvBgDeep else Color.White,
-                                    fontSize = if (metrics.isCompact) 14.sp else 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Text(
+                                text = ch.name,
+                                color = if (isFocused) TvBgDeep else Color.White,
+                                fontSize = if (metrics.isCompact) 13.5.sp else 14.5.sp,
+                                fontWeight = if (playing || isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (playing) {
+                                LiveSignalBars(
+                                    color = if (isFocused) Color(0xFF0284C7) else TvAccentEmerald,
+                                    animated = true,
+                                    modifier = Modifier.size(width = 12.dp, height = 9.dp)
+                                )
+                            }
+                            if (isFav) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = "已收藏",
+                                    tint = if (isFocused) Color(0xFFD97706) else TvAccentAmber,
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                         }
@@ -3723,6 +3713,8 @@ private fun VodDockPosterCard(
                         )
                     )
             )
+            val badgeShape = RoundedCornerShape(6.dp)
+            val badgeHeight = 20.dp
             if (item.rating.isNotBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -3730,21 +3722,23 @@ private fun VodDockPosterCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(badgeHeight)
+                        .clip(badgeShape)
                         .background(Color(0xD4141008))
-                        .border(0.6.dp, Color(0x66FBBF24), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .border(0.6.dp, Color(0x66FBBF24), badgeShape)
+                        .padding(horizontal = 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         tint = Color(0xFFFBBF24),
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                     Text(
                         text = item.rating,
                         color = Color(0xFFFDE68A),
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -3752,21 +3746,27 @@ private fun VodDockPosterCard(
                 }
             }
             if (item.remarks.isNotBlank()) {
-                Text(
-                    text = item.remarks,
-                    color = Color(0xF5FFFFFF),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(badgeHeight)
+                        .clip(badgeShape)
                         .background(Color(0xC2090E1A))
-                        .border(0.6.dp, Color(0x28FFFFFF), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+                        .border(0.6.dp, Color(0x28FFFFFF), badgeShape)
+                        .padding(horizontal = 6.dp)
+                ) {
+                    Text(
+                        text = item.remarks,
+                        color = Color(0xF5FFFFFF),
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -4657,6 +4657,13 @@ private fun VodLumeSearchScreen(
                     }
                 }
 
+                uiState.drama.selectedDrama != null -> {
+                    DramaDetailOverlay(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
+                }
+
                 else -> {
                     // Mode B: Flat All Sources Comparison
                     LazyVerticalGrid(
@@ -4905,33 +4912,6 @@ private fun VodDetailOverlay(
                     compact = true,
                     onClick = onClose
                 )
-                if (isSearchingSources || item.episodes.isEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0x18FFFFFF))
-                            .border(1.dp, Color(0x28FFFFFF), CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        if (isSearchingSources) {
-                            CinemaFluidSpinner(size = 13.dp, accentColor = TvAccentBlue)
-                            Text(
-                                text = "正在匹配高清片源...",
-                                color = Color(0xEBFFFFFF),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        } else {
-                            Text(
-                                text = "暂未自动匹配到直连线路，点击「全网搜片」查看更多",
-                                color = TvTextSecondary,
-                                fontSize = 12.5.sp
-                            )
-                        }
-                    }
-                }
             }
 
             val isSingleMovie = item.episodes.size <= 1
@@ -5118,6 +5098,7 @@ private fun VodDetailOverlay(
                             label = primaryLabel,
                             icon = primaryIcon,
                             primary = true,
+                            isLoading = !hasPlayable && isSearchingSources,
                             onClick = {
                                 if (hasPlayable) {
                                     onPlayEpisode(resumeEpIdx)
@@ -5330,27 +5311,8 @@ private fun VodDetailOverlay(
                         }
                     }
                 }
-            } else if (isSearchingSources) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CinemaFluidSpinner(size = 24.dp, accentColor = TvAccentBlue)
-                        Text(
-                            text = "正在匹配可播放剧集...",
-                            color = Color(0xBDFFFFFF),
-                            fontSize = 14.sp
-                        )
-                    }
-                }
             } else if (isSingleMovie) {
-                Spacer(Modifier.weight(0.2f))
+                Spacer(Modifier.weight(0.55f))
             }
         }
     }
@@ -8526,7 +8488,14 @@ private fun FmRadioScreen(
                         }
                     }
 
-                    else -> {
+                    uiState.drama.selectedDrama != null -> {
+                    DramaDetailOverlay(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
+                }
+
+                else -> {
                         val dockCardWidth = if (metrics.isCompact) 152.dp else 172.dp
                         val dockCardHeight = if (metrics.isCompact) 96.dp else 108.dp
                         FmDockWall(
@@ -8624,12 +8593,13 @@ private fun FavoritesScreen(
     val metrics = LocalTvMetrics.current
     val entryFocus = LocalContentFocusRequester.current
     val filterFocus = remember { FocusRequester() }
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Live, 2=VOD, 3=FM
+    var selectedFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Live, 2=VOD, 3=Drama, 4=FM
 
     val favLive = remember(uiState.channels, uiState.favoriteChannelIds) {
         uiState.channels.filter { it.id in uiState.favoriteChannelIds }
     }
     val favVod = uiState.vodFavorites
+    val favDrama = uiState.drama.favorites
     val allFmStations = remember(uiState.fmStations, uiState.fmOnlineStations) {
         (uiState.fmStations + uiState.fmOnlineStations).distinctBy { it.id }
     }
@@ -8637,7 +8607,7 @@ private fun FavoritesScreen(
         allFmStations.filter { it.id in uiState.fmFavoriteIds }
     }
 
-    val totalCount = favLive.size + favVod.size + favFm.size
+    val totalCount = favLive.size + favVod.size + favDrama.size + favFm.size
 
     LaunchedEffect(selectedFilter, totalCount, uiState.isTopNavFocused, uiState.contentFocusRequestToken) {
         if (!uiState.isTopNavFocused && totalCount > 0) {
@@ -8668,7 +8638,8 @@ private fun FavoritesScreen(
                 Triple(0, "全部", totalCount),
                 Triple(1, "电视直播", favLive.size),
                 Triple(2, "影视电影", favVod.size),
-                Triple(3, "在线 FM", favFm.size)
+                Triple(3, "短剧", favDrama.size),
+                Triple(4, "在线 FM", favFm.size)
             ).forEach { (idx, label, count) ->
                 val isSel = selectedFilter == idx
                 LiveCategoryPill(
@@ -8699,10 +8670,12 @@ private fun FavoritesScreen(
 
         val showLive = selectedFilter == 0 || selectedFilter == 1
         val showVod = selectedFilter == 0 || selectedFilter == 2
-        val showFm = selectedFilter == 0 || selectedFilter == 3
+        val showDrama = selectedFilter == 0 || selectedFilter == 3
+        val showFm = selectedFilter == 0 || selectedFilter == 4
 
         val visibleCount = (if (showLive) favLive.size else 0) +
             (if (showVod) favVod.size else 0) +
+            (if (showDrama) favDrama.size else 0) +
             (if (showFm) favFm.size else 0)
 
         if (visibleCount == 0) {
@@ -8724,8 +8697,9 @@ private fun FavoritesScreen(
                         text = when (selectedFilter) {
                             1 -> "暂无收藏的电视直播频道"
                             2 -> "暂无收藏的影视电影"
-                            3 -> "暂无收藏的 FM 电台"
-                            else -> "还没有任何收藏，可在直播、点播或 FM 页面点击「收藏」"
+                            3 -> "暂无收藏的短剧"
+                            4 -> "暂无收藏的 FM 电台"
+                            else -> "还没有任何收藏，可在直播、点播、短剧或 FM 页面点击或长按 OK 收藏"
                         },
                         color = TvTextSecondary,
                         fontSize = 14.sp
@@ -8743,6 +8717,10 @@ private fun FavoritesScreen(
                             onClick = { viewModel.selectTab(NavTab.VOD) }
                         )
                         TvActionButton(
+                            label = "去逛短剧",
+                            onClick = { viewModel.selectTab(NavTab.DRAMA) }
+                        )
+                        TvActionButton(
                             label = "去听 FM 电台",
                             onClick = { viewModel.selectTab(NavTab.FM) }
                         )
@@ -8751,9 +8729,10 @@ private fun FavoritesScreen(
             }
         } else {
             val cols = if (metrics.isCompact) 3 else 4
-            val firstFocusKey = remember(showVod, showLive, showFm, favVod, favLive, favFm) {
+            val firstFocusKey = remember(showVod, showDrama, showLive, showFm, favVod, favDrama, favLive, favFm) {
                 when {
                     showVod && favVod.isNotEmpty() -> "fav_vod_${favVod.first().itemId}"
+                    showDrama && favDrama.isNotEmpty() -> "fav_drama_${favDrama.first().seriesId}"
                     showLive && favLive.isNotEmpty() -> "fav_live_${favLive.first().id}"
                     showFm && favFm.isNotEmpty() -> "fav_fm_${favFm.first().id}"
                     else -> null
@@ -8851,6 +8830,97 @@ private fun FavoritesScreen(
                     }
                 }
 
+                if (showDrama) {
+                    gridItems(favDrama, key = { "fav_drama_${it.seriesId}" }) { rec ->
+                        val watchedIdx = uiState.drama.watchHistory[rec.seriesId]
+                        val mod = if ("fav_drama_${rec.seriesId}" == firstFocusKey && entryFocus != null) {
+                            Modifier.focusRequester(entryFocus)
+                        } else {
+                            Modifier
+                        }
+                        TvFocusCard(
+                            onClick = { viewModel.openFavoriteDrama(rec) },
+                            shape = Shape16,
+                            containerColor = Color(0xDC0E1525),
+                            focusedColor = Color(0xFFF8FAFC),
+                            focusScale = 1.045f,
+                            modifier = mod
+                                .fillMaxWidth()
+                                .height(112.dp)
+                        ) { isFocused ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(11.dp)
+                            ) {
+                                TvPosterImage(
+                                    url = rec.coverUrl,
+                                    title = rec.title,
+                                    maxDim = 240,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(62.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Column(
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = rec.kind.ifBlank { "短剧" },
+                                            color = if (isFocused) Color(0xFFBE185D) else TvAccentRose,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(if (isFocused) Color(0x1FBE185D) else Color(0x28FB7185))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                        val subCat = rec.category.takeIf { it.isNotBlank() && it != rec.kind }
+                                        if (subCat != null) {
+                                            Text(
+                                                text = subCat,
+                                                color = if (isFocused) Color(0xFF475569) else TvTextSecondary,
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = rec.title,
+                                        color = if (isFocused) TvBgDeep else Color.White,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = when {
+                                            watchedIdx != null -> "已看到第${watchedIdx + 1}集 · 点击继续"
+                                            rec.episodeCount > 0 -> "全${rec.episodeCount}集 · 点击观看"
+                                            else -> "点击观看"
+                                        },
+                                        color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (showLive) {
                     gridItems(favLive, key = { "fav_live_${it.id}" }) { ch ->
                         val isPlayingThis = uiState.activeLiveChannel?.id == ch.id && playerState.errorMessage == null
@@ -8882,8 +8952,15 @@ private fun FavoritesScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
+                                        TvChannelLogo(
+                                            url = ch.logoUrl,
+                                            name = ch.name,
+                                            height = 24.dp,
+                                            maxWidth = 72.dp,
+                                            onLightBackground = isFocused
+                                        )
                                         Text(
                                             text = "电视直播",
                                             color = if (isFocused) Color(0xFF0369A1) else TvAccentBlue,
@@ -8893,13 +8970,6 @@ private fun FavoritesScreen(
                                                 .clip(RoundedCornerShape(5.dp))
                                                 .background(if (isFocused) Color(0x1F0369A1) else Color(0x2838BDF8))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                        Text(
-                                            text = String.format("%03d", ch.number),
-                                            color = if (isFocused) Color(0xFF475569) else TvTextSecondary,
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                     if (isPlayingThis) {

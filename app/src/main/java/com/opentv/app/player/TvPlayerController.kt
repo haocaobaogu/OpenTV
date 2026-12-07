@@ -207,6 +207,7 @@ class TvPlayerController(
     private val onStreamReady: () -> Unit = {},
     private val onFrequentRebuffer: () -> Unit = {}
 ) {
+    private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -288,7 +289,8 @@ class TvPlayerController(
         val startPositionMs: Long,
         val mode: PlaybackMode,
         val userAgent: String?,
-        val headers: Map<String, String> = emptyMap()
+        val headers: Map<String, String> = emptyMap(),
+        val contentKeyHex: String? = null
     )
 
     private var preferredMaxHeight: Int = 0
@@ -872,7 +874,8 @@ class TvPlayerController(
             startPositionMs = resumePos,
             mode = req.mode,
             userAgent = req.userAgent,
-            headers = req.headers
+            headers = req.headers,
+            contentKeyHex = req.contentKeyHex
         )
     }
 
@@ -948,7 +951,8 @@ class TvPlayerController(
         startPositionMs: Long = 0L,
         mode: PlaybackMode = if (isLive) PlaybackMode.LIVE else PlaybackMode.VOD,
         userAgent: String? = null,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        contentKeyHex: String? = null
     ) {
         val resolvedUrl = StreamUrlRewriter.rewriteForPlayback(url, udpxyBaseUrl)
         currentMode = mode
@@ -969,7 +973,8 @@ class TvPlayerController(
             startPositionMs = startPositionMs,
             mode = mode,
             userAgent = userAgent,
-            headers = headers
+            headers = headers,
+            contentKeyHex = contentKeyHex
         )
         TvDiagnostics.log("PLAY", "[$mode] ${resolvedUrl.take(120)}")
         mainHandler.removeCallbacks(stallWatchdog)
@@ -1044,8 +1049,15 @@ class TvPlayerController(
                 rtspMediaSourceFactory.createMediaSource(rtspItem)
             }
             StreamProtocol.PROGRESSIVE -> {
-                val factory = if (mode == PlaybackMode.VOD) vodDefaultMediaSourceFactory else liveDefaultMediaSourceFactory
-                factory.createMediaSource(MediaItem.fromUri(resolvedUrl))
+                if (mode == PlaybackMode.VOD && !contentKeyHex.isNullOrBlank()) {
+                    val decryptFactory = DefaultMediaSourceFactory(appContext)
+                        .setDataSourceFactory(CencDecryptingDataSource.Factory(vodHttpFactory, contentKeyHex))
+                        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                    decryptFactory.createMediaSource(MediaItem.fromUri(resolvedUrl))
+                } else {
+                    val factory = if (mode == PlaybackMode.VOD) vodDefaultMediaSourceFactory else liveDefaultMediaSourceFactory
+                    factory.createMediaSource(MediaItem.fromUri(resolvedUrl))
+                }
             }
         }
         val startPos = if (mode == PlaybackMode.VOD && startPositionMs > 5_000L) startPositionMs else C.TIME_UNSET

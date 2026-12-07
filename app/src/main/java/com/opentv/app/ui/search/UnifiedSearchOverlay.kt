@@ -50,6 +50,7 @@ import com.opentv.app.ui.TvAccentEmerald
 import com.opentv.app.ui.TvActionButton
 import com.opentv.app.ui.TvBackButton
 import com.opentv.app.ui.TvBgDeep
+import com.opentv.app.ui.TvChannelLogo
 import com.opentv.app.ui.TvFocusCard
 import com.opentv.app.ui.TvPosterImage
 import com.opentv.app.ui.TvSearchInputBar
@@ -209,12 +210,12 @@ fun UnifiedSearchOverlay(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(
-                                                text = String.format("%03d", ch.number),
-                                                color = if (isFocused) TvBgDeep else TvAccentBlue,
-                                                fontSize = 12.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.Bold
+                                            TvChannelLogo(
+                                                url = ch.logoUrl,
+                                                name = ch.name,
+                                                height = 22.dp,
+                                                maxWidth = 64.dp,
+                                                onLightBackground = isFocused
                                             )
                                             Text(
                                                 text = ch.category,

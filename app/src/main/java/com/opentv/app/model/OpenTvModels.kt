@@ -3,12 +3,13 @@ package com.opentv.app.model
 enum class NavTab(val label: String, val subtitle: String) {
     LIVE("电视直播", "高清多源直播 · 极速切台与断流容灾"),
     VOD("影视点播", "GitHub 云端每日优选片源 · 融合全网秒搜与高清秒播"),
+    DRAMA("短剧", "免登录免广告 · 真人短剧与漫剧大屏连播"),
     FM("FM 电台", "全国热门广播电台 · 调频刻度与定时助眠"),
     FAVORITES("我的收藏", "电视直播 · 影视电影 · FM 电台一站式收藏与直达播放"),
     SETTINGS("系统设置", "播放画质 · 云端线路仓库 · 家长童锁与版本更新");
 
     companion object {
-        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, FM, FAVORITES, SETTINGS)
+        val SIDEBAR_TABS: List<NavTab> = listOf(LIVE, VOD, DRAMA, FM, FAVORITES, SETTINGS)
     }
 }
 

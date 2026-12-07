@@ -285,6 +285,11 @@ private fun paletteForTab(tab: NavTab): CinemaBackdropPalette = when (tab) {
         secondaryOrb = Color(0xFF0284C7),
         horizonWash = Color(0xFF130F21)
     )
+    NavTab.DRAMA -> CinemaBackdropPalette(
+        primaryOrb = Color(0xFFE11D48),
+        secondaryOrb = Color(0xFFF59E0B),
+        horizonWash = Color(0xFF160E1B)
+    )
     NavTab.FM -> CinemaBackdropPalette(
         primaryOrb = Color(0xFFD97706),
         secondaryOrb = Color(0xFF0EA5E9),
@@ -1928,6 +1933,64 @@ fun TvPosterImage(
                 modifier = Modifier.padding(10.dp)
             )
         }
+    }
+}
+
+@Composable
+fun TvChannelLogo(
+    url: String,
+    name: String,
+    height: Dp = 28.dp,
+    maxWidth: Dp = 76.dp,
+    onLightBackground: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val validUrl = remember(url) {
+        url.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    } ?: return
+    var failed by remember(validUrl) { mutableStateOf(false) }
+    if (failed) return
+
+    val request = remember(validUrl) {
+        ImageRequest.Builder(context)
+            .data(validUrl)
+            .size(320)
+            .crossfade(150)
+            .build()
+    }
+    if (onLightBackground) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .height(height)
+                .widthIn(min = height, max = maxWidth)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xE00F172A))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            AsyncImage(
+                model = request,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.Center,
+                filterQuality = FilterQuality.High,
+                onError = { failed = true },
+                modifier = Modifier.fillMaxHeight()
+            )
+        }
+    } else {
+        AsyncImage(
+            model = request,
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            filterQuality = FilterQuality.High,
+            onError = { failed = true },
+            modifier = modifier
+                .height(height)
+                .widthIn(min = height, max = maxWidth)
+        )
     }
 }
 

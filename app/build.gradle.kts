@@ -15,8 +15,8 @@ android {
         targetSdk = 35
         // Monotonic Android versionCode (+1 every release for overwrite install compatibility)
         // User-facing versionName follows SemVer starting from 0.0.0 (MAJOR.MINOR.PATCH)
-        versionCode = 33
-        versionName = "1.1.17"
+        versionCode = 34
+        versionName = "1.1.18"
     }
 
     signingConfigs {
@@ -136,6 +136,7 @@ dependencies {
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(files("libs/core.jar"))
 
     testImplementation("junit:junit:4.13.2")
 }

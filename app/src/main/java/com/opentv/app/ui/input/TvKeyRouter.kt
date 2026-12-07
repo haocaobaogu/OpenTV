@@ -59,9 +59,12 @@ object TvKeyRouter {
 
         if (!st.isFullscreenLive &&
             !st.isFullscreenVod &&
+            !st.drama.isFullscreen &&
             st.selectedVodItem == null &&
+            st.drama.selectedDrama == null &&
             !st.isVodSourcePickerOpen &&
             !st.isVodSearchOpen &&
+            !st.drama.isSearchOpen &&
             !st.isFmSearchOpen &&
             !st.isLiveSearchOpen &&
             !isUnifiedSearchOpen

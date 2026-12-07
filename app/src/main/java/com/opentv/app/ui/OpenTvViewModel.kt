@@ -6,6 +6,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.opentv.app.OpenTvApplication
 import com.opentv.app.core.di.AppContainer
+import com.opentv.app.core.drama.DramaApiException
+import com.opentv.app.core.drama.DramaChannel
+import com.opentv.app.core.drama.DramaFavoriteRecord
+import com.opentv.app.core.drama.DramaItem
+import com.opentv.app.core.drama.DramaState
+import com.opentv.app.core.drama.DramaWatchRecord
 import com.opentv.app.core.search.PinyinUtils
 import com.opentv.app.data.OpenTvRepository
 import com.opentv.app.data.TvDiagnostics
@@ -165,7 +171,8 @@ data class OpenTvUiState(
     val updateDownloadText: String = "",
     val downloadedApkPath: String? = null,
     val diagnostics: DeviceDiagnostics? = null,
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    val drama: DramaState = DramaState()
 ) {
     val vodHasMore: Boolean
         get() = vodPage < vodPageCount
@@ -176,6 +183,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private val container: AppContainer =
         (application as? OpenTvApplication)?.container ?: AppContainer(application)
     private val repo = container.repository
+    private val dramaRepo = container.dramaRepository
     private val liveRouteRacer = container.liveRouteRacer
     private val epgRepo = container.epgRepository
     private val _uiState = MutableStateFlow(OpenTvUiState())
@@ -195,6 +203,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     private var unifiedVodSearchJob: Job? = null
     private var hasBootstrappedVod = false
+    private var hasBootstrappedDrama = false
     private var hasBootstrappedFm = false
 
     val playerController: TvPlayerController = TvPlayerController(
@@ -243,6 +252,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var hasAutoSelectedLocalFm = false
     private var fmSleepJob: Job? = null
     private var scheduledRefreshJob: Job? = null
+    private var dramaLoadJob: Job? = null
+    private var dramaSearchJob: Job? = null
+    private var dramaDetailJob: Job? = null
+    private var dramaResolveJob: Job? = null
+    private var dramaPreloadJob: Job? = null
     private val healthyLiveRouteMap = HashMap<String, Int>()
     private var failedLiveChannelId: String? = null
     private val failedLiveRouteIndices = HashSet<Int>()
@@ -263,6 +277,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     val lastChDef = async { repo.loadLastLiveChannelIdAsync() }
                     val vodHistDef = async { repo.loadVodHistoryAsync() }
                     val vodFavsDef = async { repo.loadVodFavoritesAsync() }
+                    val dramaFavsDef = async { dramaRepo.loadFavorites() }
                     val searchHistDef = async { repo.loadSearchHistoryAsync() }
                     val disabledVodDef = async { repo.loadDisabledVodSiteIds() }
                     val cachedVodDef = async { repo.loadCachedVodSites() }
@@ -287,6 +302,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     val loadedPin = pinDef.await()
                     val loadedVodHist = vodHistDef.await()
                     val loadedVodFavs = vodFavsDef.await()
+                    val loadedDramaFavs = dramaFavsDef.await()
                     val loadedSearchHist = searchHistDef.await()
                     val loadedActiveVodSite = vodSites.firstOrNull { it.enabled } ?: vodSites.firstOrNull()
                     val loadedDiag = diagDef.await()
@@ -302,6 +318,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         val lastCh = lastId
                         val vodHist = loadedVodHist
                         val vodFavs = loadedVodFavs
+                        val dramaFavs = loadedDramaFavs
                         val searchHist = loadedSearchHist
                         val vodSites = vodSites
                         val activeVodSite = loadedActiveVodSite
@@ -330,6 +347,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     lastWatchedChannelId = loaded.lastCh,
                     vodHistory = loaded.vodHist,
                     vodFavorites = loaded.vodFavs,
+                    drama = it.drama.copy(
+                        favorites = loaded.dramaFavs,
+                        favoriteIds = loaded.dramaFavs.map { f -> f.seriesId }.toSet()
+                    ),
                     recentSearches = loaded.searchHist,
                     childLock = ChildLockState(pin = loaded.pin),
                     diagnostics = loaded.diag
@@ -502,7 +523,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun selectTab(tab: NavTab, focusContent: Boolean = true) {
         backExitGuard.reset()
         val prevState = _uiState.value
-        if (prevState.isFullscreenLive || prevState.isFullscreenVod) {
+        if (prevState.isFullscreenLive || prevState.isFullscreenVod || prevState.drama.isFullscreen) {
             exitFullscreenPlayer()
         }
         if (tab != NavTab.LIVE && prevState.activeFmStation == null) {
@@ -521,6 +542,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 isVodSearchOpen = false,
                 isVodSourcePickerOpen = false,
                 isFmSearchOpen = false,
+                drama = it.drama.copy(
+                    isSearchOpen = false,
+                    selectedDrama = null,
+                    detail = null,
+                    detailError = null,
+                    isFullscreen = false,
+                    showEpisodeDrawer = false,
+                    showQualityDrawer = false
+                ),
                 showChildLockModal = false,
                 showExitConfirmDialog = false,
                 showUpdateDialog = false
@@ -528,6 +558,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (tab == NavTab.VOD || tab == NavTab.FAVORITES) {
             ensureVodBootstrapped()
+        }
+        if (tab == NavTab.DRAMA) {
+            bootstrapDramaIfNeeded()
         }
         if (tab == NavTab.FM) {
             ensureFmBootstrapped()
@@ -569,7 +602,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
             val st = _uiState.value
             val paused = !playerController.state.value.isPlaying
-            if (!paused && !st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE) {
+            if (!paused && !st.showLiveDrawer && !st.showLiveMenu && st.activeVodPanel == VodPlayerPanel.NONE &&
+                !st.drama.showEpisodeDrawer && !st.drama.showQualityDrawer
+            ) {
                 _uiState.update { it.copy(showOsd = false, isVodToolbarFocused = false, isLiveToolbarFocused = false) }
             }
         }
@@ -668,7 +703,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openContextualSearch() {
-        openUnifiedSearch()
+        if (_uiState.value.activeTab == NavTab.DRAMA) {
+            openDramaSearch()
+        } else {
+            openUnifiedSearch()
+        }
     }
 
     fun openUnifiedSearch() {
@@ -2416,7 +2455,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         val next = rates[(idx + 1) % rates.size]
         updateSettings(_uiState.value.settings.copy(playbackRate = next))
         playerController.setPlaybackRate(next)
-        if (_uiState.value.isFullscreenVod) {
+        if (_uiState.value.isFullscreenVod || _uiState.value.drama.isFullscreen) {
             showVodQuickFeedback(VodFeedbackKind.RATE, "${next}x")
         } else {
             showToast("${next}x 倍速播放")
@@ -2432,7 +2471,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     fun cycleVodAspectMode() {
         val next = _uiState.value.settings.vodAspectMode.next()
         updateSettings(_uiState.value.settings.copy(vodAspectMode = next))
-        if (_uiState.value.isFullscreenVod) {
+        if (_uiState.value.isFullscreenVod || _uiState.value.drama.isFullscreen) {
             showVodQuickFeedback(VodFeedbackKind.ASPECT, next.shortLabel)
         } else {
             showToast("点播画面比例：${next.label}")
@@ -3006,7 +3045,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             st.showLiveMenu ||
             st.isLiveToolbarFocused ||
             st.isVodToolbarFocused ||
-            st.activeVodPanel != VodPlayerPanel.NONE
+            st.activeVodPanel != VodPlayerPanel.NONE ||
+            st.drama.selectedDrama != null ||
+            st.drama.isSearchOpen
         ) {
             return null
         }
@@ -3031,6 +3072,17 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 title = ch.name,
                 isAdding = !alreadyFav,
                 toggleAction = { toggleFavorite(ch) }
+            )
+        }
+
+        if (st.drama.isFullscreen) {
+            if (st.drama.showEpisodeDrawer || st.drama.showQualityDrawer) return null
+            val item = st.drama.detail?.drama ?: st.drama.selectedDrama ?: return null
+            val alreadyFav = item.id in st.drama.favoriteIds
+            return HoldFavoriteTarget(
+                title = item.title,
+                isAdding = !alreadyFav,
+                toggleAction = { toggleDramaFavorite(item) }
             )
         }
 
@@ -3063,6 +3115,15 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     title = item.title,
                     isAdding = !alreadyFav,
                     toggleAction = { toggleVodFavorite(item) }
+                )
+            }
+            NavTab.DRAMA -> {
+                val item = st.drama.focusedDrama ?: return null
+                val alreadyFav = item.id in st.drama.favoriteIds
+                HoldFavoriteTarget(
+                    title = item.title,
+                    isAdding = !alreadyFav,
+                    toggleAction = { toggleDramaFavorite(item) }
                 )
             }
             NavTab.FM -> {
@@ -3174,7 +3235,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 subtitleOffsetMs = 0L,
                 isSearchingSubtitles = false,
                 isLoadingSubtitle = false,
-                isProbingVodQuality = false
+                isProbingVodQuality = false,
+                drama = it.drama.copy(
+                    isFullscreen = false,
+                    showEpisodeDrawer = false,
+                    showQualityDrawer = false,
+                    isResolvingEpisode = false,
+                    episodeError = null
+                )
             )
         }
     }
@@ -3223,13 +3291,19 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             closeVodPanel()
             return true
         }
-        if (st.isFullscreenVod && st.showOsd) {
+        if (st.drama.showEpisodeDrawer || st.drama.showQualityDrawer) {
+            closeDramaDrawers()
+            return true
+        }
+        if ((st.isFullscreenVod || st.drama.isFullscreen) && st.showOsd) {
             hideOsd()
             return true
         }
-        if (st.isFullscreenLive || st.isFullscreenVod) {
+        if (st.isFullscreenLive || st.isFullscreenVod || st.drama.isFullscreen) {
             when (backExitGuard.onBackPressed(SystemClock.elapsedRealtime())) {
-                DoubleBackExitGuard.Result.CONFIRM_EXIT -> exitFullscreenPlayer()
+                DoubleBackExitGuard.Result.CONFIRM_EXIT -> {
+                    if (st.drama.isFullscreen) exitDramaPlayer() else exitFullscreenPlayer()
+                }
                 DoubleBackExitGuard.Result.ARM_AND_PROMPT -> showToast("再按一次返回键退出播放", durationMs = 3000L)
                 DoubleBackExitGuard.Result.IGNORE_BOUNCE -> Unit
             }
@@ -3261,6 +3335,18 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (st.activeTab == NavTab.VOD && st.isVodSearchOpen) {
             closeVodSearch()
+            return true
+        }
+        if (st.drama.selectedDrama != null) {
+            closeDramaDetail()
+            return true
+        }
+        if (st.activeTab == NavTab.DRAMA && st.drama.submittedQuery.isNotBlank()) {
+            clearDramaSearch()
+            return true
+        }
+        if (st.activeTab == NavTab.DRAMA && st.drama.isSearchOpen) {
+            closeDramaSearch()
             return true
         }
         _uiState.update { it.copy(showExitConfirmDialog = true) }
@@ -3365,11 +3451,46 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(fmErrorMessage = "「${station.name}」当前电台流暂不可用，请切换其他频率")
             }
         }
+        if (st.drama.isFullscreen) {
+            val d = st.drama
+            val dramaItem = d.selectedDrama ?: d.detail?.drama
+            val stream = d.activeStream
+            if (dramaItem != null && !d.usingBackupUrl && stream != null && stream.backupUrl.isNotBlank()) {
+                showToast("主线路播放异常，自动切换备用线路")
+                playDramaEpisode(
+                    drama = dramaItem,
+                    episodeIdx = d.activeEpisodeIdx,
+                    preferredDefinition = stream.definition,
+                    useBackupUrl = true
+                )
+                return
+            }
+            _uiState.update {
+                it.copy(
+                    drama = it.drama.copy(
+                        episodeError = reason.ifBlank { "当前剧集播放异常" },
+                        isResolvingEpisode = false
+                    )
+                )
+            }
+        }
         TvDiagnostics.log("UI", "Playback stopped with error: $reason")
     }
 
     private fun handlePlaybackEnded() {
         val st = _uiState.value
+        if (st.drama.isFullscreen) {
+            val eps = st.drama.detail?.episodes.orEmpty()
+            val nextIdx = st.drama.activeEpisodeIdx + 1
+            val dramaItem = st.drama.selectedDrama ?: st.drama.detail?.drama
+            if (dramaItem != null && nextIdx in eps.indices) {
+                showToast("自动连播：${eps[nextIdx].title}")
+                playDramaEpisode(dramaItem, nextIdx)
+            } else {
+                showToast("本剧已全部播放完毕")
+            }
+            return
+        }
         if (st.isFullscreenVod && st.settings.autoPlayNextEpisode) {
             val item = st.selectedVodItem
             if (item != null && st.activeVodEpisodeIdx + 1 < item.episodes.size) {
@@ -3377,6 +3498,651 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 showToast("自动连播：${item.episodes[nextEp].name}")
                 playVodEpisode(item, nextEp)
             }
+        }
+    }
+
+    // ==================== Short Drama (短剧) ====================
+
+    fun bootstrapDramaIfNeeded() {
+        if (hasBootstrappedDrama) return
+        hasBootstrappedDrama = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val records = dramaRepo.loadWatchRecords()
+            val history = if (records.isNotEmpty()) {
+                records.associate { it.seriesId to it.episodeIdx }
+            } else {
+                dramaRepo.loadWatchHistory()
+            }
+            _uiState.update {
+                it.copy(
+                    drama = it.drama.copy(
+                        watchHistory = history,
+                        watchRecords = records
+                    )
+                )
+            }
+        }
+        selectDramaChannel(_uiState.value.drama.activeChannelLabel)
+    }
+
+    fun selectDramaChannel(label: String) {
+        val channel = DramaChannel.ALL.firstOrNull { it.label == label } ?: DramaChannel.ALL.first()
+        dramaLoadJob?.cancel()
+        if (channel.isHistory) {
+            _uiState.update {
+                it.copy(
+                    drama = it.drama.copy(
+                        activeChannelLabel = channel.label,
+                        cursor = "",
+                        hasMore = false,
+                        isLoading = false,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        submittedQuery = "",
+                        searchResults = emptyList()
+                    )
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    activeChannelLabel = channel.label,
+                    items = if (it.drama.activeChannelLabel == channel.label) it.drama.items else emptyList(),
+                    cursor = "",
+                    hasMore = false,
+                    isLoading = true,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                    submittedQuery = "",
+                    searchResults = emptyList()
+                )
+            )
+        }
+        dramaLoadJob = viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    if (channel.isRank) dramaRepo.hotRank() else dramaRepo.discover(channel.wire)
+                }
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            items = page.items,
+                            cursor = page.cursor,
+                            hasMore = page.hasMore,
+                            isLoading = false,
+                            errorMessage = if (page.items.isEmpty()) "当前频道暂无短剧" else null
+                        )
+                    )
+                }
+            } catch (e: DramaApiException) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isLoading = false,
+                            errorMessage = e.userMessage
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isLoading = false,
+                            errorMessage = e.message ?: "加载短剧失败"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearDramaHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dramaRepo.clearWatchRecords()
+        }
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    watchHistory = emptyMap(),
+                    watchRecords = emptyList()
+                )
+            )
+        }
+        showToast("已清空短剧观看历史")
+    }
+
+    fun focusDramaItem(item: DramaItem?) {
+        val current = _uiState.value.drama.focusedDrama
+        if (current?.id == item?.id) return
+        _uiState.update {
+            it.copy(drama = it.drama.copy(focusedDrama = item))
+        }
+    }
+
+    fun toggleDramaFavorite(item: DramaItem) {
+        if (item.id.isBlank()) return
+        val existing = _uiState.value.drama.favorites
+        val alreadyFav = existing.any { it.seriesId == item.id }
+        val updated = if (alreadyFav) {
+            existing.filterNot { it.seriesId == item.id }
+        } else {
+            val record = DramaFavoriteRecord(
+                seriesId = item.id,
+                title = item.title,
+                coverUrl = item.coverUrl,
+                kind = item.kind,
+                category = item.category,
+                episodeCount = item.episodeCount,
+                savedAtMs = System.currentTimeMillis()
+            )
+            (listOf(record) + existing).take(200)
+        }
+        val updatedIds = updated.map { it.seriesId }.toSet()
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    favorites = updated,
+                    favoriteIds = updatedIds
+                )
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            dramaRepo.saveFavorites(updated)
+        }
+        showToast(if (alreadyFav) "已取消收藏「${item.title}」" else "已收藏短剧「${item.title}」")
+    }
+
+    fun openFavoriteDrama(record: DramaFavoriteRecord) {
+        selectTab(NavTab.DRAMA)
+        openDramaDetail(record.toDramaItem())
+    }
+
+    fun refreshDramas() {
+        selectDramaChannel(_uiState.value.drama.activeChannelLabel)
+    }
+
+    fun loadMoreDramas() {
+        val d = _uiState.value.drama
+        if (d.isLoading || d.isLoadingMore || !d.hasMore || d.cursor.isBlank()) return
+        val channel = DramaChannel.ALL.firstOrNull { it.label == d.activeChannelLabel } ?: DramaChannel.ALL.first()
+        val isSearch = d.submittedQuery.isNotBlank()
+        _uiState.update { it.copy(drama = it.drama.copy(isLoadingMore = true)) }
+        viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    when {
+                        isSearch -> dramaRepo.search(d.submittedQuery, d.cursor)
+                        channel.isRank -> dramaRepo.hotRank(d.cursor)
+                        else -> dramaRepo.discover(channel.wire, d.cursor)
+                    }
+                }
+                _uiState.update { cur ->
+                    val existing = if (isSearch) cur.drama.searchResults else cur.drama.items
+                    val seen = existing.mapTo(HashSet(existing.size)) { it.id }
+                    val fresh = page.items.filter { seen.add(it.id) }
+                    cur.copy(
+                        drama = if (isSearch) {
+                            cur.drama.copy(
+                                searchResults = existing + fresh,
+                                cursor = page.cursor,
+                                hasMore = page.hasMore && fresh.isNotEmpty(),
+                                isLoadingMore = false
+                            )
+                        } else {
+                            cur.drama.copy(
+                                items = existing + fresh,
+                                cursor = page.cursor,
+                                hasMore = page.hasMore && fresh.isNotEmpty(),
+                                isLoadingMore = false
+                            )
+                        }
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(drama = it.drama.copy(isLoadingMore = false)) }
+            }
+        }
+    }
+
+    fun openDramaSearch() {
+        _uiState.update {
+            it.copy(
+                isTopNavFocused = false,
+                drama = it.drama.copy(isSearchOpen = true)
+            )
+        }
+    }
+
+    fun closeDramaSearch() {
+        _uiState.update {
+            it.copy(drama = it.drama.copy(isSearchOpen = false))
+        }
+    }
+
+    fun updateDramaSearchQuery(q: String) {
+        _uiState.update {
+            it.copy(drama = it.drama.copy(searchQuery = q))
+        }
+    }
+
+    fun submitDramaSearch(q: String) {
+        val clean = q.trim()
+        if (clean.isEmpty()) {
+            clearDramaSearch()
+            return
+        }
+        if (OpenTvRepository.isUnsafeContent(clean)) {
+            showToast("当前关键词受内容安全策略保护")
+            return
+        }
+        dramaSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    isSearchOpen = false,
+                    searchQuery = clean,
+                    submittedQuery = clean,
+                    isSearching = true,
+                    searchResults = emptyList(),
+                    errorMessage = null
+                )
+            )
+        }
+        dramaSearchJob = viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) { dramaRepo.search(clean) }
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            searchResults = page.items,
+                            cursor = page.cursor,
+                            hasMore = page.hasMore,
+                            isSearching = false,
+                            errorMessage = if (page.items.isEmpty()) "未找到相关短剧" else null
+                        )
+                    )
+                }
+            } catch (e: DramaApiException) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isSearching = false,
+                            errorMessage = e.userMessage
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isSearching = false,
+                            errorMessage = e.message ?: "搜索失败"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearDramaSearch() {
+        dramaSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    isSearchOpen = false,
+                    searchQuery = "",
+                    submittedQuery = "",
+                    searchResults = emptyList(),
+                    isSearching = false,
+                    errorMessage = null
+                )
+            )
+        }
+    }
+
+    fun openDramaDetail(drama: DramaItem) {
+        dramaDetailJob?.cancel()
+        val lastEpIdx = _uiState.value.drama.watchHistory[drama.id] ?: 0
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    selectedDrama = drama,
+                    detail = null,
+                    isLoadingDetail = true,
+                    detailError = null,
+                    activeEpisodeIdx = lastEpIdx
+                )
+            )
+        }
+        dramaDetailJob = viewModelScope.launch {
+            try {
+                val detail = withContext(Dispatchers.IO) { dramaRepo.getSeriesDetail(drama.id) }
+                val safeEpIdx = lastEpIdx.coerceIn(0, (detail.episodes.size - 1).coerceAtLeast(0))
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            selectedDrama = detail.drama,
+                            detail = detail,
+                            isLoadingDetail = false,
+                            detailError = null,
+                            activeEpisodeIdx = safeEpIdx
+                        )
+                    )
+                }
+            } catch (e: DramaApiException) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isLoadingDetail = false,
+                            detailError = e.userMessage
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isLoadingDetail = false,
+                            detailError = e.message ?: "获取剧集详情失败"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeDramaDetail() {
+        dramaDetailJob?.cancel()
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    selectedDrama = null,
+                    detail = null,
+                    isLoadingDetail = false,
+                    detailError = null
+                )
+            )
+        }
+    }
+
+    fun playDramaEpisode(
+        drama: DramaItem,
+        episodeIdx: Int,
+        preferredDefinition: String? = null,
+        useBackupUrl: Boolean = false
+    ) {
+        dramaResolveJob?.cancel()
+        dramaPreloadJob?.cancel()
+        backExitGuard.reset()
+        loadedLiveUrl = null
+        val curDetail = _uiState.value.drama.detail?.takeIf { it.drama.id == drama.id }
+        _uiState.update {
+            it.copy(
+                isFullscreenLive = false,
+                isFullscreenVod = false,
+                drama = it.drama.copy(
+                    selectedDrama = curDetail?.drama ?: drama,
+                    isFullscreen = true,
+                    activeEpisodeIdx = episodeIdx.coerceAtLeast(0),
+                    isResolvingEpisode = true,
+                    episodeError = null,
+                    usingBackupUrl = useBackupUrl,
+                    showEpisodeDrawer = false,
+                    showQualityDrawer = false
+                )
+            )
+        }
+        revealOsd(4000L)
+
+        dramaResolveJob = viewModelScope.launch {
+            try {
+                val detail = curDetail ?: withContext(Dispatchers.IO) {
+                    dramaRepo.getSeriesDetail(drama.id)
+                }
+                if (detail.episodes.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            drama = it.drama.copy(
+                                selectedDrama = detail.drama,
+                                detail = detail,
+                                isResolvingEpisode = false,
+                                episodeError = "该剧暂未开播或暂无可用分集"
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                val safeIdx = episodeIdx.coerceIn(0, detail.episodes.lastIndex)
+                val episode = detail.episodes[safeIdx]
+                if (!episode.playable) {
+                    _uiState.update {
+                        it.copy(
+                            drama = it.drama.copy(
+                                selectedDrama = detail.drama,
+                                detail = detail,
+                                activeEpisodeIdx = safeIdx,
+                                isResolvingEpisode = false,
+                                episodeError = "第 ${episode.number} 集暂不可播"
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                val bundle = withContext(Dispatchers.IO) { dramaRepo.resolvePlayback(episode.id) }
+                val stream = bundle.bestStream(preferredDefinition)
+                if (stream == null) {
+                    val err = if (bundle.allUndecodable) {
+                        "当前分集编码 (ByteVC2) 暂不支持硬解，请尝试下一集"
+                    } else {
+                        "未获取到可用的播放地址"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            drama = it.drama.copy(
+                                selectedDrama = detail.drama,
+                                detail = detail,
+                                activeEpisodeIdx = safeIdx,
+                                activeBundle = bundle,
+                                activeStream = null,
+                                isResolvingEpisode = false,
+                                episodeError = err
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                val targetUrl = if (useBackupUrl && stream.backupUrl.isNotBlank()) {
+                    stream.backupUrl
+                } else {
+                    stream.url
+                }
+                val keyHex = if (stream.protected) bundle.contentKeyHex else null
+
+                val record = DramaWatchRecord(
+                    seriesId = detail.drama.id,
+                    title = detail.drama.title,
+                    coverUrl = detail.drama.coverUrl,
+                    kind = detail.drama.kind,
+                    category = detail.drama.category,
+                    episodeCount = detail.episodes.size.coerceAtLeast(detail.drama.episodeCount),
+                    episodeIdx = safeIdx,
+                    episodeNumber = episode.number,
+                    watchedAtMs = System.currentTimeMillis()
+                )
+                val updatedRecords = withContext(Dispatchers.IO) {
+                    dramaRepo.saveWatchRecord(record)
+                }
+                val updatedHistory = _uiState.value.drama.watchHistory.toMutableMap().apply {
+                    put(detail.drama.id, safeIdx)
+                }
+
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            selectedDrama = detail.drama,
+                            detail = detail,
+                            activeEpisodeIdx = safeIdx,
+                            activeBundle = bundle,
+                            activeStream = stream,
+                            usingBackupUrl = useBackupUrl,
+                            isResolvingEpisode = false,
+                            episodeError = null,
+                            watchHistory = updatedHistory,
+                            watchRecords = updatedRecords
+                        )
+                    )
+                }
+
+                playerController.play(
+                    url = targetUrl,
+                    isLive = false,
+                    highestQuality = _uiState.value.settings.highestQuality,
+                    playbackRate = _uiState.value.settings.playbackRate,
+                    startPositionMs = 0L,
+                    mode = PlaybackMode.VOD,
+                    contentKeyHex = keyHex
+                )
+                revealOsd(4200L)
+
+                val nextEp = detail.episodes.getOrNull(safeIdx + 1)
+                if (nextEp != null && nextEp.playable) {
+                    dramaPreloadJob = viewModelScope.launch(Dispatchers.IO) {
+                        runCatching { dramaRepo.resolvePlayback(nextEp.id) }
+                    }
+                }
+            } catch (e: DramaApiException) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isResolvingEpisode = false,
+                            episodeError = e.userMessage
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        drama = it.drama.copy(
+                            isResolvingEpisode = false,
+                            episodeError = e.message ?: "播放解析失败"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun playNextDramaEpisode() {
+        val d = _uiState.value.drama
+        val detail = d.detail ?: return
+        val dramaItem = d.selectedDrama ?: detail.drama
+        val nextIdx = d.activeEpisodeIdx + 1
+        if (nextIdx !in detail.episodes.indices) {
+            showToast("已经是最后一集")
+            return
+        }
+        playDramaEpisode(dramaItem, nextIdx, preferredDefinition = d.activeStream?.definition)
+    }
+
+    fun playPrevDramaEpisode() {
+        val d = _uiState.value.drama
+        val detail = d.detail ?: return
+        val dramaItem = d.selectedDrama ?: detail.drama
+        val prevIdx = d.activeEpisodeIdx - 1
+        if (prevIdx !in detail.episodes.indices) {
+            showToast("已经是第一集")
+            return
+        }
+        playDramaEpisode(dramaItem, prevIdx, preferredDefinition = d.activeStream?.definition)
+    }
+
+    fun switchDramaDefinition(definition: String) {
+        val d = _uiState.value.drama
+        val bundle = d.activeBundle ?: return
+        val stream = bundle.bestStream(definition) ?: return
+        val keyHex = if (stream.protected) bundle.contentKeyHex else null
+        val curPos = playerController.exoPlayer.currentPosition.coerceAtLeast(0L)
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    activeStream = stream,
+                    usingBackupUrl = false,
+                    showQualityDrawer = false
+                )
+            )
+        }
+        playerController.play(
+            url = stream.url,
+            isLive = false,
+            highestQuality = true,
+            playbackRate = _uiState.value.settings.playbackRate,
+            startPositionMs = curPos,
+            mode = PlaybackMode.VOD,
+            contentKeyHex = keyHex
+        )
+        showToast("已切换画质：${stream.displayLabel}")
+    }
+
+    fun toggleDramaEpisodeDrawer() {
+        _uiState.update {
+            val next = !it.drama.showEpisodeDrawer
+            it.copy(
+                drama = it.drama.copy(
+                    showEpisodeDrawer = next,
+                    showQualityDrawer = false
+                ),
+                showOsd = true
+            )
+        }
+        revealOsd(12_000L)
+    }
+
+    fun toggleDramaQualityDrawer() {
+        _uiState.update {
+            val next = !it.drama.showQualityDrawer
+            it.copy(
+                drama = it.drama.copy(
+                    showQualityDrawer = next,
+                    showEpisodeDrawer = false
+                ),
+                showOsd = true
+            )
+        }
+        revealOsd(12_000L)
+    }
+
+    fun closeDramaDrawers() {
+        _uiState.update {
+            it.copy(
+                drama = it.drama.copy(
+                    showEpisodeDrawer = false,
+                    showQualityDrawer = false
+                )
+            )
+        }
+    }
+
+    fun exitDramaPlayer() {
+        backExitGuard.reset()
+        dramaResolveJob?.cancel()
+        dramaPreloadJob?.cancel()
+        playerController.stop()
+        _uiState.update {
+            it.copy(
+                showOsd = false,
+                vodQuickFeedback = null,
+                drama = it.drama.copy(
+                    isFullscreen = false,
+                    isResolvingEpisode = false,
+                    episodeError = null,
+                    showEpisodeDrawer = false,
+                    showQualityDrawer = false
+                )
+            )
         }
     }
 
