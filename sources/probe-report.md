@@ -1,80 +1,80 @@
 # OpenTV 云端源质量实测报告
 
-- 更新时间（北京时间）：`2026-12-07 17:21`
+- 更新时间（北京时间）：`2026-12-07 18:21`
 - 有效点播源：**12** 个
-- 精选直播频道（仅央视+卫视）：**50** 个频道 / **146** 条实测线路
+- 精选直播频道（仅央视+卫视）：**50** 个频道 / **126** 条实测线路
 
 ## 点播源质量排行
 
 | 排名 | 站点 | 最高分辨率 | 真实码率 | 下载速度 | 广告标记 | API 延迟 | 综合分 |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | 金鹰资源 | `1920x1080` | 2058 kbps | 0.26 MB/s | 0 | 826 ms | **109.9** |
-| 2 | 光速资源 | `1920x1080` | 2058 kbps | 0.32 MB/s | 0 | 1191 ms | **109.3** |
-| 3 | 🐯虎牙 | `1920x1080` | 2058 kbps | 0.28 MB/s | 0 | 2023 ms | **107.0** |
-| 4 | 非凡资源 | `1920x1280` | 1924 kbps | 0.28 MB/s | 9 | 936 ms | **106.5** |
-| 5 | 速播 资源 | `1920x1080` | 2058 kbps | 0.26 MB/s | 0 | 2307 ms | **106.2** |
-| 6 | 🐂 红牛 | `1920x1280` | 1481 kbps | 0.19 MB/s | 0 | 1268 ms | **100.1** |
-| 7 | 西瓜资源 | `1920x1280` | 1717 kbps | 2.58 MB/s | 422 | 1099 ms | **96.3** |
-| 8 | 魔都资源 | `1920x1280` | 2836 kbps | 0.28 MB/s | 45 | 1116 ms | **96.1** |
-| 9 | 百度 | `1920x1080` | 1874 kbps | 0.18 MB/s | 0 | 3398 ms | **88.4** |
-| 10 | 360资源 | `1280x1280` | 925 kbps | 1.17 MB/s | 13 | 1538 ms | **75.4** |
-| 11 | 淘片资源 | `1280x688` | 830 kbps | 0.41 MB/s | 0 | 1375 ms | **59.9** |
-| 12 | 大众影视 | `1080x1920` | 3178 kbps | 0.23 MB/s | 0 | 1525 ms | **49.6** |
+| 1 | 🐯虎牙 | `1920x1080` | 2058 kbps | 0.25 MB/s | 0 | 1249 ms | **108.8** |
+| 2 | 金鹰资源 | `1920x1080` | 2058 kbps | 0.26 MB/s | 0 | 1407 ms | **108.4** |
+| 3 | 光速资源 | `1920x1080` | 2058 kbps | 0.26 MB/s | 0 | 1554 ms | **108.1** |
+| 4 | 速播 资源 | `1920x1080` | 2058 kbps | 0.27 MB/s | 0 | 1883 ms | **107.3** |
+| 5 | 非凡资源 | `1920x1280` | 1924 kbps | 0.33 MB/s | 9 | 1405 ms | **105.6** |
+| 6 | 🐂 红牛 | `1920x1280` | 1481 kbps | 0.2 MB/s | 0 | 1296 ms | **100.1** |
+| 7 | 西瓜资源 | `1920x1280` | 1717 kbps | 3.12 MB/s | 422 | 1106 ms | **99.5** |
+| 8 | 百度 | `1920x1080` | 1874 kbps | 0.14 MB/s | 0 | 6066 ms | **81.6** |
+| 9 | 360资源 | `1280x1280` | 774 kbps | 0.07 MB/s | 19 | 1247 ms | **66.5** |
+| 10 | 淘片资源 | `1280x688` | 830 kbps | 0.44 MB/s | 0 | 1158 ms | **60.6** |
+| 11 | 大众影视 | `1080x1920` | 3178 kbps | 0.18 MB/s | 0 | 1556 ms | **49.2** |
+| 12 | 魔都资源 | `720x1280` | 1448 kbps | 0.15 MB/s | 3 | 1359 ms | **34.7** |
 
 ## 精选直播频道总览（全部频道）
 
 | 频道 | 分组 | 可用线路 | 最快首帧 | 实测带宽 |
 |---|---|---:|---:|---:|
-| CCTV-1 综合 | 央视 | 4 | 69 ms | 62306 kbps |
-| CCTV-2 财经 | 央视 | 4 | 324 ms | 14681 kbps |
-| CCTV-3 综艺 | 央视 | 4 | 1292 ms | 4232 kbps |
-| CCTV-4 中文国际 | 央视 | 4 | 369 ms | 19892 kbps |
-| CCTV-5 体育 | 央视 | 2 | 874 ms | 3928 kbps |
-| CCTV-5+ 体育赛事 | 央视 | 3 | 74 ms | 47589 kbps |
-| CCTV-6 电影 | 央视 | 4 | 72 ms | 54552 kbps |
-| CCTV-7 国防军事 | 央视 | 3 | 1337 ms | 3848 kbps |
-| CCTV-8 电视剧 | 央视 | 3 | 72 ms | 27830 kbps |
-| CCTV-9 纪录 | 央视 | 4 | 656 ms | 2738 kbps |
-| CCTV-10 科教 | 央视 | 4 | 484 ms | 31727 kbps |
-| CCTV-11 戏曲 | 央视 | 4 | 322 ms | 38878 kbps |
-| CCTV-12 社会与法 | 央视 | 2 | 908 ms | 2213 kbps |
-| CCTV-13 新闻 | 央视 | 3 | 203 ms | 81838 kbps |
-| CCTV-14 少儿 | 央视 | 4 | 870 ms | 3134 kbps |
-| CCTV-15 音乐 | 央视 | 4 | 308 ms | 29165 kbps |
-| CCTV-16 奥林匹克 | 央视 | 3 | 77 ms | 34709 kbps |
-| CCTV-17 农业农村 | 央视 | 4 | 335 ms | 22243 kbps |
-| 湖南卫视 | 卫视 | 4 | 98 ms | 191709 kbps |
-| 浙江卫视 | 卫视 | 4 | 81 ms | 81620 kbps |
-| 江苏卫视 | 卫视 | 4 | 167 ms | 170046 kbps |
-| 东方卫视 | 卫视 | 4 | 86 ms | 91998 kbps |
-| 北京卫视 | 卫视 | 2 | 2544 ms | 93754 kbps |
-| 广东卫视 | 卫视 | 4 | 62 ms | 273599 kbps |
-| 深圳卫视 | 卫视 | 1 | 354 ms | 23809 kbps |
-| 山东卫视 | 卫视 | 1 | 3788 ms | 6095 kbps |
-| 四川卫视 | 卫视 | 1 | 145 ms | 8081 kbps |
-| 安徽卫视 | 卫视 | 4 | 3367 ms | 4230 kbps |
-| 湖北卫视 | 卫视 | 4 | 183 ms | 10706 kbps |
-| 辽宁卫视 | 卫视 | 1 | 817 ms | 8487 kbps |
-| 天津卫视 | 卫视 | 1 | 930 ms | 4896 kbps |
-| 重庆卫视 | 卫视 | 4 | 1329 ms | 5088 kbps |
-| 黑龙江卫视 | 卫视 | 4 | 144 ms | 29156 kbps |
-| 河南卫视 | 卫视 | 3 | 367 ms | 32430 kbps |
-| 河北卫视 | 卫视 | 3 | 29 ms | 113470 kbps |
-| 东南卫视 | 卫视 | 1 | 118 ms | 13891 kbps |
-| 江西卫视 | 卫视 | 4 | 999 ms | 4441 kbps |
-| 云南卫视 | 卫视 | 4 | 457 ms | 18626 kbps |
-| 贵州卫视 | 卫视 | 2 | 161 ms | 8715 kbps |
-| 广西卫视 | 卫视 | 1 | 2388 ms | 7607 kbps |
-| 山西卫视 | 卫视 | 1 | 124 ms | 16139 kbps |
-| 陕西卫视 | 卫视 | 3 | 104 ms | 162984 kbps |
-| 吉林卫视 | 卫视 | 4 | 1305 ms | 5627 kbps |
-| 内蒙古卫视 | 卫视 | 2 | 157 ms | 62553 kbps |
-| 新疆卫视 | 卫视 | 2 | 123 ms | 10933 kbps |
-| 西藏卫视 | 卫视 | 2 | 2544 ms | 1382 kbps |
-| 青海卫视 | 卫视 | 3 | 181 ms | 4982 kbps |
-| 宁夏卫视 | 卫视 | 1 | 414 ms | 24552 kbps |
-| 甘肃卫视 | 卫视 | 3 | 321 ms | 15034 kbps |
-| 海南卫视 | 卫视 | 1 | 343 ms | 25190 kbps |
+| CCTV-1 综合 | 央视 | 1 | 340 ms | 7935 kbps |
+| CCTV-2 财经 | 央视 | 4 | 344 ms | 15278 kbps |
+| CCTV-3 综艺 | 央视 | 2 | 143 ms | 8708 kbps |
+| CCTV-4 中文国际 | 央视 | 4 | 326 ms | 17810 kbps |
+| CCTV-5 体育 | 央视 | 1 | 144 ms | 8700 kbps |
+| CCTV-5+ 体育赛事 | 央视 | 2 | 881 ms | 3126 kbps |
+| CCTV-6 电影 | 央视 | 2 | 136 ms | 8921 kbps |
+| CCTV-7 国防军事 | 央视 | 1 | 162 ms | 8638 kbps |
+| CCTV-8 电视剧 | 央视 | 2 | 152 ms | 8917 kbps |
+| CCTV-9 纪录 | 央视 | 4 | 654 ms | 3591 kbps |
+| CCTV-10 科教 | 央视 | 4 | 449 ms | 20369 kbps |
+| CCTV-11 戏曲 | 央视 | 3 | 387 ms | 22567 kbps |
+| CCTV-12 社会与法 | 央视 | 1 | 2015 ms | 4919 kbps |
+| CCTV-13 新闻 | 央视 | 4 | 89 ms | 81870 kbps |
+| CCTV-14 少儿 | 央视 | 4 | 870 ms | 1652 kbps |
+| CCTV-15 音乐 | 央视 | 4 | 306 ms | 17181 kbps |
+| CCTV-16 奥林匹克 | 央视 | 2 | 137 ms | 8902 kbps |
+| CCTV-17 农业农村 | 央视 | 2 | 323 ms | 16457 kbps |
+| 湖南卫视 | 卫视 | 4 | 72 ms | 118911 kbps |
+| 浙江卫视 | 卫视 | 4 | 45 ms | 75603 kbps |
+| 江苏卫视 | 卫视 | 3 | 184 ms | 87300 kbps |
+| 东方卫视 | 卫视 | 4 | 256 ms | 104954 kbps |
+| 北京卫视 | 卫视 | 2 | 3548 ms | 51750 kbps |
+| 广东卫视 | 卫视 | 1 | 82 ms | 293029 kbps |
+| 深圳卫视 | 卫视 | 1 | 317 ms | 24441 kbps |
+| 山东卫视 | 卫视 | 1 | 1066 ms | 1552 kbps |
+| 四川卫视 | 卫视 | 1 | 164 ms | 8086 kbps |
+| 安徽卫视 | 卫视 | 1 | 1033 ms | 2402 kbps |
+| 湖北卫视 | 卫视 | 1 | 1560 ms | 4198 kbps |
+| 辽宁卫视 | 卫视 | 4 | 810 ms | 4892 kbps |
+| 天津卫视 | 卫视 | 4 | 825 ms | 3310 kbps |
+| 重庆卫视 | 卫视 | 4 | 1415 ms | 2709 kbps |
+| 黑龙江卫视 | 卫视 | 3 | 118 ms | 30034 kbps |
+| 河南卫视 | 卫视 | 3 | 75 ms | 21250 kbps |
+| 河北卫视 | 卫视 | 2 | 94 ms | 24193 kbps |
+| 东南卫视 | 卫视 | 3 | 440 ms | 115900 kbps |
+| 江西卫视 | 卫视 | 4 | 2057 ms | 1706 kbps |
+| 云南卫视 | 卫视 | 3 | 189 ms | 19891 kbps |
+| 贵州卫视 | 卫视 | 1 | 186 ms | 8698 kbps |
+| 广西卫视 | 卫视 | 2 | 1302 ms | 5175 kbps |
+| 山西卫视 | 卫视 | 3 | 107 ms | 16675 kbps |
+| 陕西卫视 | 卫视 | 3 | 357 ms | 20248 kbps |
+| 吉林卫视 | 卫视 | 4 | 1366 ms | 4010 kbps |
+| 内蒙古卫视 | 卫视 | 4 | 338 ms | 31337 kbps |
+| 新疆卫视 | 卫视 | 1 | 121 ms | 11185 kbps |
+| 西藏卫视 | 卫视 | 2 | 1332 ms | 7876 kbps |
+| 青海卫视 | 卫视 | 2 | 210 ms | 3716 kbps |
+| 宁夏卫视 | 卫视 | 1 | 362 ms | 19329 kbps |
+| 甘肃卫视 | 卫视 | 2 | 275 ms | 43462 kbps |
+| 海南卫视 | 卫视 | 1 | 354 ms | 18854 kbps |
 
 ## 精选直播线路明细（全部频道 · 全部线路）
 
@@ -82,151 +82,129 @@
 
 | 频道 | # | 首帧 TTFB | 实测带宽 | 分辨率 | 线路 |
 |---|---:|---:|---:|---|---|
-| CCTV-1 综合 | 1 | 69 ms | 62306 kbps | 1920x1080 | `http://36.110.54.118:866/hls/1/index.m3u8` |
-| CCTV-1 综合 | 2 | 1325 ms | 3870 kbps | 1280x720 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd` |
-| CCTV-1 综合 | 3 | 915 ms | 3242 kbps | 1280x720 | `http://198.204.228.26/live/cctv1hd.m3u8` |
-| CCTV-1 综合 | 4 | 975 ms | 2103 kbps | 1280x720 | `http://204.12.221.218:8181/3m1080p/cctv1.m3u8` |
-| CCTV-2 财经 | 1 | 324 ms | 14681 kbps | — | `http://222.213.105.65:7788/631780532` |
-| CCTV-2 财经 | 2 | 63 ms | 52086 kbps | 1920x1080 | `http://36.110.54.118:866/hls/2/index.m3u8` |
-| CCTV-2 财经 | 3 | 1271 ms | 2046 kbps | 800x600 | `https://play.kankanlive.com/live/1698234898628961.m3u8` |
-| CCTV-2 财经 | 4 | 2154 ms | 3302 kbps | 1280x720 | `http://192.151.150.154/live/cctv2hd.m3u8` |
-| CCTV-3 综艺 | 1 | 1292 ms | 4232 kbps | 1280x720 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv3hd` |
-| CCTV-3 综艺 | 2 | 77 ms | 28459 kbps | 1920x1080 | `http://36.110.54.118:866/hls/3/index.m3u8` |
-| CCTV-3 综艺 | 3 | 913 ms | 3066 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv3hd.m3u8` |
-| CCTV-3 综艺 | 4 | 130 ms | 8704 kbps | 1920x1080 | `http://www.frankgb.cn:4022/udp/239.49.8.74:8000` |
-| CCTV-4 中文国际 | 1 | 369 ms | 19892 kbps | 854x480 | `http://222.213.105.65:7788/608807416` |
-| CCTV-4 中文国际 | 2 | 351 ms | 33376 kbps | 1280x720 | `http://www.ikerobot.com:1234/608807416` |
-| CCTV-4 中文国际 | 3 | 357 ms | 51487 kbps | 1280x720 | `http://www.ikerobot.com:1234/608807419` |
-| CCTV-4 中文国际 | 4 | 379 ms | 53674 kbps | 1280x720 | `http://113.98.11.46:3000/608807419` |
-| CCTV-5 体育 | 1 | 874 ms | 3928 kbps | 1280x720 | `http://107.150.60.122/live/cctv5hd.m3u8` |
-| CCTV-5 体育 | 2 | 143 ms | 8704 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.75:8000` |
-| CCTV-5+ 体育赛事 | 1 | 74 ms | 47589 kbps | 1920x1080 | `http://36.110.54.118:866/hls/6/index.m3u8` |
-| CCTV-5+ 体育赛事 | 2 | 2832 ms | 5678 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv5p.m3u8?auth=test20251009` |
-| CCTV-5+ 体育赛事 | 3 | 140 ms | 8910 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.18:9610` |
-| CCTV-6 电影 | 1 | 72 ms | 54552 kbps | 1920x1080 | `http://36.110.54.118:866/hls/6/index.m3u8` |
-| CCTV-6 电影 | 2 | 589 ms | 9854 kbps | — | `http://8.138.7.223/tv/1905.php?id=LIVE3YPYZ30E7V1R0` |
-| CCTV-6 电影 | 3 | 142 ms | 8916 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.76:8000` |
-| CCTV-6 电影 | 4 | 931 ms | 3595 kbps | 1280x720 | `http://198.204.228.26/live/cctv6hd.m3u8` |
-| CCTV-7 国防军事 | 1 | 1337 ms | 3848 kbps | 1280x720 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv7hd` |
-| CCTV-7 国防军事 | 2 | 125 ms | 8894 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.126:8000` |
-| CCTV-7 国防军事 | 3 | 2026 ms | 7102 kbps | 1920x1080 | `http://107.150.60.122/live/cctv7hd.m3u8` |
-| CCTV-8 电视剧 | 1 | 72 ms | 27830 kbps | 1920x1080 | `http://36.110.54.118:866/hls/9/index.m3u8` |
-| CCTV-8 电视剧 | 2 | 1064 ms | 2002 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv8hd.m3u8` |
-| CCTV-8 电视剧 | 3 | 168 ms | 8906 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.77:8000` |
-| CCTV-9 纪录 | 1 | 656 ms | 2738 kbps | 720x576 | `https://play.kankanlive.com/live/1698423397390920.m3u8` |
-| CCTV-9 纪录 | 2 | 64 ms | 28756 kbps | 1920x1080 | `http://36.110.54.118:866/hls/9/index.m3u8` |
-| CCTV-9 纪录 | 3 | 1712 ms | 1213 kbps | 1280x720 | `http://192.151.150.154/live/cctv9hd.m3u8` |
-| CCTV-9 纪录 | 4 | 1353 ms | 6643 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv9hd` |
-| CCTV-10 科教 | 1 | 484 ms | 31727 kbps | — | `http://113.98.11.46:3000/624878405` |
-| CCTV-10 科教 | 2 | 1101 ms | 25868 kbps | 1920x1080 | `http://36.110.54.118:866/hls/11/index.m3u8` |
-| CCTV-10 科教 | 3 | 891 ms | 4347 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv10hd.m3u8` |
-| CCTV-10 科教 | 4 | 137 ms | 8877 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.54:9818` |
-| CCTV-11 戏曲 | 1 | 322 ms | 38878 kbps | — | `http://www.ikerobot.com:1234/667987558` |
-| CCTV-11 戏曲 | 2 | 918 ms | 3898 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv11hd.m3u8` |
-| CCTV-11 戏曲 | 3 | 819 ms | 2392 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv11hd.m3u8?auth=test20251009` |
-| CCTV-11 戏曲 | 4 | 856 ms | 4994 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/cctv11hd.m3u8?auth=testpub` |
-| CCTV-12 社会与法 | 1 | 908 ms | 2213 kbps | 1280x720 | `http://107.150.60.122/live/cctv12hd.m3u8` |
-| CCTV-12 社会与法 | 2 | 952 ms | 1614 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv12hd.m3u8` |
-| CCTV-13 新闻 | 1 | 203 ms | 81838 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8` |
-| CCTV-13 新闻 | 2 | 465 ms | 21602 kbps | 1280x720 | `http://113.98.11.46:3000/608807423` |
-| CCTV-13 新闻 | 3 | 2158 ms | 5681 kbps | 1920x1080 | `http://74.91.26.218:82/live/cctv13hd.m3u8` |
-| CCTV-14 少儿 | 1 | 870 ms | 3134 kbps | 1280x720 | `http://204.12.221.218:8181/3m1080p/cctv14.m3u8` |
-| CCTV-14 少儿 | 2 | 809 ms | 3040 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv14hd.m3u8?auth=test20251009` |
-| CCTV-14 少儿 | 3 | 60 ms | 20557 kbps | 1920x1080 | `http://36.110.54.118:866/hls/12/index.m3u8` |
-| CCTV-14 少儿 | 4 | 942 ms | 8820 kbps | 1920x1080 | `http://74.91.26.218:82/live/cctv14hd.m3u8` |
-| CCTV-15 音乐 | 1 | 308 ms | 29165 kbps | 854x480 | `http://222.213.105.65:7788/673168223` |
-| CCTV-15 音乐 | 2 | 384 ms | 56986 kbps | 1280x720 | `http://113.98.11.46:3000/673168223` |
-| CCTV-15 音乐 | 3 | 1991 ms | 8763 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv15hd` |
-| CCTV-15 音乐 | 4 | 909 ms | 6718 kbps | 1920x1080 | `http://74.91.26.218:82/live/cctv15hd.m3u8` |
-| CCTV-16 奥林匹克 | 1 | 77 ms | 34709 kbps | 1920x1080 | `http://36.110.54.118:866/hls/17/index.m3u8` |
-| CCTV-16 奥林匹克 | 2 | 147 ms | 8908 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.31:8000` |
-| CCTV-16 奥林匹克 | 3 | 792 ms | 3643 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv16hd.m3u8?auth=test20251009` |
-| CCTV-17 农业农村 | 1 | 335 ms | 22243 kbps | 854x480 | `http://222.213.105.65:7788/673168256` |
-| CCTV-17 农业农村 | 2 | 403 ms | 30185 kbps | 1280x720 | `http://113.98.11.46:3000/673168256` |
-| CCTV-17 农业农村 | 3 | 754 ms | 2146 kbps | 720x576 | `https://play.kankanlive.com/live/1698423272597921.m3u8` |
-| CCTV-17 农业农村 | 4 | 1333 ms | 6442 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv17hd` |
-| 湖南卫视 | 1 | 98 ms | 191709 kbps | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
-| 湖南卫视 | 2 | 118 ms | 205100 kbps | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/Y2RuZXhfaWQ9YWxfaGxzX2xkdnQmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
-| 湖南卫视 | 3 | 146 ms | 42480 kbps | 1280x720 | `https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8` |
-| 湖南卫视 | 4 | 77 ms | 31681 kbps | 1920x1080 | `http://36.110.54.118:866/hls/32/index.m3u8` |
-| 浙江卫视 | 1 | 81 ms | 81620 kbps | 1920x1080 | `http://ali-m-l.cztv.com:80/channels/lantian/channel001/1080p.m3u8` |
-| 浙江卫视 | 2 | 82 ms | 34908 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel01/1080p.m3u8` |
-| 浙江卫视 | 3 | 97 ms | 75896 kbps | 1280x720 | `http://zwebl02.cztv.com/live/channel01720Pnew.m3u8?auth_key=1796634335-227e11e493953f2f6959ce9cba308398-0-f547326f6a9ba8b4ddb4f59780bab576` |
-| 浙江卫视 | 4 | 50 ms | 76058 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8` |
-| 江苏卫视 | 1 | 167 ms | 170046 kbps | 3840x2160 | `http://8.138.7.223/tv/jsws4k.php` |
-| 江苏卫视 | 2 | 805 ms | 7514 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqbv/jswshd.m3u8?auth=test20251009` |
-| 江苏卫视 | 3 | 789 ms | 6999 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/jswshd.m3u8?auth=testpub` |
-| 江苏卫视 | 4 | 1371 ms | 6388 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jswshd` |
-| 东方卫视 | 1 | 86 ms | 91998 kbps | 1920x1080 | `https://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
-| 东方卫视 | 2 | 112 ms | 138675 kbps | 1920x1080 | `http://bp-resource-dfl.bestv.cn/155/3/video.m3u8` |
-| 东方卫视 | 3 | 89 ms | 31535 kbps | 1920x1080 | `http://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
-| 东方卫视 | 4 | 1308 ms | 6837 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=dfwshd` |
-| 北京卫视 | 1 | 2544 ms | 93754 kbps | — | `http://satellitepull.cnr.cn/live/wxbtv/playlist.m3u8` |
-| 北京卫视 | 2 | 357 ms | 47857 kbps | 1280x720 | `http://www.ikerobot.com:1234/630287636` |
-| 广东卫视 | 1 | 62 ms | 273599 kbps | — | `https://txmov2.a.kwimgs.com/upic/2023/01/26/09/BMjAyMzAxMjYwOTE3NDVfNzM5MzQzNzIyXzk0NjI1OTUwNTA3XzBfMw==_b_B81ddda927d33445d544befd008e60109.mp4` |
-| 广东卫视 | 2 | 2533 ms | 6628 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=gdwshd` |
-| 广东卫视 | 3 | 934 ms | 5813 kbps | 1920x1080 | `http://107.150.60.122/live/gdwshd.m3u8` |
-| 广东卫视 | 4 | 791 ms | 4715 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/gdwshd.m3u8?auth=testpub` |
-| 深圳卫视 | 1 | 354 ms | 23809 kbps | 1920x1080 | `http://yncbn.ks-cdn.gitv.tv/gitv_live/G_SHENZHEN-HQ/G_SHENZHEN-HQ.m3u8` |
-| 山东卫视 | 1 | 3788 ms | 6095 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=sdwshd` |
-| 四川卫视 | 1 | 145 ms | 8081 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.110:8000` |
-| 安徽卫视 | 1 | 3367 ms | 4230 kbps | 1920x1080 | `http://107.150.60.122/live/ahwshd.m3u8` |
-| 安徽卫视 | 2 | 1320 ms | 5112 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=ahwshd` |
-| 安徽卫视 | 3 | 795 ms | 3678 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/ahwshd.m3u8?auth=testpub` |
-| 安徽卫视 | 4 | 917 ms | 3574 kbps | 1920x1080 | `http://204.12.221.218:8181/3m1080p/ahws.m3u8` |
-| 湖北卫视 | 1 | 183 ms | 10706 kbps | — | `http://59.39.89.130:60901/tsfile/live/0125_12.m3u8?key=txiptv&playlive=1&authid=0` |
-| 湖北卫视 | 2 | 77 ms | 1695 kbps | 1920x1080 | `http://by4.nty.tv189.cn/live/tm-dxhbws-4000k.m3u8` |
-| 湖北卫视 | 3 | 929 ms | 3116 kbps | 1920x1080 | `http://107.150.60.122/live/hbwshd.m3u8` |
-| 湖北卫视 | 4 | 1362 ms | 2202 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=hbwshd` |
-| 辽宁卫视 | 1 | 817 ms | 8487 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/lnwshd.m3u8?auth=testpub` |
-| 天津卫视 | 1 | 930 ms | 4896 kbps | 1920x1080 | `http://107.150.60.122/live/tjwshd.m3u8` |
-| 重庆卫视 | 1 | 1329 ms | 5088 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cqwshd` |
-| 重庆卫视 | 2 | 1638 ms | 3863 kbps | 1920x1080 | `http://107.150.60.122/live/cqwshd.m3u8` |
-| 重庆卫视 | 3 | 86 ms | 1354 kbps | 1920x1080 | `http://by4.nty.tv189.cn/live/tm-xpcqws-4000k.m3u8` |
-| 重庆卫视 | 4 | 82 ms | 3335 kbps | 1920x1080 | `http://183.129.255.66:8480/hls/37/index.m3u8` |
-| 黑龙江卫视 | 1 | 144 ms | 29156 kbps | 720x576 | `http://l.cztvcloud.com/channels/lantian/SXyuyao3/720p.m3u8` |
-| 黑龙江卫视 | 2 | 282 ms | 5299 kbps | 1920x1080 | `https://idclive.hljtv.com:4430/live/hljws_own.m3u8` |
-| 黑龙江卫视 | 3 | 2585 ms | 5458 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=hljwshd` |
-| 黑龙江卫视 | 4 | 902 ms | 5334 kbps | 1920x1080 | `http://107.150.60.122/live/hljwshd.m3u8` |
-| 河南卫视 | 1 | 367 ms | 32430 kbps | 854x480 | `http://113.98.11.46:3000/790187291` |
-| 河南卫视 | 2 | 72 ms | 19024 kbps | 1920x1080 | `http://113.96.132.24/tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=b04cae979a0acd01f514a006f497c5cb&wsTime=1796648787&wsSession=4a0eaf083529f8bc61ab6026-179663438768111&wsIPSercert=f1ed5e80c31ab65580d88c6bbb451005&wsBindIP=2&wsserid=1168295647829026346` |
-| 河南卫视 | 3 | 2316 ms | 5972 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=hawshd` |
-| 河北卫视 | 1 | 29 ms | 113470 kbps | 960x540 | `http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8` |
-| 河北卫视 | 2 | 116 ms | 105286 kbps | 3840x2160 | `https://event.pull.hebtv.com/live/live101.m3u8` |
-| 河北卫视 | 3 | 843 ms | 6419 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/hewshd.m3u8?auth=testpub` |
-| 东南卫视 | 1 | 118 ms | 13891 kbps | 1920x1080 | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
-| 江西卫视 | 1 | 999 ms | 4441 kbps | 1920x1080 | `http://107.150.60.122/live/jxwshd.m3u8` |
-| 江西卫视 | 2 | 1369 ms | 3748 kbps | 1920x1080 | `http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0` |
-| 江西卫视 | 3 | 1552 ms | 1365 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jxwshd` |
-| 江西卫视 | 4 | 139 ms | 9413 kbps | — | `http://59.39.89.130:60901/tsfile/live/0125_10.m3u8?key=txiptv&playlive=1&authid=0` |
-| 云南卫视 | 1 | 457 ms | 18626 kbps | 1920x1080 | `https://hwapi.yntv.net/ew265l/z1z6s5.m3u8` |
-| 云南卫视 | 2 | 162 ms | 8082 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.177:8000` |
-| 云南卫视 | 3 | 2491 ms | 6856 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=ynwshd` |
-| 云南卫视 | 4 | 883 ms | 5063 kbps | 1920x1080 | `http://107.150.60.122/live/ynwshd.m3u8` |
-| 贵州卫视 | 1 | 161 ms | 8715 kbps | 1920x1080 | `http://www.frankgb.cn:4022/udp/239.49.8.49:8000` |
-| 贵州卫视 | 2 | 1339 ms | 5202 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=gzwshd` |
-| 广西卫视 | 1 | 2388 ms | 7607 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=gxwshd` |
-| 山西卫视 | 1 | 124 ms | 16139 kbps | 1920x1080 | `http://m3u8.channel.wsrtv.com.cn/cms/videos/nmip-media/channellive/channel7/playlist.m3u8` |
-| 陕西卫视 | 1 | 104 ms | 162984 kbps | 720x404 | `http://stream.snrtv.com/sxbc-star-zHZ468.m3u8` |
-| 陕西卫视 | 2 | 328 ms | 21453 kbps | 854x480 | `http://222.213.105.65:7788/738910838` |
-| 陕西卫视 | 3 | 910 ms | 7120 kbps | 1920x1080 | `http://107.150.60.122/live/snwshd.m3u8` |
-| 吉林卫视 | 1 | 1305 ms | 5627 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jlwshd` |
-| 吉林卫视 | 2 | 845 ms | 4079 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/jlwshd.m3u8?auth=testpub` |
-| 吉林卫视 | 3 | 937 ms | 2084 kbps | 1920x1080 | `http://107.150.60.122/live/jlwshd.m3u8` |
-| 吉林卫视 | 4 | 70 ms | 14837 kbps | — | `http://221.7.175.154:8445/tsfile/live/1014_1.m3u8?key=txiptv&playlive=1&authid=0` |
-| 内蒙古卫视 | 1 | 157 ms | 62553 kbps | 1920x1080 | `https://ali-m-l.cztv.com/channels/lantian/channel007/1080p.m3u8` |
-| 内蒙古卫视 | 2 | 282 ms | 31628 kbps | 1920x1080 | `http://play1-qk.nmtv.cn/live/1769652018126032.m3u8` |
-| 新疆卫视 | 1 | 123 ms | 10933 kbps | 1920x1080 | `http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd` |
-| 新疆卫视 | 2 | 1311 ms | 5511 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=xjws` |
-| 西藏卫视 | 1 | 2544 ms | 1382 kbps | 1280x720 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=xzws` |
-| 西藏卫视 | 2 | 310 ms | 9006 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.1.56:8000` |
-| 青海卫视 | 1 | 181 ms | 4982 kbps | 1920x1080 | `https://hls-qhmh.lanzhousobey.cn/qhmh/mhds.m3u8` |
-| 青海卫视 | 2 | 149 ms | 8701 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.81:8000` |
-| 青海卫视 | 3 | 1262 ms | 6304 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=qhws` |
-| 宁夏卫视 | 1 | 414 ms | 24552 kbps | 854x480 | `http://www.ikerobot.com:1234/738910535` |
-| 甘肃卫视 | 1 | 321 ms | 15034 kbps | 1920x1080 | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
-| 甘肃卫视 | 2 | 819 ms | 5633 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/gswshd.m3u8?auth=testpub` |
-| 甘肃卫视 | 3 | 1297 ms | 5539 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=gswshd` |
-| 海南卫视 | 1 | 343 ms | 25190 kbps | 854x480 | `http://222.213.105.65:7788/947472502` |
-
-> AI生成
+| CCTV-1 综合 | 1 | 340 ms | 7935 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.19:9614` |
+| CCTV-2 财经 | 1 | 344 ms | 15278 kbps | — | `http://222.213.105.65:7788/631780532` |
+| CCTV-2 财经 | 2 | 63 ms | 34130 kbps | 1920x1080 | `http://36.110.54.118:866/hls/2/index.m3u8` |
+| CCTV-2 财经 | 3 | 2866 ms | 1913 kbps | 800x600 | `https://play.kankanlive.com/live/1698234898628961.m3u8` |
+| CCTV-2 财经 | 4 | 898 ms | 2809 kbps | 1280x720 | `http://198.204.228.26/live/cctv2hd.m3u8` |
+| CCTV-3 综艺 | 1 | 143 ms | 8708 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.74:8000` |
+| CCTV-3 综艺 | 2 | 929 ms | 7523 kbps | 1920x1080 | `http://107.150.60.122/live/cctv3hd.m3u8` |
+| CCTV-4 中文国际 | 1 | 326 ms | 17810 kbps | 854x480 | `http://222.213.105.65:7788/608807416` |
+| CCTV-4 中文国际 | 2 | 415 ms | 24466 kbps | 1280x720 | `http://113.98.11.46:3000/608807419` |
+| CCTV-4 中文国际 | 3 | 419 ms | 23938 kbps | 1280x720 | `http://www.ikerobot.com:1234/608807419` |
+| CCTV-4 中文国际 | 4 | 3433 ms | 24646 kbps | 1280x720 | `http://113.98.11.46:3000/608807416` |
+| CCTV-5 体育 | 1 | 144 ms | 8700 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.75:8000` |
+| CCTV-5+ 体育赛事 | 1 | 881 ms | 3126 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv5p.m3u8?auth=test20251009` |
+| CCTV-5+ 体育赛事 | 2 | 133 ms | 8898 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.18:9610` |
+| CCTV-6 电影 | 1 | 136 ms | 8921 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.76:8000` |
+| CCTV-6 电影 | 2 | 646 ms | 6446 kbps | — | `http://8.138.7.223/tv/1905.php?id=LIVE3YPYZ30E7V1R0` |
+| CCTV-7 国防军事 | 1 | 162 ms | 8638 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.126:8000` |
+| CCTV-8 电视剧 | 1 | 152 ms | 8917 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.77:8000` |
+| CCTV-8 电视剧 | 2 | 1026 ms | 1290 kbps | 1280x720 | `http://198.204.228.26/live/cctv8k.m3u8` |
+| CCTV-9 纪录 | 1 | 654 ms | 3591 kbps | 720x576 | `https://play.kankanlive.com/live/1698423397390920.m3u8` |
+| CCTV-9 纪录 | 2 | 1354 ms | 8285 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv9hd` |
+| CCTV-9 纪录 | 3 | 942 ms | 4071 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv9hd.m3u8` |
+| CCTV-9 纪录 | 4 | 876 ms | 3393 kbps | 1280x720 | `http://192.151.150.154/live/cctv9hd.m3u8` |
+| CCTV-10 科教 | 1 | 449 ms | 20369 kbps | — | `http://113.98.11.46:3000/624878405` |
+| CCTV-10 科教 | 2 | 818 ms | 2019 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv10hd.m3u8?auth=test20251009` |
+| CCTV-10 科教 | 3 | 986 ms | 2335 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv10hd.m3u8` |
+| CCTV-10 科教 | 4 | 135 ms | 8889 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.54:9818` |
+| CCTV-11 戏曲 | 1 | 387 ms | 22567 kbps | — | `http://www.ikerobot.com:1234/667987558` |
+| CCTV-11 戏曲 | 2 | 910 ms | 3673 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv11hd.m3u8` |
+| CCTV-11 戏曲 | 3 | 1836 ms | 2873 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv11hd.m3u8?auth=test20251009` |
+| CCTV-12 社会与法 | 1 | 2015 ms | 4919 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv12hd.m3u8` |
+| CCTV-13 新闻 | 1 | 89 ms | 81870 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8` |
+| CCTV-13 新闻 | 2 | 444 ms | 20068 kbps | 1280x720 | `http://113.98.11.46:3000/608807423` |
+| CCTV-13 新闻 | 3 | 1154 ms | 1882 kbps | 1280x720 | `http://74.91.26.218:82/live/cctv13hd.m3u8` |
+| CCTV-13 新闻 | 4 | 1408 ms | 8288 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv13hd` |
+| CCTV-14 少儿 | 1 | 870 ms | 1652 kbps | 1280x720 | `http://204.12.221.218:8181/3m1080p/cctv14.m3u8` |
+| CCTV-14 少儿 | 2 | 151 ms | 8869 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.56:9826` |
+| CCTV-14 少儿 | 3 | 869 ms | 1367 kbps | 1280x720 | `http://198.204.228.26/live/cctv14hd.m3u8` |
+| CCTV-14 少儿 | 4 | 1347 ms | 4964 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv14hd` |
+| CCTV-15 音乐 | 1 | 306 ms | 17181 kbps | 854x480 | `http://222.213.105.65:7788/673168223` |
+| CCTV-15 音乐 | 2 | 433 ms | 23375 kbps | 1280x720 | `http://113.98.11.46:3000/673168223` |
+| CCTV-15 音乐 | 3 | 1666 ms | 1835 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv15hd.m3u8?auth=test20251009` |
+| CCTV-15 音乐 | 4 | 913 ms | 1905 kbps | 1280x720 | `http://198.204.228.26/live/cctv15hd.m3u8` |
+| CCTV-16 奥林匹克 | 1 | 137 ms | 8902 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.31:8000` |
+| CCTV-16 奥林匹克 | 2 | 769 ms | 3854 kbps | 1280x720 | `http://38.75.136.137:98/gslb/dsdqbv/cctv16hd.m3u8?auth=test20251009` |
+| CCTV-17 农业农村 | 1 | 323 ms | 16457 kbps | 854x480 | `http://222.213.105.65:7788/673168256` |
+| CCTV-17 农业农村 | 2 | 360 ms | 21525 kbps | 1280x720 | `http://113.98.11.46:3000/673168256` |
+| 湖南卫视 | 1 | 72 ms | 118911 kbps | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/Y2RuZXhfaWQ9YWxfaGxzX2xkdnQmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
+| 湖南卫视 | 2 | 109 ms | 117499 kbps | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
+| 湖南卫视 | 3 | 142 ms | 75305 kbps | 1280x720 | `https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8` |
+| 湖南卫视 | 4 | 2038 ms | 7998 kbps | 1920x1080 | `http://107.150.60.122/live/hnwshd.m3u8` |
+| 浙江卫视 | 1 | 45 ms | 75603 kbps | 1920x1080 | `http://ali-m-l.cztv.com:80/channels/lantian/channel001/1080p.m3u8` |
+| 浙江卫视 | 2 | 77 ms | 36538 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel01/1080p.m3u8` |
+| 浙江卫视 | 3 | 84 ms | 79595 kbps | 1280x720 | `http://zwebl02.cztv.com/live/channel01720Pnew.m3u8?auth_key=1796637842-3f69f45e42cc5dbd67af3f5fd314d9ee-0-abe88d7b53e1f2cc70c6dac2c059e6c7` |
+| 浙江卫视 | 4 | 54 ms | 75166 kbps | 1920x1080 | `http://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8` |
+| 江苏卫视 | 1 | 184 ms | 87300 kbps | 3840x2160 | `http://8.138.7.223/tv/jsws4k.php` |
+| 江苏卫视 | 2 | 789 ms | 6977 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqbv/jswshd.m3u8?auth=test20251009` |
+| 江苏卫视 | 3 | 1351 ms | 6612 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jswshd` |
+| 东方卫视 | 1 | 256 ms | 104954 kbps | 1920x1080 | `http://bp-resource-dfl.bestv.cn/155/3/video.m3u8` |
+| 东方卫视 | 2 | 83 ms | 37146 kbps | 1920x1080 | `http://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
+| 东方卫视 | 3 | 98 ms | 32759 kbps | 1920x1080 | `https://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
+| 东方卫视 | 4 | 1869 ms | 4863 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqbv/dfwshd.m3u8?auth=test20251009` |
+| 北京卫视 | 1 | 3548 ms | 51750 kbps | — | `http://satellitepull.cnr.cn/live/wxbtv/playlist.m3u8` |
+| 北京卫视 | 2 | 350 ms | 24487 kbps | 1280x720 | `http://www.ikerobot.com:1234/630287636` |
+| 广东卫视 | 1 | 82 ms | 293029 kbps | — | `https://txmov2.a.kwimgs.com/upic/2023/01/26/09/BMjAyMzAxMjYwOTE3NDVfNzM5MzQzNzIyXzk0NjI1OTUwNTA3XzBfMw==_b_B81ddda927d33445d544befd008e60109.mp4` |
+| 深圳卫视 | 1 | 317 ms | 24441 kbps | 1920x1080 | `http://yncbn.ks-cdn.gitv.tv/gitv_live/G_SHENZHEN-HQ/G_SHENZHEN-HQ.m3u8` |
+| 山东卫视 | 1 | 1066 ms | 1552 kbps | 1280x720 | `http://198.204.228.26/live/sdwshd.m3u8` |
+| 四川卫视 | 1 | 164 ms | 8086 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.110:8000` |
+| 安徽卫视 | 1 | 1033 ms | 2402 kbps | 1280x720 | `http://107.150.60.122/live/ahwshd.m3u8` |
+| 湖北卫视 | 1 | 1560 ms | 4198 kbps | 1920x1080 | `http://107.150.60.122/live/hbwshd.m3u8` |
+| 辽宁卫视 | 1 | 810 ms | 4892 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/lnwshd.m3u8?auth=testpub` |
+| 辽宁卫视 | 2 | 881 ms | 1752 kbps | 1920x1080 | `http://107.150.60.122/live/lnwshd.m3u8` |
+| 辽宁卫视 | 3 | 982 ms | 1329 kbps | 1920x1080 | `http://204.12.221.218:8181/3m1080p/lnws.m3u8` |
+| 辽宁卫视 | 4 | 923 ms | 2157 kbps | 1920x1080 | `http://198.204.228.26/live/lnwshd.m3u8` |
+| 天津卫视 | 1 | 825 ms | 3310 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/tjwshd.m3u8?auth=testpub` |
+| 天津卫视 | 2 | 916 ms | 2438 kbps | 1920x1080 | `http://107.150.60.122/live/tjwshd.m3u8` |
+| 天津卫视 | 3 | 1399 ms | 2506 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=tjwshd` |
+| 天津卫视 | 4 | 59 ms | 2665 kbps | 1920x1080 | `http://112.46.85.60:8009/hls/44/index.m3u8` |
+| 重庆卫视 | 1 | 1415 ms | 2709 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cqwshd` |
+| 重庆卫视 | 2 | 907 ms | 2687 kbps | 1920x1080 | `http://107.150.60.122/live/cqwshd.m3u8` |
+| 重庆卫视 | 3 | 79 ms | 1395 kbps | 1920x1080 | `http://by4.nty.tv189.cn/live/tm-xpcqws-4000k.m3u8` |
+| 重庆卫视 | 4 | 85 ms | 4385 kbps | 1920x1080 | `http://183.129.255.66:8480/hls/37/index.m3u8` |
+| 黑龙江卫视 | 1 | 118 ms | 30034 kbps | 720x576 | `http://l.cztvcloud.com/channels/lantian/SXyuyao3/720p.m3u8` |
+| 黑龙江卫视 | 2 | 1390 ms | 8444 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=hljwshd` |
+| 黑龙江卫视 | 3 | 885 ms | 5930 kbps | 1920x1080 | `http://107.150.60.122/live/hljwshd.m3u8` |
+| 河南卫视 | 1 | 75 ms | 21250 kbps | 1920x1080 | `http://113.96.132.22/tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=766f170b41cf36b1ce802c2782104c4b&wsTime=1796652295&wsSession=70a93373f7b71987a4be0eaf-179663789591477&wsIPSercert=f1ed5e80c31ab65580d88c6bbb451005&wsBindIP=2&wsserid=1168295652905245675` |
+| 河南卫视 | 2 | 889 ms | 6242 kbps | 1920x1080 | `http://107.150.60.122/live/hawshd.m3u8` |
+| 河南卫视 | 3 | 2092 ms | 5193 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=hawshd` |
+| 河北卫视 | 1 | 94 ms | 24193 kbps | 960x540 | `http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8` |
+| 河北卫视 | 2 | 394 ms | 41425 kbps | 3840x2160 | `https://event.pull.hebtv.com/live/live101.m3u8` |
+| 东南卫视 | 1 | 440 ms | 115900 kbps | 1920x1080 | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
+| 东南卫视 | 2 | 1366 ms | 7060 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=dnwshd` |
+| 东南卫视 | 3 | 875 ms | 6508 kbps | 1920x1080 | `http://107.150.60.122/live/dnwshd.m3u8` |
+| 江西卫视 | 1 | 2057 ms | 1706 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jxwshd` |
+| 江西卫视 | 2 | 2568 ms | 1173 kbps | 1920x1080 | `http://107.150.60.122/live/jxwshd.m3u8` |
+| 江西卫视 | 3 | 3260 ms | 1946 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/jxwshd.m3u8?auth=testpub` |
+| 江西卫视 | 4 | 78 ms | 3208 kbps | 1920x1080 | `http://183.129.255.66:8480/hls/44/index.m3u8` |
+| 云南卫视 | 1 | 189 ms | 19891 kbps | 1920x1080 | `https://hwapi.yntv.net/ew265l/z1z6s5.m3u8` |
+| 云南卫视 | 2 | 159 ms | 8088 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.177:8000` |
+| 云南卫视 | 3 | 1394 ms | 6293 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=ynwshd` |
+| 贵州卫视 | 1 | 186 ms | 8698 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.8.49:8000` |
+| 广西卫视 | 1 | 1302 ms | 5175 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=gxwshd` |
+| 广西卫视 | 2 | 907 ms | 5039 kbps | 1920x1080 | `http://107.150.60.122/live/gxwshd.m3u8` |
+| 山西卫视 | 1 | 107 ms | 16675 kbps | 1920x1080 | `http://m3u8.channel.wsrtv.com.cn/cms/videos/nmip-media/channellive/channel7/playlist.m3u8` |
+| 山西卫视 | 2 | 64 ms | 25059 kbps | 1920x1080 | `http://119.39.9.8:9901/tsfile/live/0118_1.m3u8` |
+| 山西卫视 | 3 | 909 ms | 8821 kbps | 1920x1080 | `http://107.150.60.122/live/sxwshd.m3u8` |
+| 陕西卫视 | 1 | 357 ms | 20248 kbps | 854x480 | `http://222.213.105.65:7788/738910838` |
+| 陕西卫视 | 2 | 160 ms | 11236 kbps | 720x404 | `http://stream.snrtv.com/sxbc-star-zHZ468.m3u8` |
+| 陕西卫视 | 3 | 1353 ms | 7088 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=snwshd` |
+| 吉林卫视 | 1 | 1366 ms | 4010 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=jlwshd` |
+| 吉林卫视 | 2 | 91 ms | 14837 kbps | — | `http://221.7.175.154:8445/tsfile/live/1014_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 吉林卫视 | 3 | 845 ms | 4169 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/jlwshd.m3u8?auth=testpub` |
+| 吉林卫视 | 4 | 88 ms | 1145 kbps | — | `http://183.11.239.36:808/hls/10/index.m3u8` |
+| 内蒙古卫视 | 1 | 338 ms | 31337 kbps | 1920x1080 | `https://ali-m-l.cztv.com/channels/lantian/channel007/1080p.m3u8` |
+| 内蒙古卫视 | 2 | 241 ms | 36023 kbps | 1920x1080 | `http://play1-qk.nmtv.cn/live/1769652018126032.m3u8` |
+| 内蒙古卫视 | 3 | 2438 ms | 8093 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=nmgws` |
+| 内蒙古卫视 | 4 | 1880 ms | 7251 kbps | 1920x1080 | `http://107.150.60.122/live/nmgws.m3u8` |
+| 新疆卫视 | 1 | 121 ms | 11185 kbps | 1920x1080 | `http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd` |
+| 西藏卫视 | 1 | 1332 ms | 7876 kbps | 1920x1080 | `http://63.141.230.178:82/gslb/zbdq5.m3u8?id=xzws` |
+| 西藏卫视 | 2 | 362 ms | 8989 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.1.56:8000` |
+| 青海卫视 | 1 | 210 ms | 3716 kbps | 1920x1080 | `https://hls-qhmh.lanzhousobey.cn/qhmh/mhds.m3u8` |
+| 青海卫视 | 2 | 162 ms | 8712 kbps | — | `http://www.frankgb.cn:4022/udp/239.49.0.81:8000` |
+| 宁夏卫视 | 1 | 362 ms | 19329 kbps | 854x480 | `http://www.ikerobot.com:1234/738910535` |
+| 甘肃卫视 | 1 | 275 ms | 43462 kbps | 1920x1080 | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
+| 甘肃卫视 | 2 | 781 ms | 5590 kbps | 1920x1080 | `http://38.75.136.137:98/gslb/dsdqpub/gswshd.m3u8?auth=testpub` |
+| 海南卫视 | 1 | 354 ms | 18854 kbps | 854x480 | `http://222.213.105.65:7788/947472502` |
