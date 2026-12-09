@@ -629,15 +629,24 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
     avg_api_ms = int(round(sum(r["apiMs"] for r in title_results) / len(title_results)))
     max_disc = max(r["discCount"] for r in title_results)
 
-    # Composite quality score: true HD pixels + real bitrate + throughput + reliability - ad penalty - latency penalty
-    res_score = 45.0 if avg_w >= 1800 else (25.0 if avg_w >= 1200 else 5.0)
-    bitrate_score = min(35.0, avg_bitrate / 70.0)
-    speed_score = min(25.0, avg_speed * 6.0)
-    hit_bonus = len(title_results) * 12.0
-    ad_penalty = min(22.0, max_disc * 0.15)
-    latency_penalty = min(15.0, avg_api_ms / 400.0)
-    low_bitrate_penalty = 20.0 if 0 < avg_bitrate < 750 else 0.0
-    score = round(res_score + bitrate_score + speed_score + hit_bonus - ad_penalty - latency_penalty - low_bitrate_penalty, 1)
+    # Composite quality score: true HD pixels + strong true-bitrate priority + throughput - fake-HD & ad penalty
+    res_score = 45.0 if avg_w >= 1800 else (22.0 if avg_w >= 1200 else 5.0)
+    bitrate_score = min(72.0, avg_bitrate / 80.0)
+    true_hd_bonus = 22.0 if (avg_w >= 1800 and avg_bitrate >= 4000) else (
+        12.0 if (avg_w >= 1800 and avg_bitrate >= 3000) else 0.0
+    )
+    speed_score = min(22.0, avg_speed * 5.0)
+    hit_bonus = len(title_results) * 10.0
+    ad_penalty = min(24.0, max_disc * 0.18)
+    latency_penalty = min(10.0, avg_api_ms / 600.0)
+    low_bitrate_penalty = 24.0 if (0 < avg_bitrate < 900) else (
+        14.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1550) else 0.0
+    )
+    score = round(
+        res_score + bitrate_score + true_hd_bonus + speed_score + hit_bonus
+        - ad_penalty - latency_penalty - low_bitrate_penalty,
+        1,
+    )
 
     return {
         **site,

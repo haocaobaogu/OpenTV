@@ -23,6 +23,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -138,6 +145,7 @@ import com.opentv.app.player.PlaybackProgressState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.PI
@@ -2320,6 +2328,166 @@ fun ChildLockScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Reusable Apple-TV / iOS-style silky spring-gliding segmented pill bar.
+ * Supports optional horizontal scrolling, TV DPAD focus navigation, and touch mode.
+ */
+@Composable
+fun <T> TvSilkySegmentedPillBar(
+    items: List<T>,
+    selectedItem: T,
+    labelProvider: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = Color.White,
+    useSolidAccentPill: Boolean = true,
+    scrollable: Boolean = false,
+    firstItemFocusRequester: FocusRequester? = null,
+    selectedItemFocusRequester: FocusRequester? = null,
+    onFocusedItem: ((T) -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null
+) {
+    if (items.isEmpty()) return
+    val density = LocalDensity.current
+    var focusedItem by remember { mutableStateOf<T?>(null) }
+    val itemBounds = remember { mutableStateMapOf<T, Pair<Float, Float>>() }
+    var pillHeightPx by remember { mutableIntStateOf(0) }
+
+    val indicatorItem = focusedItem ?: selectedItem
+    val targetBounds = itemBounds[indicatorItem]
+
+    val pillX = remember { Animatable(0f) }
+    val pillW = remember { Animatable(0f) }
+    var hasInitialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetBounds) {
+        if (targetBounds != null) {
+            val (tx, tw) = targetBounds
+            if (!hasInitialized) {
+                pillX.snapTo(tx)
+                pillW.snapTo(tw)
+                hasInitialized = true
+            } else {
+                val spec = spring<Float>(dampingRatio = 0.78f, stiffness = 460f)
+                withContext(TvMotionScale) {
+                    launch { pillX.animateTo(tx, spec) }
+                    launch { pillW.animateTo(tw, spec) }
+                }
+            }
+        }
+    }
+
+    val isSolidWhite = focusedItem != null || (useSolidAccentPill && accentColor == Color.White)
+    val slidingBg by animateColorAsState(
+        targetValue = when {
+            focusedItem != null -> Color.White
+            useSolidAccentPill -> accentColor
+            else -> accentColor.copy(alpha = 0.26f)
+        },
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "silky_seg_bg"
+    )
+
+    val outerModifier = if (scrollable) {
+        modifier.horizontalScroll(rememberScrollState())
+    } else {
+        modifier
+    }
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = outerModifier
+            .clip(CircleShape)
+            .background(Color(0x9E0A101D))
+            .border(1.dp, Color(0x28FFFFFF), CircleShape)
+            .padding(4.dp)
+    ) {
+        if (pillW.value > 1f && pillHeightPx > 0) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { translationX = pillX.value }
+                    .width(with(density) { pillW.value.toDp() })
+                    .height(with(density) { pillHeightPx.toDp() })
+                    .clip(CircleShape)
+                    .background(slidingBg, CircleShape)
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items.forEachIndexed { idx, item ->
+                val isTarget = item == indicatorItem
+                val textOnLight = isTarget && isSolidWhite
+                val fgColor by animateColorAsState(
+                    targetValue = when {
+                        textOnLight -> TvBgDeep
+                        isTarget -> Color.White
+                        else -> Color(0xA6FFFFFF)
+                    },
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                    label = "silky_seg_fg_$idx"
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            val x = coords.positionInParent().x
+                            val w = coords.size.width.toFloat()
+                            if (w > 0f) {
+                                itemBounds[item] = x to w
+                                if (coords.size.height > pillHeightPx) {
+                                    pillHeightPx = coords.size.height
+                                }
+                            }
+                        }
+                        .clip(CircleShape)
+                        .let { m ->
+                            when {
+                                selectedItemFocusRequester != null && item == selectedItem -> m.focusRequester(selectedItemFocusRequester)
+                                firstItemFocusRequester != null && idx == 0 -> m.focusRequester(firstItemFocusRequester)
+                                else -> m
+                            }
+                        }
+                        .onFocusChanged { fs ->
+                            if (fs.isFocused) {
+                                focusedItem = item
+                                onFocusedItem?.invoke(item)
+                            } else if (focusedItem == item) {
+                                focusedItem = null
+                            }
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown) {
+                                when (ev.key) {
+                                    Key.DirectionUp -> {
+                                        onMoveUp?.let { it(); true } ?: false
+                                    }
+                                    Key.DirectionDown -> {
+                                        onMoveDown?.let { it(); true } ?: false
+                                    }
+                                    else -> false
+                                }
+                            } else false
+                        }
+                        .clickable { onSelect(item) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = labelProvider(item),
+                        color = fgColor,
+                        fontSize = 13.sp,
+                        fontWeight = if (isTarget) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
         }

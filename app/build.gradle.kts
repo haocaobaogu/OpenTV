@@ -15,8 +15,8 @@ android {
         targetSdk = 35
         // Monotonic Android versionCode (+1 every release for overwrite install compatibility)
         // User-facing versionName follows SemVer starting from 0.0.0 (MAJOR.MINOR.PATCH)
-        versionCode = 35
-        versionName = "1.1.19"
+        versionCode = 36
+        versionName = "1.1.20"
     }
 
     signingConfigs {
@@ -57,6 +57,10 @@ android {
             // Shrink code and resources for fast TV cold start and minimal APK/RAM footprint
             isMinifyEnabled = true
             isShrinkResources = true
+            // Real Android TVs & Tablets are ARM; exclude x86/x86_64 emulator ABIs in release to save ~8MB
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
             if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -132,6 +136,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+    implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
 

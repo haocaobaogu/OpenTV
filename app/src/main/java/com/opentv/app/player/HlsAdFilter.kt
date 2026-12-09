@@ -28,11 +28,13 @@ data class HlsAdFilterResult(
  */
 object HlsAdFilter {
     private val EXPLICIT_AD_URI_REGEX = Regex(
-        "(?:^|[/._-])(ads?|guanggao|adjump|promo)(?:[/._-]|$)",
+        "(?:^|[/._-])(ads?|guanggao|adjump|promo|advert|sponsor|commercial|gg|bocai|caipiao|qipai|aomen|piaofu|insert)(?:[/._-]|$)",
         RegexOption.IGNORE_CASE
     )
     private val EXTINF_DURATION_REGEX = Regex("^#EXTINF:\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE)
     private val SEGMENT_PREFIX_REGEX = Regex("^([a-zA-Z_-]+)\\d+")
+    private val SEGMENT_NUMBER_REGEX = Regex("(\\d+)(?=\\.[^./?]+$|$)")
+    private val HEX_HASH_FILENAME_REGEX = Regex("^[0-9a-f]{16,64}(?:\\.[^./?]+)?$", RegexOption.IGNORE_CASE)
     private val extraAdPatterns = CopyOnWriteArrayList<Regex>()
 
     fun updateExtraAdPatterns(patterns: List<String>) {
@@ -57,6 +59,9 @@ object HlsAdFilter {
         val medianSegmentDurationSec: Double,
         val signature: String,
         val filenamePrefix: String,
+        val firstSegNumber: Long?,
+        val lastSegNumber: Long?,
+        val isHexHashStyle: Boolean,
         val hasExplicitAdUri: Boolean,
         val hadLeadingDiscontinuity: Boolean,
         val hasKeyChange: Boolean
@@ -93,6 +98,7 @@ object HlsAdFilter {
             var explicitAd = false
             var hasKey = false
             var blockDur = 0.0
+            var hexHashHits = 0
             val segDurs = ArrayList<Double>(currentBlockSegments.size)
 
             for (seg in currentBlockSegments) {
@@ -102,6 +108,9 @@ object HlsAdFilter {
                 sigCounts[sig] = (sigCounts[sig] ?: 0.0) + seg.durationSec
                 val prefix = extractFilenamePrefix(seg.uri)
                 prefixCounts[prefix] = (prefixCounts[prefix] ?: 0.0) + seg.durationSec
+                if (isHexHashFilename(seg.uri)) {
+                    hexHashHits++
+                }
                 if (EXPLICIT_AD_URI_REGEX.containsMatchIn(seg.uri) ||
                     extraAdPatterns.any { it.containsMatchIn(seg.uri) }
                 ) {
@@ -114,6 +123,9 @@ object HlsAdFilter {
 
             val dominantSig = sigCounts.maxByOrNull { it.value }?.key.orEmpty()
             val dominantPrefix = prefixCounts.maxByOrNull { it.value }?.key.orEmpty()
+            val firstNum = extractSegmentNumber(currentBlockSegments.first().uri)
+            val lastNum = extractSegmentNumber(currentBlockSegments.last().uri)
+            val isHexStyle = hexHashHits * 2 >= currentBlockSegments.size
 
             blocks.add(
                 SegmentBlock(
@@ -122,6 +134,9 @@ object HlsAdFilter {
                     medianSegmentDurationSec = medianDouble(segDurs),
                     signature = dominantSig,
                     filenamePrefix = dominantPrefix,
+                    firstSegNumber = firstNum,
+                    lastSegNumber = lastNum,
+                    isHexHashStyle = isHexStyle,
                     hasExplicitAdUri = explicitAd,
                     hadLeadingDiscontinuity = currentBlockLeadingDiscontinuity,
                     hasKeyChange = hasKey
@@ -220,10 +235,12 @@ object HlsAdFilter {
         }
         val dominantPrefix = prefixDurations.maxByOrNull { it.value }?.key.orEmpty()
 
-        val mainMovieSegDurations = blocks
-            .filter { it.signature == dominantSignature && it.durationSec >= totalDurationSec * 0.2 }
+        val mainMovieBlocks = blocks.filter { it.signature == dominantSignature && it.durationSec >= totalDurationSec * 0.2 }
+        val mainMovieSegDurations = mainMovieBlocks
             .flatMap { b -> b.segments.mapNotNull { s -> s.durationSec.takeIf { it > 0.0 } } }
         val mainMedianSegDur = medianDouble(mainMovieSegDurations)
+        val mainIsHexHash = mainMovieBlocks.isNotEmpty() && mainMovieBlocks.all { it.isHexHashStyle }
+        val mainIsSequential = mainMovieBlocks.isNotEmpty() && mainMovieBlocks.all { !it.isHexHashStyle }
 
         val adIndices = HashSet<Int>()
         for ((idx, block) in blocks.withIndex()) {
@@ -231,17 +248,38 @@ object HlsAdFilter {
                 adIndices.add(idx)
                 continue
             }
-            val isShortAdWindow = block.durationSec in 2.0..48.0 &&
-                block.segments.size <= 16 &&
+            val isShortAdWindow = block.durationSec in 2.0..55.0 &&
+                block.segments.size <= 18 &&
                 block.durationSec < totalDurationSec * 0.18
             if (!isShortAdWindow) continue
 
             val diffSignature = block.signature != dominantSignature
             val diffPrefix = dominantPrefix.isNotEmpty() && block.filenamePrefix != dominantPrefix
-            val isSandwichedWithDiffPrefix = idx > 0 && idx < blocks.lastIndex &&
+            val diffFilenameStyle = (mainIsSequential && block.isHexHashStyle) || (mainIsHexHash && !block.isHexHashStyle)
+
+            // Detect sandwiched mid-roll ad where prev & next blocks have continuous sequence numbers
+            // (e.g. 00120.ts -> DISC -> 00000.ts..00004.ts -> DISC -> 00121.ts)
+            val isSandwiched = idx > 0 && idx < blocks.lastIndex &&
                 block.hadLeadingDiscontinuity &&
-                blocks[idx + 1].hadLeadingDiscontinuity &&
-                diffPrefix
+                blocks[idx + 1].hadLeadingDiscontinuity
+            val hasSequenceJumpSplice = if (isSandwiched) {
+                val prevEnd = blocks[idx - 1].lastSegNumber
+                val nextStart = blocks[idx + 1].firstSegNumber
+                val curStart = block.firstSegNumber
+                val neighborsContinuous = prevEnd != null && nextStart != null &&
+                    nextStart >= prevEnd && (nextStart - prevEnd) <= 5L
+                val curDisjointFromPrev = curStart != null && prevEnd != null &&
+                    (curStart < prevEnd || (curStart - prevEnd) > 200L)
+                neighborsContinuous && curDisjointFromPrev
+            } else {
+                false
+            }
+
+            val isSandwichedWithDiffPrefix = isSandwiched && (diffPrefix || diffFilenameStyle)
+            val isPreRollWithStyleShift = idx == 0 && blocks.size >= 2 &&
+                blocks[1].hadLeadingDiscontinuity &&
+                (diffSignature || diffPrefix || diffFilenameStyle)
+
             val hasDurationAnomaly = mainMedianSegDur >= 1.5 &&
                 block.medianSegmentDurationSec > 0.1 &&
                 block.segments.size <= 12 &&
@@ -250,14 +288,12 @@ object HlsAdFilter {
                     block.medianSegmentDurationSec > mainMedianSegDur * 1.95) &&
                 abs(block.medianSegmentDurationSec - mainMedianSegDur) > 1.5
 
-            if (block.signature == dominantSignature &&
-                (dominantPrefix.isEmpty() || block.filenamePrefix == dominantPrefix) &&
-                !hasDurationAnomaly
+            if (diffSignature ||
+                hasSequenceJumpSplice ||
+                isSandwichedWithDiffPrefix ||
+                isPreRollWithStyleShift ||
+                (hasDurationAnomaly && (diffPrefix || diffFilenameStyle || block.hasKeyChange))
             ) {
-                continue
-            }
-
-            if (diffSignature || isSandwichedWithDiffPrefix || (hasDurationAnomaly && (diffPrefix || block.hasKeyChange))) {
                 adIndices.add(idx)
             }
         }
@@ -346,6 +382,18 @@ object HlsAdFilter {
         val fileName = segUri.substringBefore('?').substringBefore('#').substringAfterLast('/')
         val match = SEGMENT_PREFIX_REGEX.find(fileName)
         return match?.groupValues?.getOrNull(1)?.lowercase() ?: ""
+    }
+
+    private fun extractSegmentNumber(segUri: String): Long? {
+        val fileName = segUri.substringBefore('?').substringBefore('#').substringAfterLast('/')
+        if (HEX_HASH_FILENAME_REGEX.matches(fileName)) return null
+        val match = SEGMENT_NUMBER_REGEX.find(fileName)
+        return match?.groupValues?.getOrNull(1)?.toLongOrNull()
+    }
+
+    private fun isHexHashFilename(segUri: String): Boolean {
+        val fileName = segUri.substringBefore('?').substringBefore('#').substringAfterLast('/')
+        return HEX_HASH_FILENAME_REGEX.matches(fileName)
     }
 }
 

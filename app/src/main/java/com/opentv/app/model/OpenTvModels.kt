@@ -348,7 +348,11 @@ data class VodStreamProbeResult(
 
             if (isHdr) base += 180
             if (fps >= 48f) base += 100
-            val latencyPenalty = (latencyMs / 25).coerceIn(0, 250)
+            // Strongly prefer true high-bitrate streams (>= 3Mbps / 4Mbps) over low-bitrate re-encodes
+            if (effKbps >= 4000) base += 360
+            else if (effKbps >= 3000) base += 200
+            if (isFakeHd) base -= 320
+            val latencyPenalty = (latencyMs / 35).coerceIn(0, 180)
             return (base - latencyPenalty).coerceAtLeast(100)
         }
 
@@ -458,6 +462,18 @@ data class DeviceDiagnostics(
     val recentLogs: List<String>
 )
 
+enum class VideoEnhanceMode(val label: String, val shortLabel: String) {
+    OFF("关闭", "原画"),
+    STANDARD("标准锐化 (CAS)", "锐化"),
+    VIVID_HD("超清增强 (CAS+)", "超清");
+
+    fun next(): VideoEnhanceMode = when (this) {
+        OFF -> STANDARD
+        STANDARD -> VIVID_HD
+        VIVID_HD -> OFF
+    }
+}
+
 enum class InteractionModePreference(val label: String, val shortLabel: String) {
     AUTO("自动识别 (推荐)", "自动"),
     TOUCH_TABLET("平板触控优先", "平板触控"),
@@ -485,7 +501,9 @@ data class AppSettings(
     val audioPassthrough: Boolean = false,
     val udpxyBaseUrl: String = "",
     val hdrToneMappingCompat: Boolean = false,
-    val interactionMode: InteractionModePreference = InteractionModePreference.AUTO
+    val interactionMode: InteractionModePreference = InteractionModePreference.AUTO,
+    val videoEnhanceMode: VideoEnhanceMode = VideoEnhanceMode.STANDARD,
+    val tmdbApiKey: String = ""
 )
 
 data class ChildLockState(

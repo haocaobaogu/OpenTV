@@ -53,6 +53,7 @@ import com.opentv.app.model.EmbeddedSubtitleTrack
 import com.opentv.app.model.PlayerErrorCategory
 import com.opentv.app.model.PlayerErrorInfo
 import com.opentv.app.model.PlayerUiState
+import com.opentv.app.model.VideoEnhanceMode
 import com.opentv.app.model.VideoQualityOption
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,7 +82,7 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
 
     private val liveControl = DefaultLoadControl.Builder()
         .setAllocator(sharedAllocator)
-        .setBufferDurationsMs(15_000, 45_000, 1_500, 3_000)
+        .setBufferDurationsMs(15_000, 45_000, 1_000, 2_200)
         .setBackBuffer(0, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -89,15 +90,15 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
     private val vodControl = if (memoryClassMb <= 128) {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(25_000, 65_000, 1_200, 3_000)
-            .setBackBuffer(18_000, true)
+            .setBufferDurationsMs(28_000, 75_000, 800, 2_000)
+            .setBackBuffer(20_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     } else {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(35_000, 120_000, 1_200, 3_000)
-            .setBackBuffer(25_000, true)
+            .setBufferDurationsMs(45_000, 150_000, 750, 1_800)
+            .setBackBuffer(30_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     }
@@ -277,6 +278,7 @@ class TvPlayerController(
 
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnabled: Boolean = true
+    private var videoEnhanceMode: VideoEnhanceMode = VideoEnhanceMode.OFF
     private var udpxyBaseUrl: String = ""
     private var afrEnabled: Boolean = false
     private var audioPassthroughEnabled: Boolean = false
@@ -1159,6 +1161,23 @@ class TvPlayerController(
     fun setLoudnessBalanceEnabled(enabled: Boolean) {
         loudnessEnabled = enabled
         runCatching { loudnessEnhancer?.enabled = enabled }
+    }
+
+    fun setVideoEnhanceMode(mode: VideoEnhanceMode) {
+        if (videoEnhanceMode == mode) return
+        videoEnhanceMode = mode
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        runCatching {
+            val effects = if (mode == VideoEnhanceMode.OFF) {
+                emptyList()
+            } else {
+                listOf(CinemaSharpnessEffect(mode))
+            }
+            exoPlayer.setVideoEffects(effects)
+            TvDiagnostics.log("GPU_ENHANCE", "Video enhance mode -> ${mode.name}")
+        }.onFailure { err ->
+            TvDiagnostics.log("GPU_ENHANCE_ERR", "setVideoEffects fallback: ${err.message}")
+        }
     }
 
     fun stop() {

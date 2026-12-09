@@ -12,6 +12,7 @@ import com.opentv.app.core.drama.DramaFavoriteRecord
 import com.opentv.app.core.drama.DramaItem
 import com.opentv.app.core.drama.DramaState
 import com.opentv.app.core.drama.DramaWatchRecord
+import com.opentv.app.core.media.TmdbMediaResolver
 import com.opentv.app.core.search.PinyinUtils
 import com.opentv.app.data.OpenTvRepository
 import com.opentv.app.data.TvDiagnostics
@@ -123,6 +124,7 @@ data class OpenTvUiState(
     val recentSearches: List<String> = emptyList(),
 
     val selectedVodItem: VodItem? = null,
+    val selectedVodBackdropUrl: String = "",
     val selectedVodVariants: List<VodItem> = emptyList(),
     val isSearchingVodVariants: Boolean = false,
     val vodVariantProbes: Map<String, VodStreamProbeResult> = emptyMap(),
@@ -332,6 +334,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             playerController.setAutoFrameRateEnabled(loaded.settings.afrEnabled)
             playerController.setAudioPassthroughEnabled(loaded.settings.audioPassthrough)
             playerController.setUdpxyBaseUrl(loaded.settings.udpxyBaseUrl)
+            playerController.setVideoEnhanceMode(loaded.settings.videoEnhanceMode)
 
             _uiState.update {
                 it.copy(
@@ -1715,6 +1718,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedVodItem = initialPrimary,
+                selectedVodBackdropUrl = "",
                 selectedVodVariants = resolvedVariants,
                 activeVodEpisodeIdx = safeEp,
                 isVodSourcePickerOpen = false,
@@ -1722,6 +1726,36 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 vodVariantProbes = emptyMap(),
                 isProbingVodQuality = false
             )
+        }
+
+        // Enrich with clean watermark-free TMDB backdrop & upgraded high-res poster asynchronously
+        val artworkTargetTitle = initialPrimary.title
+        val artworkTargetYear = initialPrimary.year
+        val artworkFallbackPoster = initialPrimary.posterUrl
+        val tmdbKey = _uiState.value.settings.tmdbApiKey
+        viewModelScope.launch(Dispatchers.IO) {
+            val art = TmdbMediaResolver.resolveArtwork(
+                title = artworkTargetTitle,
+                year = artworkTargetYear,
+                tmdbApiKey = tmdbKey,
+                fallbackPosterUrl = artworkFallbackPoster
+            )
+            if (art.backdropUrl.isNotBlank() || (art.posterUrl.isNotBlank() && art.posterUrl != artworkFallbackPoster)) {
+                _uiState.update { cur ->
+                    val active = cur.selectedVodItem ?: return@update cur
+                    if (OpenTvRepository.normalizeVodTitle(active.title) != OpenTvRepository.normalizeVodTitle(artworkTargetTitle)) {
+                        return@update cur
+                    }
+                    cur.copy(
+                        selectedVodBackdropUrl = art.backdropUrl.ifBlank { cur.selectedVodBackdropUrl },
+                        selectedVodItem = active.copy(
+                            posterUrl = art.posterUrl.ifBlank { active.posterUrl },
+                            rating = active.rating.ifBlank { art.rating },
+                            summary = active.summary.ifBlank { art.overview }
+                        )
+                    )
+                }
+            }
         }
 
         val initialPlayable = resolvedVariants.filter { it.episodes.isNotEmpty() }
@@ -2851,8 +2885,16 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         playerController.setAutoFrameRateEnabled(next.afrEnabled)
         playerController.setAudioPassthroughEnabled(next.audioPassthrough)
         playerController.setUdpxyBaseUrl(next.udpxyBaseUrl)
+        playerController.setVideoEnhanceMode(next.videoEnhanceMode)
         _settingsState.value = next
         _uiState.update { it.copy(settings = next) }
+    }
+
+    fun cycleVideoEnhanceMode() {
+        val cur = _uiState.value.settings
+        val nextMode = cur.videoEnhanceMode.next()
+        updateSettings(cur.copy(videoEnhanceMode = nextMode))
+        showToast("画质增强：${nextMode.label}")
     }
 
     fun clearFavorites() {
@@ -3585,6 +3627,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -3773,6 +3817,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -3840,6 +3886,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -4023,6 +4071,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

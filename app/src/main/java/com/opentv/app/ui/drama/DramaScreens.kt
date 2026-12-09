@@ -103,6 +103,7 @@ import com.opentv.app.ui.TvBgDeep
 import com.opentv.app.ui.TvBorderSubtle
 import com.opentv.app.ui.TvFadeOverlay
 import com.opentv.app.ui.TvFocusCard
+import com.opentv.app.ui.TvSilkySegmentedPillBar
 import com.opentv.app.ui.TvGlassBorder
 import com.opentv.app.ui.TvGlassBrush
 import com.opentv.app.ui.TvImmersiveSeekBar
@@ -198,66 +199,35 @@ fun DramaLobbyScreen(
                 }
             }
         } else {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 14.dp)
             ) {
-                items(DramaChannel.ALL, key = { it.label }) { ch ->
-                    val selected = ch.label == dramaState.activeChannelLabel
-                    val isFirst = ch == DramaChannel.ALL.first()
-                    TvFocusCard(
-                        onClick = { viewModel.selectDramaChannel(ch.label) },
-                        onFocused = { viewModel.focusDramaItem(null) },
-                        shape = CircleShape,
-                        selected = selected,
-                        containerColor = if (selected) TvAccentRose.copy(alpha = 0.24f) else Color(0x14FFFFFF),
-                        focusedColor = Color.White,
-                        focusScale = 1.04f,
-                        modifier = Modifier
-                            .then(if (isFirst) Modifier.focusRequester(contentFocus) else Modifier)
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown) {
-                                    when (ev.key) {
-                                        Key.DirectionUp -> {
-                                            viewModel.requestTopNavFocus()
-                                            true
-                                        }
-                                        Key.DirectionDown -> {
-                                            runCatching { gridFocus.requestFocus() }
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                } else false
-                            }
-                    ) { isFocused ->
-                        Text(
-                            text = ch.label,
-                            color = when {
-                                isFocused -> TvBgDeep
-                                selected -> Color.White
-                                else -> TvTextSecondary
-                            },
-                            fontSize = 13.5.sp,
-                            fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
-                }
+                val activeCh = DramaChannel.ALL.firstOrNull { it.label == dramaState.activeChannelLabel }
+                    ?: DramaChannel.ALL.first()
+                TvSilkySegmentedPillBar(
+                    items = DramaChannel.ALL,
+                    selectedItem = activeCh,
+                    labelProvider = { it.label },
+                    onSelect = { viewModel.selectDramaChannel(it.label) },
+                    accentColor = Color.White,
+                    useSolidAccentPill = true,
+                    scrollable = true,
+                    firstItemFocusRequester = contentFocus,
+                    onFocusedItem = { viewModel.focusDramaItem(null) },
+                    onMoveUp = { viewModel.requestTopNavFocus() },
+                    onMoveDown = { runCatching { gridFocus.requestFocus() } },
+                    modifier = Modifier.weight(1f, fill = false)
+                )
 
-                item {
-                    Spacer(Modifier.width(8.dp))
-                }
-
-                item {
-                    TvFocusCard(
-                        onClick = { viewModel.refreshDramas() },
-                        onFocused = { viewModel.focusDramaItem(null) },
-                        shape = CircleShape,
-                        containerColor = Color(0x14FFFFFF),
+                TvFocusCard(
+                    onClick = { viewModel.refreshDramas() },
+                    onFocused = { viewModel.focusDramaItem(null) },
+                    shape = CircleShape,
+                    containerColor = Color(0x14FFFFFF),
                         focusedColor = Color.White,
                         focusScale = 1.04f
                     ) { isFocused ->
@@ -280,7 +250,6 @@ fun DramaLobbyScreen(
                             )
                         }
                     }
-                }
             }
         }
 

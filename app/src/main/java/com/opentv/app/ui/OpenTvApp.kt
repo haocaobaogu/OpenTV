@@ -122,7 +122,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
@@ -368,6 +370,7 @@ fun OpenTvApp(
                     }
                     VodDetailOverlay(
                         item = detailItem,
+                        backdropUrl = uiState.selectedVodBackdropUrl,
                         variants = uiState.selectedVodVariants.ifEmpty { listOf(detailItem) },
                         variantProbes = uiState.vodVariantProbes,
                         isProbingQuality = uiState.isProbingVodQuality,
@@ -734,6 +737,38 @@ private fun TopFloatingNavPillBar(
     val primaryTabs = remember { listOf(NavTab.LIVE, NavTab.VOD, NavTab.DRAMA, NavTab.FM, NavTab.FAVORITES) }
     val tabFocusRequesters = remember { primaryTabs.associateWith { FocusRequester() } }
     var focusedTab by remember { mutableStateOf<NavTab?>(null) }
+    val interactionMode = LocalInteractionMode.current
+    val density = LocalDensity.current
+
+    // Measure each tab's (x, width) in parent coordinates for a silky spring-gliding capsule indicator
+    val tabBounds = remember { androidx.compose.runtime.mutableStateMapOf<NavTab, Pair<Float, Float>>() }
+    var pillHeightPx by remember { mutableIntStateOf(0) }
+    val indicatorTab = focusedTab ?: activeTab.takeIf { it in primaryTabs }
+    val targetBounds = indicatorTab?.let { tabBounds[it] }
+
+    val pillX = remember { Animatable(0f) }
+    val pillW = remember { Animatable(0f) }
+    var hasInitializedPill by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetBounds) {
+        if (targetBounds != null) {
+            val (tx, tw) = targetBounds
+            if (!hasInitializedPill) {
+                pillX.snapTo(tx)
+                pillW.snapTo(tw)
+                hasInitializedPill = true
+            } else {
+                val springSpec = spring<Float>(
+                    dampingRatio = 0.78f,
+                    stiffness = 460f
+                )
+                withContext(TvMotionScale) {
+                    launch { pillX.animateTo(tx, springSpec) }
+                    launch { pillW.animateTo(tw, springSpec) }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(topNavFocusRequestToken) {
         if (topNavFocusRequestToken > 0) {
@@ -747,87 +782,108 @@ private fun TopFloatingNavPillBar(
         }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    val isSolidWhitePill = focusedTab != null || (interactionMode.isTouchMode && activeTab in primaryTabs)
+    val slidingPillColor by animateColorAsState(
+        targetValue = when {
+            indicatorTab == null -> Color.Transparent
+            isSolidWhitePill -> Color.White
+            else -> Color(0x2EFFFFFF)
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "nav_sliding_pill_bg"
+    )
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .focusRestorer()
             .clip(CircleShape)
-            .background(Color(0xB80A101D))
+            .background(Color(0xC20A101D))
             .border(1.dp, Color(0x2EFFFFFF), CircleShape)
             .padding(4.dp)
     ) {
-        primaryTabs.forEach { tab ->
-            val selected = tab == activeTab
-            val isFocused = focusedTab == tab
-            val focusAnim = remember(tab) { Animatable(0f) }
-            LaunchedEffect(isFocused) {
-                withContext(TvMotionScale) {
-                    focusAnim.animateTo(
-                        targetValue = if (isFocused) 1f else 0f,
-                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-                    )
-                }
-            }
-            val p = focusAnim.value.coerceIn(0f, 1f)
-            val pillBg = lerp(
-                if (selected) Color(0x28FFFFFF) else Color.Transparent,
-                Color.White,
-                p
-            )
-            val fgColor = lerp(
-                if (selected) Color.White else Color(0xA6FFFFFF),
-                TvBgDeep,
-                p
-            )
-
+        // Silky Spring-Gliding Active Capsule Indicator
+        if (indicatorTab != null && pillW.value > 1f && pillHeightPx > 0) {
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .zIndex(if (isFocused) 5f else 0f)
                     .graphicsLayer {
-                        val s = 1f + 0.04f * p
-                        scaleX = s
-                        scaleY = s
+                        translationX = pillX.value
                     }
+                    .width(with(density) { pillW.value.toDp() })
+                    .height(with(density) { pillHeightPx.toDp() })
                     .clip(CircleShape)
-                    .background(pillBg, CircleShape)
-                    .focusRequester(tabFocusRequesters.getValue(tab))
-                    .let { mod ->
-                        if (tab == NavTab.FAVORITES && rightEdgeFocus != null) {
-                            mod.focusProperties { right = rightEdgeFocus }
-                        } else {
-                            mod
+                    .background(slidingPillColor, CircleShape)
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            primaryTabs.forEach { tab ->
+                val isIndicatorTarget = tab == indicatorTab
+                val isOnWhite = isIndicatorTarget && isSolidWhitePill
+                val fgColor by animateColorAsState(
+                    targetValue = when {
+                        isOnWhite -> TvBgDeep
+                        isIndicatorTarget -> Color.White
+                        else -> Color(0xA6FFFFFF)
+                    },
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                    label = "nav_tab_fg_${tab.name}"
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            val x = coords.positionInParent().x
+                            val w = coords.size.width.toFloat()
+                            if (w > 0f) {
+                                tabBounds[tab] = x to w
+                                if (coords.size.height > pillHeightPx) {
+                                    pillHeightPx = coords.size.height
+                                }
+                            }
                         }
-                    }
-                    .onFocusChanged { fs ->
-                        if (fs.isFocused) {
-                            focusedTab = tab
-                        } else if (focusedTab == tab) {
-                            focusedTab = null
+                        .clip(CircleShape)
+                        .focusRequester(tabFocusRequesters.getValue(tab))
+                        .let { mod ->
+                            if (tab == NavTab.FAVORITES && rightEdgeFocus != null) {
+                                mod.focusProperties { right = rightEdgeFocus }
+                            } else {
+                                mod
+                            }
                         }
-                    }
-                    .clickable {
-                        onSelectTab(tab, true)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        .onFocusChanged { fs ->
+                            if (fs.isFocused) {
+                                focusedTab = tab
+                            } else if (focusedTab == tab) {
+                                focusedTab = null
+                            }
+                        }
+                        .clickable {
+                            onSelectTab(tab, true)
+                        }
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
                 ) {
-                    NavTabIcon(
-                        tab = tab,
-                        tint = fgColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = tab.shortNavLabel(),
-                        color = fgColor,
-                        fontSize = 13.5.sp,
-                        fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        NavTabIcon(
+                            tab = tab,
+                            tint = fgColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = tab.shortNavLabel(),
+                            color = fgColor,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (isIndicatorTarget) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -4429,9 +4485,10 @@ private fun VodLumeSearchScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
-                                            text = "OK 搜索",
-                                            color = if (isFocused) TvBgDeep.copy(alpha = 0.65f) else Color(0x7AFFFFFF),
-                                            fontSize = 12.sp
+                                            text = if (LocalInteractionMode.current.isTouchMode) "直达 →" else "OK 搜索",
+                                            color = if (isFocused) TvBgDeep.copy(alpha = 0.65f) else TvAccentBlue.copy(alpha = 0.85f),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -4460,10 +4517,16 @@ private fun VodLumeSearchScreen(
                             modifier = Modifier.height(178.dp)
                         ) {
                             gridItemsIndexed(quickKeywords, key = { _, kw -> "qkw_$kw" }) { idx, kw ->
+                                val rankColor = when (idx) {
+                                    0 -> TvAccentAmber
+                                    1 -> TvAccentRose
+                                    2 -> TvAccentBlue
+                                    else -> Color(0xA8FFFFFF)
+                                }
                                 TvFocusCard(
                                     onClick = { viewModel.searchVod(kw) },
                                     shape = Shape14,
-                                    containerColor = Color(0x0DFFFFFF),
+                                    containerColor = if (idx < 3) rankColor.copy(alpha = 0.13f) else Color(0x0DFFFFFF),
                                     focusedColor = Color.White,
                                     focusScale = 1.03f,
                                     modifier = Modifier.fillMaxWidth()
@@ -4478,21 +4541,21 @@ private fun VodLumeSearchScreen(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(22.dp)
+                                                .size(24.dp)
                                                 .clip(Shape10)
                                                 .background(
                                                     when {
                                                         isFocused -> TvBgDeep.copy(alpha = 0.14f)
-                                                        idx < 3 -> Color(0x2E38BDF8)
+                                                        idx < 3 -> rankColor.copy(alpha = 0.28f)
                                                         else -> Color(0x16FFFFFF)
                                                     }
                                                 )
                                         ) {
                                             Text(
                                                 text = "${idx + 1}",
-                                                color = if (isFocused) TvBgDeep else if (idx < 3) TvAccentBlue else Color(0xA8FFFFFF),
+                                                color = if (isFocused) TvBgDeep else rankColor,
                                                 fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.ExtraBold
                                             )
                                         }
                                         Text(
@@ -5076,6 +5139,7 @@ private fun VodSourcePickerDrawer(
 @Composable
 private fun VodDetailOverlay(
     item: VodItem,
+    backdropUrl: String = "",
     variants: List<VodItem>,
     variantProbes: Map<String, VodStreamProbeResult> = emptyMap(),
     isProbingQuality: Boolean = false,
@@ -5122,19 +5186,59 @@ private fun VodDetailOverlay(
             .fillMaxSize()
             .background(TvBgDeep)
     ) {
-        VodAmbientCinemaBackdrop(
-            posterUrl = item.posterUrl,
-            title = item.title
+        // Vivid Full-Bleed Cinema Hero Poster / Backdrop (Apple TV+ / 101Movies style)
+        val heroArtworkUrl = backdropUrl.ifBlank { item.posterUrl }
+        if (heroArtworkUrl.isNotBlank()) {
+            TvPosterImage(
+                url = heroArtworkUrl,
+                title = item.title,
+                maxDim = 1440,
+                contentScale = ContentScale.Crop,
+                showFallbackText = false,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = 0.88f
+                    }
+            )
+        }
+        // Subtle top vignette so the floating Back button stays crisp without dimming the hero poster
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xAA04070E),
+                        1.0f to Color.Transparent
+                    )
+                )
         )
-        // Rich vignette gradient framing left editorial credits against full-bleed poster glow
+        // Left-side editorial fade (leaves right 60% of the huge promotional artwork bright & unobstructed)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to Color(0xF5060912),
-                        0.48f to Color(0xBD060912),
-                        1.0f to Color(0x52060912)
+                        0.0f to Color(0xE604070E),
+                        0.38f to Color(0x9904070E),
+                        0.68f to Color(0x2804070E),
+                        1.0f to Color(0x1404070E)
+                    )
+                )
+        )
+        // Bottom cinema floor gradient grounding the title, CTA, sources & episodes cleanly
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.32f to Color(0x2404070E),
+                        0.60f to Color(0xCC04070E),
+                        0.82f to Color(0xF204070E),
+                        1.0f to Color(0xFA04070E)
                     )
                 )
         )
@@ -5149,78 +5253,64 @@ private fun VodDetailOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 14.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 TvBackButton(
                     label = "返回",
                     compact = true,
                     onClick = onClose
                 )
+                if (item.rating.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0x99060A14))
+                            .border(1.dp, Color(0x66FBBF24), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${item.rating} 分",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 12.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             val isSingleMovie = item.episodes.size <= 1
-            val posterW = when {
-                isSingleMovie && metrics.isCompact -> 152.dp
-                isSingleMovie -> 180.dp
-                metrics.isCompact -> 108.dp
-                else -> 124.dp
-            }
-            val posterH = when {
-                isSingleMovie && metrics.isCompact -> 226.dp
-                isSingleMovie -> 268.dp
-                metrics.isCompact -> 160.dp
-                else -> 184.dp
-            }
 
-            if (isSingleMovie) {
-                Spacer(Modifier.weight(0.55f))
-            }
+            // Open cinema breathing space at top so the pure full-bleed promotional poster owns the screen
+            Spacer(Modifier.weight(if (isSingleMovie) 1.0f else 0.42f))
 
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 22.dp else 28.dp),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier.fillMaxWidth(if (isSingleMovie) 0.72f else 0.84f)
             ) {
-                // Collector's Framed Promotional Poster (pure clean artwork)
-                Box(
-                    modifier = Modifier
-                        .width(posterW)
-                        .height(posterH)
-                        .shadow(26.dp, RoundedCornerShape(18.dp))
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.2.dp, Color(0x3DFFFFFF), RoundedCornerShape(18.dp))
-                ) {
-                    TvPosterImage(
-                        url = item.posterUrl,
-                        title = item.title,
-                        maxDim = 720,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = when {
+                            isSingleMovie && metrics.isCompact -> 34.sp
+                            isSingleMovie -> 44.sp
+                            metrics.isCompact -> 28.sp
+                            else -> 36.sp
+                        },
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.8).sp,
+                        style = TextStyle(shadow = titleShadow),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Column(
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = posterH)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = when {
-                                isSingleMovie && metrics.isCompact -> 28.sp
-                                isSingleMovie -> 34.sp
-                                metrics.isCompact -> 24.sp
-                                else -> 28.sp
-                            },
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.6).sp,
-                            style = TextStyle(shadow = titleShadow),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
 
                         Spacer(Modifier.height(8.dp))
 
@@ -5370,7 +5460,6 @@ private fun VodDetailOverlay(
                         }
                     }
                 }
-            }
 
             // Multi-Source Route Switcher with objective probed quality metrics
             val playableVariants = variants.filter { it.episodes.isNotEmpty() }
@@ -6008,6 +6097,15 @@ private fun FullscreenVodPlayer(
                             label = playerState.qualityBadge,
                             icon = Icons.Rounded.HighQuality,
                             onClick = { viewModel.openVodPanel(VodPlayerPanel.QUALITY) },
+                            modifier = Modifier.focusProperties { up = seekBarFocus }
+                        )
+                        TvToolbarPillButton(
+                            label = uiState.settings.videoEnhanceMode.shortLabel,
+                            accent = if (uiState.settings.videoEnhanceMode != com.opentv.app.model.VideoEnhanceMode.OFF) TvAccentBlue else null,
+                            onClick = {
+                                viewModel.cycleVideoEnhanceMode()
+                                viewModel.revealOsd(6500L)
+                            },
                             modifier = Modifier.focusProperties { up = seekBarFocus }
                         )
                         TvToolbarPillButton(
@@ -8598,47 +8696,37 @@ private fun FmRadioScreen(
                 .fillMaxSize()
                 .padding(top = metrics.headerHeight + 4.dp)
         ) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = metrics.horizontalPadding, vertical = 4.dp),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.horizontalPadding, vertical = 4.dp)
             ) {
-                items(categories, key = { "fm_cat_$it" }) { cat ->
-                    val selected = uiState.fmCategory == cat
-                    val label = when {
-                        cat == OpenTvRepository.FM_LOCAL_CATEGORY && uiState.fmLocalProvince.isNotBlank() ->
-                            "${uiState.fmLocalProvince}本地"
-                        cat == "收藏" && uiState.fmFavoriteIds.isNotEmpty() ->
-                            "收藏 (${uiState.fmFavoriteIds.size})"
-                        else -> cat
+                TvSilkySegmentedPillBar(
+                    items = categories,
+                    selectedItem = uiState.fmCategory,
+                    labelProvider = { cat ->
+                        when {
+                            cat == OpenTvRepository.FM_LOCAL_CATEGORY && uiState.fmLocalProvince.isNotBlank() ->
+                                "${uiState.fmLocalProvince}本地"
+                            cat == "收藏" && uiState.fmFavoriteIds.isNotEmpty() ->
+                                "收藏 (${uiState.fmFavoriteIds.size})"
+                            else -> cat
+                        }
+                    },
+                    onSelect = { viewModel.selectFmCategory(it) },
+                    accentColor = Color.White,
+                    useSolidAccentPill = true,
+                    scrollable = true,
+                    selectedItemFocusRequester = fmCategoryFocus,
+                    onMoveUp = { viewModel.requestTopNavFocus() },
+                    onMoveDown = {
+                        if (heroStation != null) {
+                            runCatching { fmControlsFocus.requestFocus() }
+                        } else if (filteredStations.isNotEmpty() && fmEntryFocus != null) {
+                            runCatching { fmEntryFocus.requestFocus() }
+                        }
                     }
-                    LiveCategoryPill(
-                        label = label,
-                        selected = selected,
-                        onClick = { viewModel.selectFmCategory(cat) },
-                        modifier = (if (selected) Modifier.focusRequester(fmCategoryFocus) else Modifier)
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown) {
-                                    when (ev.key) {
-                                        Key.DirectionUp -> {
-                                            viewModel.requestTopNavFocus()
-                                            true
-                                        }
-                                        Key.DirectionDown -> {
-                                            if (heroStation != null) {
-                                                runCatching { fmControlsFocus.requestFocus() }
-                                                true
-                                            } else if (filteredStations.isNotEmpty() && fmEntryFocus != null) {
-                                                runCatching { fmEntryFocus.requestFocus() }
-                                                true
-                                            } else false
-                                        }
-                                        else -> false
-                                    }
-                                } else false
-                            }
-                    )
-                }
+                )
             }
 
             Box(
@@ -9624,18 +9712,47 @@ private fun SettingsPlaybackPane(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.opentv.app.model.InteractionModePreference.entries.forEach { pref ->
-                        TvActionButton(
-                            label = pref.shortLabel,
-                            primary = s.interactionMode == pref,
-                            onClick = {
-                                viewModel.updateSettings(s.copy(interactionMode = pref))
-                                viewModel.showToast("已切换交互模式：${pref.label}")
-                            }
-                        )
+                TvSilkySegmentedPillBar(
+                    items = com.opentv.app.model.InteractionModePreference.entries,
+                    selectedItem = s.interactionMode,
+                    labelProvider = { it.shortLabel },
+                    onSelect = { pref ->
+                        viewModel.updateSettings(s.copy(interactionMode = pref))
+                        viewModel.showToast("已切换交互模式：${pref.label}")
                     }
+                )
+            }
+        }
+        SettingsGroupCard(title = "GPU 实时画质增强（AI 超清锐化 · CAS）") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "画质增强：${s.videoEnhanceMode.label}",
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "基于 GPU 着色器实时对比度自适应锐化，有效提升 1080P/720P 源细节通透度且无白边伪影",
+                        color = TvTextSecondary,
+                        fontSize = 12.sp
+                    )
                 }
+                Spacer(Modifier.width(12.dp))
+                TvSilkySegmentedPillBar(
+                    items = com.opentv.app.model.VideoEnhanceMode.entries,
+                    selectedItem = s.videoEnhanceMode,
+                    labelProvider = { it.shortLabel },
+                    onSelect = { mode ->
+                        viewModel.updateSettings(s.copy(videoEnhanceMode = mode))
+                        viewModel.showToast("画质增强：${mode.label}")
+                    }
+                )
             }
         }
         SettingsToggleRow(
