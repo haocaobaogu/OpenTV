@@ -1728,15 +1728,17 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        // Enrich with clean watermark-free TMDB backdrop & upgraded high-res poster asynchronously
+        // Enrich with clean watermark-free 16:9 widescreen backdrop (TMDB / Douban 1600x900) & high-res poster
         val artworkTargetTitle = initialPrimary.title
         val artworkTargetYear = initialPrimary.year
+        val artworkDoubanId = initialPrimary.doubanId.ifBlank { item.doubanId }
         val artworkFallbackPoster = initialPrimary.posterUrl
         val tmdbKey = _uiState.value.settings.tmdbApiKey
         viewModelScope.launch(Dispatchers.IO) {
             val art = TmdbMediaResolver.resolveArtwork(
                 title = artworkTargetTitle,
                 year = artworkTargetYear,
+                doubanId = artworkDoubanId,
                 tmdbApiKey = tmdbKey,
                 fallbackPosterUrl = artworkFallbackPoster
             )

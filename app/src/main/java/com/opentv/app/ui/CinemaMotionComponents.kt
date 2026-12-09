@@ -2347,6 +2347,7 @@ fun <T> TvSilkySegmentedPillBar(
     modifier: Modifier = Modifier,
     accentColor: Color = Color.White,
     useSolidAccentPill: Boolean = true,
+    showOuterContainer: Boolean = false,
     scrollable: Boolean = false,
     firstItemFocusRequester: FocusRequester? = null,
     selectedItemFocusRequester: FocusRequester? = null,
@@ -2403,11 +2404,17 @@ fun <T> TvSilkySegmentedPillBar(
 
     Box(
         contentAlignment = Alignment.CenterStart,
-        modifier = outerModifier
-            .clip(CircleShape)
-            .background(Color(0x9E0A101D))
-            .border(1.dp, Color(0x28FFFFFF), CircleShape)
-            .padding(4.dp)
+        modifier = outerModifier.then(
+            if (showOuterContainer) {
+                Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x9E0A101D))
+                    .border(1.dp, Color(0x28FFFFFF), CircleShape)
+                    .padding(4.dp)
+            } else {
+                Modifier.padding(vertical = 2.dp)
+            }
+        )
     ) {
         if (pillW.value > 1f && pillHeightPx > 0) {
             Box(

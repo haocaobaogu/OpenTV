@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -311,6 +312,21 @@ fun DramaLobbyScreen(
 
                 else -> {
                     val gridColumns = 7
+                    // Auto-load next page smoothly whenever the user nears the bottom OR the screen isn't full yet
+                    LaunchedEffect(gridState, displayItems.size, dramaState.hasMore, dramaState.isLoadingMore, isHistoryTab) {
+                        if (isHistoryTab || !dramaState.hasMore || dramaState.isLoadingMore) return@LaunchedEffect
+                        snapshotFlow {
+                            val layout = gridState.layoutInfo
+                            val total = layout.totalItemsCount
+                            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            total > 0 && lastVisible >= (total - gridColumns).coerceAtLeast(0)
+                        }.collect { shouldLoadMore ->
+                            if (shouldLoadMore && !isHistoryTab && dramaState.hasMore && !dramaState.isLoadingMore) {
+                                viewModel.loadMoreDramas()
+                            }
+                        }
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyVerticalGrid(
                             state = gridState,
@@ -410,25 +426,6 @@ fun DramaLobbyScreen(
                                 },
                                 modifier = cardModifier
                             )
-                        }
-
-                        if (!isHistoryTab && dramaState.hasMore && !dramaState.isLoadingMore) {
-                            item(span = { GridItemSpan(gridColumns) }) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    TvActionButton(
-                                        label = "加载更多短剧",
-                                        onClick = { viewModel.loadMoreDramas() },
-                                        modifier = Modifier.onFocusChanged {
-                                            if (it.isFocused) viewModel.focusDramaItem(null)
-                                        }
-                                    )
-                                }
-                            }
                         }
                         }
 
