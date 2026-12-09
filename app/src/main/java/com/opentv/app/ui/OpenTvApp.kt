@@ -1514,101 +1514,102 @@ private fun TvObsidianTopHeader(
                 modifier = Modifier
                     .focusRequester(childLockFocus)
                     .graphicsLayer {
-                        scaleX = childLockScale
-                        scaleY = childLockScale
+                        val s = if (childLockFocused) 1.06f else 1f
+                        scaleX = s
+                        scaleY = s
                     }
-                    .drawBehind {
-                        if (childLockFocused) {
-                            val glowR = size.maxDimension * 0.75f
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0x5538BDF8), Color.Transparent),
-                                    radius = glowR
-                                ),
-                                radius = glowR
-                            )
-                        }
-                    }
-                    .onFocusChanged { childLockFocused = it.isFocused }
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null,
-                        onClick = onOpenChildLock
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            childLockFocused -> Color.White
+                            hasTimer -> TvAccentAmber.copy(alpha = 0.20f)
+                            else -> Color(0x9E0A101D)
+                        },
+                        CircleShape
                     )
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .border(
+                        width = 1.dp,
+                        color = when {
+                            childLockFocused -> Color.White
+                            hasTimer -> TvAccentAmber.copy(alpha = 0.55f)
+                            else -> Color(0x2EFFFFFF)
+                        },
+                        shape = CircleShape
+                    )
+                    .onFocusChanged { childLockFocused = it.isFocused }
+                    .clickable(onClick = onOpenChildLock)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 TvShieldLockIcon(
                     tint = when {
-                        childLockFocused -> Color.White
+                        childLockFocused -> TvBgDeep
                         hasTimer -> TvAccentAmber
                         else -> Color(0xFFC4B5FD)
                     },
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                if (hasTimer) {
-                    Text(
-                        text = "${remainingMinutes}m",
-                        color = if (childLockFocused) Color.White else TvAccentAmber,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = if (hasTimer) "童锁 ${remainingMinutes}m" else "童锁",
+                    color = when {
+                        childLockFocused -> TvBgDeep
+                        hasTimer -> TvAccentAmber
+                        else -> Color(0xE6FFFFFF)
+                    },
+                    fontSize = 12.5.sp,
+                    fontWeight = if (childLockFocused || hasTimer) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
             }
 
             val isSettingsActive = activeTab == NavTab.SETTINGS
             var settingsFocused by remember { mutableStateOf(false) }
-            val settingsScale by animateFloatAsState(
-                targetValue = if (settingsFocused) 1.24f else 1f,
-                label = "settingsIconScale"
-            )
-            Box(
-                contentAlignment = Alignment.Center,
+            val settingsHighlighted = settingsFocused || isSettingsActive
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .focusRequester(settingsFocus)
-                    .size(34.dp)
                     .graphicsLayer {
-                        scaleX = settingsScale
-                        scaleY = settingsScale
+                        val s = if (settingsFocused) 1.06f else 1f
+                        scaleX = s
+                        scaleY = s
                     }
-                    .drawBehind {
-                        if (settingsFocused) {
-                            val glowR = size.minDimension * 0.85f
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0x5538BDF8), Color.Transparent),
-                                    radius = glowR
-                                ),
-                                radius = glowR
-                            )
-                        }
-                    }
-                    .onFocusChanged { settingsFocused = it.isFocused }
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null,
-                        onClick = { viewModel.selectTab(NavTab.SETTINGS, true) }
+                    .clip(CircleShape)
+                    .background(
+                        if (settingsHighlighted) Color.White else Color(0x9E0A101D),
+                        CircleShape
                     )
+                    .border(
+                        width = 1.dp,
+                        color = if (settingsHighlighted) Color.White else Color(0x2EFFFFFF),
+                        shape = CircleShape
+                    )
+                    .onFocusChanged { settingsFocused = it.isFocused }
+                    .clickable(onClick = { viewModel.selectTab(NavTab.SETTINGS, true) })
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Box(contentAlignment = Alignment.TopEnd) {
                     NavTabIcon(
                         tab = NavTab.SETTINGS,
-                        tint = when {
-                            settingsFocused -> Color.White
-                            isSettingsActive -> TvAccentBlue
-                            else -> Color(0xD9FFFFFF)
-                        },
-                        modifier = Modifier.size(18.dp)
+                        tint = if (settingsHighlighted) TvBgDeep else Color(0xD9FFFFFF),
+                        modifier = Modifier.size(15.dp)
                     )
                     if (hasUpdate) {
                         Box(
                             modifier = Modifier
                                 .size(5.dp)
                                 .clip(CircleShape)
-                                .background(if (settingsFocused) Color.White else TvAccentBlue)
+                                .background(if (settingsHighlighted) Color(0xFF0284C7) else TvAccentBlue)
                         )
                     }
                 }
+                Text(
+                    text = "设置",
+                    color = if (settingsHighlighted) TvBgDeep else Color(0xE6FFFFFF),
+                    fontSize = 12.5.sp,
+                    fontWeight = if (settingsHighlighted) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
             }
 
             LiveHeaderClock()
