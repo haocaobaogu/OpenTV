@@ -1,16 +1,21 @@
 package com.opentv.app
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,11 +27,13 @@ import com.opentv.app.ui.OpenTvApp
 import com.opentv.app.ui.OpenTvViewModel
 import com.opentv.app.ui.input.TvKeyAction
 import com.opentv.app.ui.input.TvKeyRouter
+import com.opentv.app.ui.input.isTelevisionDevice
 import java.io.File
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: OpenTvViewModel by viewModels()
+    private val isInPipModeState = mutableStateOf(false)
     private var okHoldCaptured = false
     private var okDownEventCopy: KeyEvent? = null
     private var replayingShortOk = false
@@ -51,7 +58,9 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 onOpenExternalUrl = { url -> openExternalUrl(url) },
                 onInstallApk = { apkPath -> installApkFile(apkPath) },
-                onExitApp = { finish() }
+                onExitApp = { finish() },
+                onEnterPip = { tryEnterPipMode() },
+                isInPipMode = isInPipModeState.value
             )
         }
 
@@ -276,6 +285,54 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun canEnterPipForActivePlayer(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        val st = viewModel.uiState.value
+        return !st.childLock.isLocked && (st.isFullscreenLive || st.isFullscreenVod || st.drama.isFullscreen)
+    }
+
+    private fun tryEnterPipMode() {
+        if (!canEnterPipForActivePlayer()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val pState = viewModel.playerState.value
+            val ratio = if (pState.videoWidth > 0 && pState.videoHeight > 0) {
+                val r = pState.videoWidth.toFloat() / pState.videoHeight.toFloat()
+                when {
+                    r < 0.45f -> Rational(9, 16)
+                    r > 2.35f -> Rational(21, 9)
+                    else -> Rational(pState.videoWidth, pState.videoHeight)
+                }
+            } else {
+                Rational(16, 9)
+            }
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(ratio)
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isTelevisionDevice(this) &&
+            canEnterPipForActivePlayer() &&
+            viewModel.playerState.value.isPlaying
+        ) {
+            tryEnterPipMode()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipModeState.value = isInPictureInPictureMode
+    }
+
     override fun onPause() {
         super.onPause()
         if (okHoldCaptured) {
@@ -283,6 +340,14 @@ class MainActivity : ComponentActivity() {
             okDownEventCopy = null
             viewModel.endHoldFavorite()
         }
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inPip) {
+            viewModel.playerController.pause()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
         viewModel.playerController.pause()
     }
 

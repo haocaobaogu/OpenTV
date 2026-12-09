@@ -458,6 +458,18 @@ data class DeviceDiagnostics(
     val recentLogs: List<String>
 )
 
+enum class InteractionModePreference(val label: String, val shortLabel: String) {
+    AUTO("自动识别 (推荐)", "自动"),
+    TOUCH_TABLET("平板触控优先", "平板触控"),
+    TV_REMOTE("电视遥控优先", "TV 遥控");
+
+    fun next(): InteractionModePreference = when (this) {
+        AUTO -> TOUCH_TABLET
+        TOUCH_TABLET -> TV_REMOTE
+        TV_REMOTE -> AUTO
+    }
+}
+
 data class AppSettings(
     val highestQuality: Boolean = true,
     val aspectMode: AspectMode = AspectMode.CONTAIN,
@@ -472,7 +484,8 @@ data class AppSettings(
     val afrEnabled: Boolean = false,
     val audioPassthrough: Boolean = false,
     val udpxyBaseUrl: String = "",
-    val hdrToneMappingCompat: Boolean = false
+    val hdrToneMappingCompat: Boolean = false,
+    val interactionMode: InteractionModePreference = InteractionModePreference.AUTO
 )
 
 data class ChildLockState(

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.opentv.app.model.AppSettings
 import com.opentv.app.model.AspectMode
+import com.opentv.app.model.InteractionModePreference
 import com.opentv.app.model.SubtitleStyleSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,7 @@ class SettingsDataStore(context: Context) {
         val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
         val UDPXY_BASE_URL = stringPreferencesKey("udpxy_base_url")
         val HDR_TONE_MAPPING_COMPAT = booleanPreferencesKey("hdr_tone_mapping_compat")
+        val INTERACTION_MODE = stringPreferencesKey("interaction_mode")
 
         val SUB_ENABLED = booleanPreferencesKey("sub_enabled")
         val SUB_FONT_SP = intPreferencesKey("sub_font_sp")
@@ -70,6 +72,7 @@ class SettingsDataStore(context: Context) {
             p[Keys.AUDIO_PASSTHROUGH] = s.audioPassthrough
             p[Keys.UDPXY_BASE_URL] = s.udpxyBaseUrl
             p[Keys.HDR_TONE_MAPPING_COMPAT] = s.hdrToneMappingCompat
+            p[Keys.INTERACTION_MODE] = s.interactionMode.name
 
             p[Keys.SUB_ENABLED] = s.subtitleStyle.enabled
             p[Keys.SUB_FONT_SP] = s.subtitleStyle.fontSizeSp
@@ -108,6 +111,11 @@ class SettingsDataStore(context: Context) {
         val vodAspect = runCatching {
             AspectMode.valueOf(p[Keys.VOD_ASPECT_MODE] ?: AspectMode.CONTAIN.name)
         }.getOrDefault(AspectMode.CONTAIN)
+        val interactionMode = runCatching {
+            InteractionModePreference.valueOf(
+                p[Keys.INTERACTION_MODE] ?: InteractionModePreference.AUTO.name
+            )
+        }.getOrDefault(InteractionModePreference.AUTO)
 
         return AppSettings(
             highestQuality = p[Keys.HIGHEST_QUALITY] ?: true,
@@ -131,7 +139,8 @@ class SettingsDataStore(context: Context) {
             afrEnabled = p[Keys.AFR_ENABLED] ?: false,
             audioPassthrough = p[Keys.AUDIO_PASSTHROUGH] ?: false,
             udpxyBaseUrl = p[Keys.UDPXY_BASE_URL].orEmpty(),
-            hdrToneMappingCompat = p[Keys.HDR_TONE_MAPPING_COMPAT] ?: false
+            hdrToneMappingCompat = p[Keys.HDR_TONE_MAPPING_COMPAT] ?: false,
+            interactionMode = interactionMode
         )
     }
 }

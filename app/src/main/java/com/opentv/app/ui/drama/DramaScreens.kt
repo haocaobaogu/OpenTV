@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +16,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,12 +70,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.opentv.app.core.drama.DramaChannel
 import com.opentv.app.core.drama.DramaEpisode
 import com.opentv.app.core.drama.DramaItem
@@ -93,6 +98,7 @@ import com.opentv.app.ui.TvAccentAmber
 import com.opentv.app.ui.TvAccentBlue
 import com.opentv.app.ui.TvAccentRose
 import com.opentv.app.ui.TvActionButton
+import com.opentv.app.ui.TvBackButton
 import com.opentv.app.ui.TvBgDeep
 import com.opentv.app.ui.TvBorderSubtle
 import com.opentv.app.ui.TvFadeOverlay
@@ -111,6 +117,8 @@ import com.opentv.app.ui.icons.HighQuality
 import com.opentv.app.ui.icons.Pause
 import com.opentv.app.ui.icons.SkipNext
 import com.opentv.app.ui.icons.SkipPrevious
+import com.opentv.app.ui.input.LocalInteractionMode
+import com.opentv.app.ui.player.PlayerTouchGestureLayer
 import com.opentv.app.ui.icons.Speed
 import com.opentv.app.ui.icons.VideoLibrary
 
@@ -435,29 +443,7 @@ fun DramaLobbyScreen(
                             )
                         }
 
-                        if (!isHistoryTab && dramaState.isLoadingMore) {
-                            item(span = { GridItemSpan(gridColumns) }) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 16.dp)
-                                ) {
-                                    CinemaFluidSpinner(
-                                        size = 20.dp,
-                                        accentColor = TvAccentRose
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = "正在加载更多短剧...",
-                                        color = TvTextSecondary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        } else if (dramaState.hasMore) {
+                        if (!isHistoryTab && dramaState.hasMore && !dramaState.isLoadingMore) {
                             item(span = { GridItemSpan(gridColumns) }) {
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -479,20 +465,22 @@ fun DramaLobbyScreen(
 
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !isHistoryTab && dramaState.isLoadingMore,
-                            enter = fadeIn(tween(150)),
-                            exit = fadeOut(tween(150)),
+                            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 },
+                            exit = fadeOut(tween(160)) +
+                                slideOutVertically(tween(160)) { it / 2 },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 18.dp)
+                                .padding(bottom = 20.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(Color(0xEB0B111E))
-                                    .border(1.dp, TvAccentRose.copy(alpha = 0.55f), CircleShape)
-                                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                                    .background(Color(0xEE0B111E))
+                                    .border(1.dp, TvAccentRose.copy(alpha = 0.50f), CircleShape)
+                                    .padding(horizontal = 20.dp, vertical = 10.dp)
                             ) {
                                 CinemaFluidSpinner(
                                     size = 16.dp,
@@ -1046,6 +1034,8 @@ fun FullscreenDramaPlayer(
     val seekBarFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val coroutineScope = rememberCoroutineScope()
+    val interactionMode = LocalInteractionMode.current
+    var isScreenLocked by remember { mutableStateOf(false) }
 
     val safePageCount = episodes.size.coerceAtLeast(1)
     val clampedActiveIdx = d.activeEpisodeIdx.coerceIn(0, (safePageCount - 1).coerceAtLeast(0))
@@ -1084,12 +1074,15 @@ fun FullscreenDramaPlayer(
 
     LaunchedEffect(combinedError, uiState.showOsd, anyDrawerOpen) {
         if (combinedError != null) {
+            isScreenLocked = false
             withFrameNanos { }
-            runCatching { retryFocus.requestFocus() }
-        } else if (uiState.showOsd && !anyDrawerOpen) {
+            if (interactionMode.isTvRemoteUi) {
+                runCatching { retryFocus.requestFocus() }
+            }
+        } else if (uiState.showOsd && !anyDrawerOpen && interactionMode.isTvRemoteUi) {
             withFrameNanos { }
             runCatching { playPauseFocus.requestFocus() }
-        } else if (!uiState.showOsd && !anyDrawerOpen) {
+        } else if (!uiState.showOsd && !anyDrawerOpen && interactionMode.isTvRemoteUi) {
             withFrameNanos { }
             runCatching { playerRootFocus.requestFocus() }
         }
@@ -1173,7 +1166,7 @@ fun FullscreenDramaPlayer(
         VerticalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
-            userScrollEnabled = !anyDrawerOpen && combinedError == null,
+            userScrollEnabled = !isScreenLocked && !anyDrawerOpen && combinedError == null,
             modifier = Modifier
                 .fillMaxSize()
                 .focusProperties { canFocus = false }
@@ -1197,6 +1190,45 @@ fun FullscreenDramaPlayer(
             val totalEps = episodes.size.coerceAtLeast(drama?.episodeCount ?: 1)
 
             Box(modifier = Modifier.fillMaxSize()) {
+                // Tablet Touch Gesture Layer as descendant of VerticalPager so vertical drags bubble up to VerticalPager
+                if (pageIdx == pagerState.currentPage) {
+                    PlayerTouchGestureLayer(
+                        enabled = interactionMode.isTouchMode && !anyDrawerOpen && combinedError == null,
+                        isLocked = isScreenLocked,
+                        onToggleLock = {
+                            isScreenLocked = !isScreenLocked
+                            if (isScreenLocked) {
+                                viewModel.hideOsd()
+                            } else {
+                                viewModel.revealOsd(5500L)
+                            }
+                        },
+                        showLockButton = uiState.showOsd && !anyDrawerOpen,
+                        enableSeek = true,
+                        enableVerticalGestures = false,
+                        enableSpeedBoost = true,
+                        currentPositionMsProvider = { viewModel.playerController.progressState.value.currentPositionMs },
+                        durationMsProvider = { viewModel.playerController.progressState.value.durationMs },
+                        onSingleTap = {
+                            if (uiState.showOsd) viewModel.hideOsd() else viewModel.revealOsd(6000L)
+                        },
+                        onDoubleTapCenter = {
+                            viewModel.toggleVodPlayPauseWithFeedback()
+                        },
+                        onDoubleTapSeek = { deltaMs ->
+                            viewModel.playerController.seekBy(deltaMs)
+                        },
+                        onSeekCommit = { targetMs ->
+                            viewModel.playerController.seekTo(targetMs)
+                        },
+                        onSpeedBoostChanged = { active ->
+                            viewModel.playerController.setPlaybackRate(
+                                if (active) 2.0f else uiState.settings.playbackRate
+                            )
+                        }
+                    )
+                }
+
                 if (coverAlpha > 0.01f) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -1311,7 +1343,11 @@ fun FullscreenDramaPlayer(
                         }
 
                         Text(
-                            text = "↑ 上一集 · ↓ 下一集 · OK 控制栏 · 菜单选集",
+                            text = if (interactionMode.isTouchMode) {
+                                "上下滑动切集 · 单击控制栏 · 双击暂停 · 长按 2x 倍速"
+                            } else {
+                                "↑ 上一集 · ↓ 下一集 · OK 控制栏 · 菜单选集"
+                            },
                             color = Color(0x99CBD5E1),
                             fontSize = 11.5.sp
                         )
@@ -1324,16 +1360,32 @@ fun FullscreenDramaPlayer(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(end = 26.dp)
+                            .zIndex(24f)
                             .clip(Shape18)
                             .background(Color(0x99080E1A))
                             .border(1.dp, Color(0x26FFFFFF), Shape18)
                             .padding(horizontal = 10.dp, vertical = 14.dp)
                     ) {
-                        Text(
-                            text = "▲",
-                            color = if (pageIdx > 0) Color.White else Color(0x44FFFFFF),
-                            fontSize = 12.sp
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = pageIdx > 0) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            page = (pageIdx - 1).coerceAtLeast(0),
+                                            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                }
+                        ) {
+                            Text(
+                                text = "▲",
+                                color = if (pageIdx > 0) Color.White else Color(0x44FFFFFF),
+                                fontSize = 12.sp
+                            )
+                        }
                         Text(
                             text = "$pageEpNum",
                             color = TvAccentRose,
@@ -1345,14 +1397,60 @@ fun FullscreenDramaPlayer(
                             color = TvTextSecondary,
                             fontSize = 11.sp
                         )
-                        Text(
-                            text = "▼",
-                            color = if (pageIdx + 1 < totalEps) Color.White else Color(0x44FFFFFF),
-                            fontSize = 12.sp
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = pageIdx + 1 < totalEps) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            page = (pageIdx + 1).coerceAtMost(totalEps - 1),
+                                            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                }
+                        ) {
+                            Text(
+                                text = "▼",
+                                color = if (pageIdx + 1 < totalEps) Color.White else Color(0x44FFFFFF),
+                                fontSize = 12.sp
+                            )
+                        }
+                        if (interactionMode.isTouchMode) {
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(TvAccentRose.copy(alpha = 0.25f))
+                                    .border(1.dp, TvAccentRose.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .clickable { viewModel.toggleDramaEpisodeDrawer() }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "选集",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        // Subtle floating Back button on top-left in touch mode
+        if (interactionMode.isTouchMode && !isScreenLocked && !anyDrawerOpen && combinedError == null) {
+            TvBackButton(
+                label = "返回",
+                onClick = { viewModel.exitDramaPlayer() },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 24.dp, top = 18.dp)
+                    .zIndex(25f)
+            )
         }
 
         if (combinedError != null) {
@@ -1590,6 +1688,21 @@ fun FullscreenDramaPlayer(
             }
         }
 
+        if (anyDrawerOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x5504070E))
+                    .zIndex(34f)
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            if (d.showEpisodeDrawer) viewModel.toggleDramaEpisodeDrawer()
+                            if (d.showQualityDrawer) viewModel.toggleDramaQualityDrawer()
+                        }
+                    }
+            )
+        }
+
         // Episode Drawer
         TvSlideDrawerContainer(
             visible = d.showEpisodeDrawer,
@@ -1599,6 +1712,7 @@ fun FullscreenDramaPlayer(
                 .fillMaxHeight()
                 .width(420.dp)
                 .padding(16.dp)
+                .zIndex(35f)
         ) {
             DramaEpisodeDrawer(
                 episodes = episodes,
@@ -1624,6 +1738,7 @@ fun FullscreenDramaPlayer(
                 .fillMaxHeight()
                 .width(340.dp)
                 .padding(16.dp)
+                .zIndex(35f)
         ) {
             val streams = d.activeBundle?.playableStreams().orEmpty()
             Column(

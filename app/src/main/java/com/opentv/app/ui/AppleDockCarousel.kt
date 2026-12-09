@@ -5,7 +5,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.opentv.app.ui.input.LocalInteractionMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -150,6 +154,7 @@ fun <T> AppleDockCarousel(
     itemKey: (T) -> Any,
     onSelectSettled: (index: Int, item: T) -> Unit,
     onActivate: (index: Int, item: T) -> Unit,
+    onLongPress: ((index: Int, item: T) -> Unit)? = null,
     onDockFocusChanged: (Boolean) -> Unit = {},
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
@@ -175,9 +180,11 @@ fun <T> AppleDockCarousel(
     val latestItems by rememberUpdatedState(items)
     val latestOnSelectSettled by rememberUpdatedState(onSelectSettled)
     val latestOnActivate by rememberUpdatedState(onActivate)
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestOnDockFocusChanged by rememberUpdatedState(onDockFocusChanged)
     val latestOnMoveUp by rememberUpdatedState(onMoveUp)
     val latestOnMoveDown by rememberUpdatedState(onMoveDown)
+    val interactionMode = LocalInteractionMode.current
 
     LaunchedEffect(isDockFocused) {
         withContext(TvMotionScale) {
@@ -269,11 +276,41 @@ fun <T> AppleDockCarousel(
             derivedStateOf { (ceil(cameraPos.value + visibleSlots).toInt() + 1).coerceIn(0, n - 1) }
         }
 
+        val maxCam = (n - visibleSlots).coerceAtLeast(0f)
+        val dragState = rememberDraggableState { deltaPx ->
+            if (stridePx <= 0f || maxCam <= 0f) return@rememberDraggableState
+            val nextCam = (cameraPos.value - deltaPx / stridePx).coerceIn(0f, maxCam)
+            targetCamera = nextCam
+            scope.launch {
+                cameraPos.snapTo(nextCam)
+            }
+        }
+
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(stageHeight)
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Horizontal,
+                    enabled = maxCam > 0f,
+                    onDragStopped = { velocityPxPerSec ->
+                        if (stridePx <= 0f || maxCam <= 0f) return@draggable
+                        // Project smooth inertial fling distance based on release velocity
+                        val flingSlots = (-velocityPxPerSec / stridePx) * 0.22f
+                        val projectedCam = (cameraPos.value + flingSlots).coerceIn(0f, maxCam)
+                        targetCamera = projectedCam
+                        val nearestSlot = projectedCam.roundToInt().coerceIn(0, n - 1)
+                        targetSlot = nearestSlot
+                        scope.launch(TvMotionScale) {
+                            cameraPos.animateTo(projectedCam, AppleDockSpring)
+                        }
+                        scope.launch(TvMotionScale) {
+                            focusPos.animateTo(nearestSlot.toFloat(), AppleDockSpring)
+                        }
+                    }
+                )
                 .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
                 .onFocusChanged { fs ->
                     val focused = fs.isFocused || fs.hasFocus
@@ -372,18 +409,30 @@ fun <T> AppleDockCarousel(
                                 alpha = effectiveAlpha * leftFade * rightFade
                                 transformOrigin = TransformOrigin(0.5f, 0.5f)
                             }
-                            .pointerInput(slotIdx, n) {
-                                detectTapGestures {
-                                    if (slotIdx == targetSlot) {
+                            .pointerInput(slotIdx, n, interactionMode.isTouchMode) {
+                                detectTapGestures(
+                                    onTap = {
+                                        val curItems = latestItems
+                                        if (curItems.isEmpty()) return@detectTapGestures
+                                        val idx = slotIdx.coerceIn(0, curItems.size - 1)
+                                        if (interactionMode.isTouchMode) {
+                                            stepToSlot(idx)
+                                            latestOnActivate(idx, curItems[idx])
+                                        } else if (slotIdx == targetSlot) {
+                                            latestOnActivate(idx, curItems[idx])
+                                        } else {
+                                            stepToSlot(idx)
+                                        }
+                                    },
+                                    onLongPress = {
+                                        val handler = latestOnLongPress ?: return@detectTapGestures
                                         val curItems = latestItems
                                         if (curItems.isNotEmpty()) {
                                             val idx = slotIdx.coerceIn(0, curItems.size - 1)
-                                            latestOnActivate(idx, curItems[idx])
+                                            handler(idx, curItems[idx])
                                         }
-                                    } else {
-                                        stepToSlot(slotIdx)
                                     }
-                                }
+                                )
                             }
                     ) {
                         itemContent(item, slotIdx, isActive, isDockFocused)

@@ -210,8 +210,11 @@ import com.opentv.app.player.SubtitleParser
 import com.opentv.app.ui.drama.DramaDetailOverlay
 import com.opentv.app.ui.drama.DramaLobbyScreen
 import com.opentv.app.ui.drama.FullscreenDramaPlayer
+import com.opentv.app.ui.input.LocalInteractionMode
+import com.opentv.app.ui.input.rememberInteractionModeState
 import com.opentv.app.ui.player.LiveEpgBanner
 import com.opentv.app.ui.player.NumericChannelHud
+import com.opentv.app.ui.player.PlayerTouchGestureLayer
 import com.opentv.app.ui.player.RichVodSubtitleOverlay
 import com.opentv.app.ui.player.StructuredPlayerErrorOverlay
 import com.opentv.app.ui.player.VodAudioTrackDrawer
@@ -233,14 +236,20 @@ fun OpenTvApp(
     viewModel: OpenTvViewModel,
     onOpenExternalUrl: (String) -> Unit,
     onInstallApk: (String) -> Unit,
-    onExitApp: () -> Unit
+    onExitApp: () -> Unit,
+    onEnterPip: () -> Unit = {},
+    isInPipMode: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
     val unifiedSearch by viewModel.unifiedSearchState.collectAsState()
     val metrics = rememberTvLayoutMetrics()
+    val interactionMode = rememberInteractionModeState(uiState.settings.interactionMode)
 
-    CompositionLocalProvider(LocalTvMetrics provides metrics) {
+    CompositionLocalProvider(
+        LocalTvMetrics provides metrics,
+        LocalInteractionMode provides interactionMode
+    ) {
         val showVideoCanvas = !uiState.childLock.isLocked &&
             (uiState.isFullscreenVod ||
                 uiState.drama.isFullscreen ||
@@ -275,27 +284,35 @@ fun OpenTvApp(
                 }
 
                 uiState.isFullscreenLive -> {
-                    FullscreenLivePlayer(
-                        uiState = uiState,
-                        playerState = playerState,
-                        viewModel = viewModel
-                    )
+                    if (!isInPipMode) {
+                        FullscreenLivePlayer(
+                            uiState = uiState,
+                            playerState = playerState,
+                            viewModel = viewModel,
+                            onEnterPip = onEnterPip
+                        )
+                    }
                 }
 
                 uiState.isFullscreenVod -> {
-                    FullscreenVodPlayer(
-                        uiState = uiState,
-                        playerState = playerState,
-                        viewModel = viewModel
-                    )
+                    if (!isInPipMode) {
+                        FullscreenVodPlayer(
+                            uiState = uiState,
+                            playerState = playerState,
+                            viewModel = viewModel,
+                            onEnterPip = onEnterPip
+                        )
+                    }
                 }
 
                 uiState.drama.isFullscreen -> {
-                    FullscreenDramaPlayer(
-                        uiState = uiState,
-                        playerState = playerState,
-                        viewModel = viewModel
-                    )
+                    if (!isInPipMode) {
+                        FullscreenDramaPlayer(
+                            uiState = uiState,
+                            playerState = playerState,
+                            viewModel = viewModel
+                        )
+                    }
                 }
 
                 unifiedSearch.isOpen -> {
@@ -1850,7 +1867,11 @@ private fun LiveLobbyScreen(
                         )
                     }
                     Text(
-                        text = "全屏按 OK 展开全部分类节目单",
+                        text = if (LocalInteractionMode.current.isTouchMode) {
+                            "左右滑动浏览 · 长按收藏 · 点击预览/全屏"
+                        } else {
+                            "全屏按 OK 展开全部分类节目单"
+                        },
                         color = Color(0x80CBD5E1),
                         fontSize = 11.5.sp
                     )
@@ -1959,6 +1980,9 @@ private fun LiveLobbyScreen(
                             } else {
                                 viewModel.previewLiveInLobby(channel, 0)
                             }
+                        },
+                        onLongPress = { _, channel ->
+                            viewModel.toggleFavorite(channel)
                         }
                     ) { channel, _, isActive, isDockFocused ->
                         val isCurrentlyPreviewing = uiState.activeLiveChannel?.id == channel.id
@@ -1995,6 +2019,7 @@ private fun LiveHeroPreviewStage(
     modifier: Modifier = Modifier
 ) {
     val metrics = LocalTvMetrics.current
+    val interactionMode = LocalInteractionMode.current
     val cinemaShadow = androidx.compose.ui.graphics.Shadow(
         color = Color(0xA6000000),
         offset = Offset(0f, 3f),
@@ -2004,7 +2029,15 @@ private fun LiveHeroPreviewStage(
 
     Column(
         horizontalAlignment = Alignment.Start,
-        modifier = modifier
+        modifier = modifier.then(
+            if (interactionMode.isTouchMode) {
+                Modifier.pointerInput(channel.id) {
+                    detectTapGestures { onEnterFullscreen() }
+                }
+            } else {
+                Modifier
+            }
+        )
     ) {
         // Crisp Channel Title
         Row(
@@ -2458,9 +2491,9 @@ private fun LiveDockChannelCard(
 
             Text(
                 text = when {
-                    isPlaying && isFocusedCard -> "正在预览 · 按 OK 全屏"
+                    isPlaying && isFocusedCard -> if (LocalInteractionMode.current.isTouchMode) "正在预览 · 点击全屏" else "正在预览 · 按 OK 全屏"
                     isPlaying -> "正在播放 · ${channel.category}"
-                    isFocusedCard -> "按 OK 切换 · ${channel.routes.size} 路"
+                    isFocusedCard -> if (LocalInteractionMode.current.isTouchMode) "点击预览 · ${channel.routes.size} 路" else "按 OK 切换 · ${channel.routes.size} 路"
                     else -> "${channel.category} · ${channel.routes.size} 路信号"
                 },
                 color = if (isFocusedCard || isPlaying) Color(0xFFBAE6FD) else Color(0x8AF8FAFC),
@@ -2477,17 +2510,23 @@ private fun LiveDockChannelCard(
 private fun FullscreenLivePlayer(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
-    viewModel: OpenTvViewModel
+    viewModel: OpenTvViewModel,
+    onEnterPip: () -> Unit = {}
 ) {
     val activeChannel = uiState.activeLiveChannel
     val liveEpg by viewModel.activeLiveEpg.collectAsState()
     val numericDigits by viewModel.numericChannelBuffer.collectAsState()
     val retryFocus = remember { FocusRequester() }
+    val interactionMode = LocalInteractionMode.current
+    var isScreenLocked by remember { mutableStateOf(false) }
 
     LaunchedEffect(playerState.errorMessage) {
         if (playerState.errorMessage != null) {
+            isScreenLocked = false
             delay(80L)
-            runCatching { retryFocus.requestFocus() }
+            if (interactionMode.isTvRemoteUi) {
+                runCatching { retryFocus.requestFocus() }
+            }
         }
     }
 
@@ -2496,6 +2535,31 @@ private fun FullscreenLivePlayer(
             .fillMaxSize()
             .background(Color.Transparent)
     ) {
+        PlayerTouchGestureLayer(
+            enabled = interactionMode.isTouchMode &&
+                !uiState.showLiveDrawer &&
+                !uiState.showLiveMenu &&
+                playerState.errorMessage == null,
+            isLocked = isScreenLocked,
+            onToggleLock = {
+                isScreenLocked = !isScreenLocked
+                if (isScreenLocked) {
+                    viewModel.hideOsd()
+                } else {
+                    viewModel.revealOsd(5500L)
+                }
+            },
+            showLockButton = uiState.showOsd && !uiState.showLiveDrawer && !uiState.showLiveMenu,
+            enableSeek = false,
+            enableVerticalGestures = true,
+            enableSpeedBoost = false,
+            onSingleTap = {
+                if (uiState.showOsd) viewModel.hideOsd() else viewModel.revealOsd(6500L)
+            },
+            onDoubleTapCenter = {
+                viewModel.toggleLiveDrawer()
+            }
+        )
 
         if (uiState.settings.alwaysOnClock && !uiState.showOsd && !uiState.showLiveDrawer && !uiState.showLiveMenu) {
             LiveCornerClock(
@@ -2503,6 +2567,102 @@ private fun FullscreenLivePlayer(
                     .align(Alignment.TopEnd)
                     .padding(top = 24.dp, end = 34.dp)
             )
+        }
+
+        // Tablet Touch Top Bar (Back, Favorite, PiP, Clock)
+        TvFadeOverlay(
+            visible = interactionMode.isTouchMode &&
+                !isScreenLocked &&
+                uiState.showOsd &&
+                !uiState.showLiveDrawer &&
+                !uiState.showLiveMenu &&
+                playerState.errorMessage == null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(22f)
+        ) {
+            val isFav = activeChannel != null && activeChannel.id in uiState.favoriteChannelIds
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xD804070E),
+                            0.72f to Color(0x6604070E),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                    .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 26.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TvBackButton(
+                        label = "返回",
+                        onClick = { viewModel.exitFullscreenPlayer() }
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0x33EF4444))
+                            .border(1.dp, Color(0x66EF4444), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFEF4444))
+                        )
+                        Text(
+                            text = "LIVE",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (playerState.videoHeight > 0) {
+                        Text(
+                            text = playerState.qualityBadge,
+                            color = TvAccentBlue,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0x2838BDF8))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (activeChannel != null) {
+                        TvToolbarPillButton(
+                            label = if (isFav) "已收藏" else "收藏",
+                            accent = if (isFav) TvAccentAmber else null,
+                            onClick = {
+                                viewModel.toggleFavorite(activeChannel)
+                                viewModel.revealOsd(6500L)
+                            }
+                        )
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        TvToolbarPillButton(
+                            label = "小窗",
+                            onClick = onEnterPip
+                        )
+                    }
+                    LiveCornerClock()
+                }
+            }
         }
 
         CinemaBufferingOverlay(
@@ -2543,8 +2703,10 @@ private fun FullscreenLivePlayer(
         }
 
         TvFadeOverlay(
-            visible = uiState.showOsd && !uiState.showLiveDrawer && !uiState.showLiveMenu && playerState.errorMessage == null,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            visible = !isScreenLocked && uiState.showOsd && !uiState.showLiveDrawer && !uiState.showLiveMenu && playerState.errorMessage == null,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(22f)
         ) {
             val cinemaTextShadow = androidx.compose.ui.graphics.Shadow(
                 color = Color(0xCC000000),
@@ -2624,14 +2786,54 @@ private fun FullscreenLivePlayer(
 
                     Spacer(Modifier.width(16.dp))
 
-                    Text(
-                        text = "上下换台 · 左右换源 · OK 节目单 · 长按OK收藏",
-                        color = Color(0x99CBD5E1),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        style = TextStyle(shadow = cinemaTextShadow),
-                        maxLines = 1
-                    )
+                    if (interactionMode.isTouchMode) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TvToolbarPillButton(
+                                label = "上一台",
+                                onClick = {
+                                    viewModel.zapLiveChannel(-1)
+                                    viewModel.revealOsd(6500L)
+                                }
+                            )
+                            TvToolbarPillButton(
+                                label = "下一台",
+                                onClick = {
+                                    viewModel.zapLiveChannel(1)
+                                    viewModel.revealOsd(6500L)
+                                }
+                            )
+                            if (activeChannel != null && activeChannel.routes.size > 1) {
+                                TvToolbarPillButton(
+                                    label = "换源",
+                                    onClick = {
+                                        viewModel.switchLiveRoute(1)
+                                        viewModel.revealOsd(6500L)
+                                    }
+                                )
+                            }
+                            TvToolbarPillButton(
+                                label = "频道列表",
+                                accent = TvAccentBlue,
+                                onClick = { viewModel.toggleLiveDrawer() }
+                            )
+                            TvToolbarPillButton(
+                                label = "设置",
+                                onClick = { viewModel.toggleLiveMenu() }
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "上下换台 · 左右换源 · OK 节目单 · 长按OK收藏",
+                            color = Color(0x99CBD5E1),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(shadow = cinemaTextShadow),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -2640,22 +2842,47 @@ private fun FullscreenLivePlayer(
             visible = uiState.showLiveDrawer,
             enter = fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.96f),
             exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.96f),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(35f)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0x8804070E))
+                    .pointerInput(Unit) {
+                        detectTapGestures { viewModel.toggleLiveDrawer() }
+                    }
             ) {
-                LiveChannelDrawer(uiState = uiState, viewModel = viewModel)
+                Box(
+                    modifier = Modifier.pointerInput(Unit) {
+                        detectTapGestures { }
+                    }
+                ) {
+                    LiveChannelDrawer(uiState = uiState, viewModel = viewModel)
+                }
             }
+        }
+
+        if (uiState.showLiveMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x5504070E))
+                    .zIndex(34f)
+                    .pointerInput(Unit) {
+                        detectTapGestures { viewModel.toggleLiveMenu() }
+                    }
+            )
         }
 
         TvSlideDrawerContainer(
             visible = uiState.showLiveMenu,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             LivePlayerMenuDrawer(
                 uiState = uiState,
@@ -3136,7 +3363,13 @@ private fun LiveChannelDrawer(
                     .fillMaxWidth()
             ) {
                 Text(
-                    text = if (uiState.selectedCategory == "我的收藏") "暂无收藏频道，全屏播放时长按 OK 键可收藏当前台" else "该分类暂无可用频道",
+                    text = if (uiState.selectedCategory == "我的收藏") {
+                        if (LocalInteractionMode.current.isTouchMode) {
+                            "暂无收藏频道，长按频道卡片或在全屏顶部点击「收藏」即可添加"
+                        } else {
+                            "暂无收藏频道，全屏播放时长按 OK 键可收藏当前台"
+                        }
+                    } else "该分类暂无可用频道",
                     color = TvTextSecondary,
                     fontSize = 14.sp
                 )
@@ -3649,6 +3882,9 @@ private fun VodLumeHomeScreen(
                                 },
                                 onActivate = { _, item ->
                                     viewModel.openVodItem(item)
+                                },
+                                onLongPress = { _, item ->
+                                    viewModel.toggleVodFavorite(item)
                                 }
                             ) { item, _, isActive, isDockFocused ->
                                 VodDockPosterCard(
@@ -4096,7 +4332,11 @@ private fun VodLumeSearchScreen(
                     onClick = { viewModel.closeVodSearch() }
                 )
                 Text(
-                    text = "按 OK 呼出电视输入法，或向下直接选择搜索历史与热门词",
+                    text = if (LocalInteractionMode.current.isTouchMode) {
+                        "点击输入框呼出键盘搜索，或直接点选下方历史与热门词"
+                    } else {
+                        "按 OK 呼出电视输入法，或向下直接选择搜索历史与热门词"
+                    },
                     color = Color(0x8ACBD5E1),
                     fontSize = 12.5.sp,
                     maxLines = 1,
@@ -4537,7 +4777,11 @@ private fun VodLumeSearchScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "已合并 ${group.variants.size} 个 MacCMS 片源，选择任意线路按 OK 立即播放",
+                                        text = if (LocalInteractionMode.current.isTouchMode) {
+                                            "已合并 ${group.variants.size} 个片源，点击任意线路立即播放"
+                                        } else {
+                                            "已合并 ${group.variants.size} 个 MacCMS 片源，选择任意线路按 OK 立即播放"
+                                        },
                                         color = Color(0x88CBD5E1),
                                         fontSize = 12.sp
                                     )
@@ -5322,11 +5566,14 @@ private fun VodDetailOverlay(
 private fun FullscreenVodPlayer(
     uiState: OpenTvUiState,
     playerState: PlayerUiState,
-    viewModel: OpenTvViewModel
+    viewModel: OpenTvViewModel,
+    onEnterPip: () -> Unit = {}
 ) {
     val item = uiState.selectedVodItem
     val ep = item?.episodes?.getOrNull(uiState.activeVodEpisodeIdx)
     val panelOpen = uiState.activeVodPanel != VodPlayerPanel.NONE
+    val interactionMode = LocalInteractionMode.current
+    var isScreenLocked by remember { mutableStateOf(false) }
 
     val playPauseFocus = remember { FocusRequester() }
     val seekBarFocus = remember { FocusRequester() }
@@ -5341,9 +5588,12 @@ private fun FullscreenVodPlayer(
 
     LaunchedEffect(uiState.showOsd, uiState.isVodToolbarFocused, uiState.activeVodPanel, playerState.errorMessage) {
         if (playerState.errorMessage != null) {
+            isScreenLocked = false
             withFrameNanos { }
-            runCatching { errorRetryFocus.requestFocus() }
-        } else if (uiState.showOsd && uiState.isVodToolbarFocused && !panelOpen) {
+            if (interactionMode.isTvRemoteUi) {
+                runCatching { errorRetryFocus.requestFocus() }
+            }
+        } else if (uiState.showOsd && uiState.isVodToolbarFocused && !panelOpen && interactionMode.isTvRemoteUi) {
             withFrameNanos { }
             runCatching { playPauseFocus.requestFocus() }
         }
@@ -5354,6 +5604,115 @@ private fun FullscreenVodPlayer(
             .fillMaxSize()
             .background(Color.Transparent)
     ) {
+        PlayerTouchGestureLayer(
+            enabled = interactionMode.isTouchMode && !panelOpen && playerState.errorMessage == null,
+            isLocked = isScreenLocked,
+            onToggleLock = {
+                isScreenLocked = !isScreenLocked
+                if (isScreenLocked) {
+                    viewModel.hideOsd()
+                } else {
+                    viewModel.revealOsd(6000L)
+                }
+            },
+            showLockButton = uiState.showOsd && !panelOpen,
+            enableSeek = true,
+            enableVerticalGestures = true,
+            enableSpeedBoost = true,
+            currentPositionMsProvider = { viewModel.playerController.progressState.value.currentPositionMs },
+            durationMsProvider = { viewModel.playerController.progressState.value.durationMs },
+            onSingleTap = {
+                if (uiState.showOsd) viewModel.hideOsd() else viewModel.revealOsd(6500L)
+            },
+            onDoubleTapCenter = {
+                viewModel.toggleVodPlayPauseWithFeedback()
+            },
+            onDoubleTapSeek = { deltaMs ->
+                viewModel.playerController.seekBy(deltaMs)
+            },
+            onSeekCommit = { targetMs ->
+                viewModel.playerController.seekTo(targetMs)
+            },
+            onSpeedBoostChanged = { active ->
+                viewModel.playerController.setPlaybackRate(
+                    if (active) 2.0f else uiState.settings.playbackRate
+                )
+            }
+        )
+
+        // Tablet Touch Top Bar (Back, Title, Favorite, PiP, Clock)
+        TvFadeOverlay(
+            visible = interactionMode.isTouchMode &&
+                !isScreenLocked &&
+                uiState.showOsd &&
+                !panelOpen &&
+                playerState.errorMessage == null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(22f)
+        ) {
+            val detailKey = item?.let { OpenTvRepository.normalizeVodTitle(it.title) }.orEmpty()
+            val isVodFav = item != null && uiState.vodFavorites.any {
+                it.itemId == item.id ||
+                    (detailKey.isNotEmpty() && OpenTvRepository.normalizeVodTitle(it.title) == detailKey)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xD804070E),
+                            0.72f to Color(0x6604070E),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                    .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 26.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    TvBackButton(
+                        label = "返回",
+                        onClick = { viewModel.exitFullscreenPlayer() }
+                    )
+                    Text(
+                        text = "${item?.title.orEmpty()}  ${ep?.name.orEmpty()}".trim(),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (item != null) {
+                        TvToolbarPillButton(
+                            label = if (isVodFav) "已收藏" else "收藏",
+                            accent = if (isVodFav) TvAccentAmber else null,
+                            onClick = {
+                                viewModel.toggleVodFavorite(item)
+                                viewModel.revealOsd(6500L)
+                            }
+                        )
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        TvToolbarPillButton(
+                            label = "小窗",
+                            onClick = onEnterPip
+                        )
+                    }
+                    LiveCornerClock()
+                }
+            }
+        }
 
         RichVodSubtitleOverlay(
             progressStateFlow = viewModel.playerController.progressState,
@@ -5384,7 +5743,11 @@ private fun FullscreenVodPlayer(
             visible = showAdDisclaimer && !panelOpen && playerState.errorMessage == null,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 34.dp, start = 36.dp, end = 36.dp)
+                .padding(
+                    top = if (interactionMode.isTouchMode && uiState.showOsd && !isScreenLocked) 78.dp else 34.dp,
+                    start = 36.dp,
+                    end = 36.dp
+                )
                 .zIndex(18f)
         ) {
             Row(
@@ -5459,8 +5822,10 @@ private fun FullscreenVodPlayer(
         }
 
         TvFadeOverlay(
-            visible = uiState.showOsd && !panelOpen && playerState.errorMessage == null,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            visible = !isScreenLocked && uiState.showOsd && !panelOpen && playerState.errorMessage == null,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(22f)
         ) {
             val episodeCount = item?.episodes?.size ?: 0
             val hasNextEp = item != null && uiState.activeVodEpisodeIdx + 1 < episodeCount
@@ -5671,10 +6036,24 @@ private fun FullscreenVodPlayer(
             }
         }
 
+        if (panelOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x5504070E))
+                    .zIndex(34f)
+                    .pointerInput(Unit) {
+                        detectTapGestures { viewModel.closeVodPanel() }
+                    }
+            )
+        }
+
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.EPISODES && item != null,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             if (item != null) {
                 VodEpisodeDrawer(
@@ -5689,7 +6068,9 @@ private fun FullscreenVodPlayer(
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.SOURCES && item != null,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             if (item != null) {
                 VodSourceDrawer(
@@ -5703,7 +6084,9 @@ private fun FullscreenVodPlayer(
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.QUALITY,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             VodQualityDrawer(
                 uiState = uiState,
@@ -5715,7 +6098,9 @@ private fun FullscreenVodPlayer(
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.AUDIO,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             VodAudioTrackDrawer(
                 audioTracks = playerState.availableAudioTracks,
@@ -5728,7 +6113,9 @@ private fun FullscreenVodPlayer(
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.SUBTITLE_SEARCH,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             VodSubtitleSearchDrawer(
                 uiState = uiState,
@@ -5740,7 +6127,9 @@ private fun FullscreenVodPlayer(
         TvSlideDrawerContainer(
             visible = uiState.activeVodPanel == VodPlayerPanel.SUBTITLE_STYLE,
             fromRight = true,
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(35f)
         ) {
             VodSubtitleStyleDrawer(
                 uiState = uiState,
@@ -8699,7 +9088,11 @@ private fun FavoritesScreen(
                             2 -> "暂无收藏的影视电影"
                             3 -> "暂无收藏的短剧"
                             4 -> "暂无收藏的 FM 电台"
-                            else -> "还没有任何收藏，可在直播、点播、短剧或 FM 页面点击或长按 OK 收藏"
+                            else -> if (LocalInteractionMode.current.isTouchMode) {
+                                "还没有任何收藏，可在直播、点播、短剧或 FM 页面点击或长按收藏"
+                            } else {
+                                "还没有任何收藏，可在直播、点播、短剧或 FM 页面点击或长按 OK 收藏"
+                            }
                         },
                         color = TvTextSecondary,
                         fontSize = 14.sp
@@ -9202,6 +9595,7 @@ private fun SettingsPlaybackPane(
     viewModel: OpenTvViewModel
 ) {
     val s = uiState.settings
+    val interactionMode = LocalInteractionMode.current
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
@@ -9209,6 +9603,41 @@ private fun SettingsPlaybackPane(
             .verticalScroll(rememberScrollState())
             .padding(end = 6.dp, bottom = 28.dp)
     ) {
+        SettingsGroupCard(title = "设备与交互模式") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "交互模式：${s.interactionMode.label}",
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "当前生效：${if (interactionMode.isTouchMode) "平板触控模式（全屏手势 · 亮度音量滑动 · 锁屏防误触 · 画中画）" else "电视遥控模式（DPAD 焦点导航 · 遥控器快捷按键）"}",
+                        color = TvAccentBlue,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.opentv.app.model.InteractionModePreference.entries.forEach { pref ->
+                        TvActionButton(
+                            label = pref.shortLabel,
+                            primary = s.interactionMode == pref,
+                            onClick = {
+                                viewModel.updateSettings(s.copy(interactionMode = pref))
+                                viewModel.showToast("已切换交互模式：${pref.label}")
+                            }
+                        )
+                    }
+                }
+            }
+        }
         SettingsToggleRow(
             title = "默认锁定最高画质 (4K / 1080P)",
             subtitle = "开启后自动优先锁定多码率流中的最高清晰度轨道",
