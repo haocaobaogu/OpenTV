@@ -783,12 +783,18 @@ private fun TopFloatingNavPillBar(
     }
 
     val isSolidWhitePill = focusedTab != null || (interactionMode.isTouchMode && activeTab in primaryTabs)
+    val pillVisibleAlpha by animateFloatAsState(
+        targetValue = if (indicatorTab != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "nav_sliding_pill_alpha"
+    )
+    val pillVisibleScale by animateFloatAsState(
+        targetValue = if (indicatorTab != null) 1f else 0.90f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+        label = "nav_sliding_pill_scale"
+    )
     val slidingPillColor by animateColorAsState(
-        targetValue = when {
-            indicatorTab == null -> Color.Transparent
-            isSolidWhitePill -> Color.White
-            else -> Color(0x2EFFFFFF)
-        },
+        targetValue = if (isSolidWhitePill) Color.White else Color(0x2EFFFFFF),
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "nav_sliding_pill_bg"
     )
@@ -802,12 +808,15 @@ private fun TopFloatingNavPillBar(
             .border(1.dp, Color(0x2EFFFFFF), CircleShape)
             .padding(4.dp)
     ) {
-        // Silky Spring-Gliding Active Capsule Indicator
-        if (indicatorTab != null && pillW.value > 1f && pillHeightPx > 0) {
+        // Silky Spring-Gliding Active Capsule Indicator (smoothly fades/scales when moving to Settings)
+        if (pillW.value > 1f && pillHeightPx > 0 && pillVisibleAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .graphicsLayer {
                         translationX = pillX.value
+                        alpha = pillVisibleAlpha
+                        scaleX = pillVisibleScale
+                        scaleY = pillVisibleScale
                     }
                     .width(with(density) { pillW.value.toDp() })
                     .height(with(density) { pillHeightPx.toDp() })
@@ -1505,8 +1514,45 @@ private fun TvObsidianTopHeader(
             val hasTimer = childLockDeadlineMs != null && remainingMinutes > 0
             var childLockFocused by remember { mutableStateOf(false) }
             val childLockScale by animateFloatAsState(
-                targetValue = if (childLockFocused) 1.24f else 1f,
-                label = "childLockIconScale"
+                targetValue = if (childLockFocused) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+                label = "childLockPillScale"
+            )
+            val childLockBg by animateColorAsState(
+                targetValue = when {
+                    childLockFocused -> Color.White
+                    hasTimer -> TvAccentAmber.copy(alpha = 0.20f)
+                    else -> Color(0x9E0A101D)
+                },
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "childLockPillBg"
+            )
+            val childLockBorder by animateColorAsState(
+                targetValue = when {
+                    childLockFocused -> Color.White
+                    hasTimer -> TvAccentAmber.copy(alpha = 0.55f)
+                    else -> Color(0x2EFFFFFF)
+                },
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "childLockPillBorder"
+            )
+            val childLockIconTint by animateColorAsState(
+                targetValue = when {
+                    childLockFocused -> TvBgDeep
+                    hasTimer -> TvAccentAmber
+                    else -> Color(0xFFC4B5FD)
+                },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                label = "childLockIconTint"
+            )
+            val childLockTextColor by animateColorAsState(
+                targetValue = when {
+                    childLockFocused -> TvBgDeep
+                    hasTimer -> TvAccentAmber
+                    else -> Color(0xE6FFFFFF)
+                },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                label = "childLockTextColor"
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1514,47 +1560,23 @@ private fun TvObsidianTopHeader(
                 modifier = Modifier
                     .focusRequester(childLockFocus)
                     .graphicsLayer {
-                        val s = if (childLockFocused) 1.06f else 1f
-                        scaleX = s
-                        scaleY = s
+                        scaleX = childLockScale
+                        scaleY = childLockScale
                     }
                     .clip(CircleShape)
-                    .background(
-                        when {
-                            childLockFocused -> Color.White
-                            hasTimer -> TvAccentAmber.copy(alpha = 0.20f)
-                            else -> Color(0x9E0A101D)
-                        },
-                        CircleShape
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = when {
-                            childLockFocused -> Color.White
-                            hasTimer -> TvAccentAmber.copy(alpha = 0.55f)
-                            else -> Color(0x2EFFFFFF)
-                        },
-                        shape = CircleShape
-                    )
+                    .background(childLockBg, CircleShape)
+                    .border(width = 1.dp, color = childLockBorder, shape = CircleShape)
                     .onFocusChanged { childLockFocused = it.isFocused }
                     .clickable(onClick = onOpenChildLock)
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 TvShieldLockIcon(
-                    tint = when {
-                        childLockFocused -> TvBgDeep
-                        hasTimer -> TvAccentAmber
-                        else -> Color(0xFFC4B5FD)
-                    },
+                    tint = childLockIconTint,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = if (hasTimer) "童锁 ${remainingMinutes}m" else "童锁",
-                    color = when {
-                        childLockFocused -> TvBgDeep
-                        hasTimer -> TvAccentAmber
-                        else -> Color(0xE6FFFFFF)
-                    },
+                    color = childLockTextColor,
                     fontSize = 12.5.sp,
                     fontWeight = if (childLockFocused || hasTimer) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
@@ -1564,26 +1586,38 @@ private fun TvObsidianTopHeader(
             val isSettingsActive = activeTab == NavTab.SETTINGS
             var settingsFocused by remember { mutableStateOf(false) }
             val settingsHighlighted = settingsFocused || isSettingsActive
+            val settingsScale by animateFloatAsState(
+                targetValue = if (settingsFocused) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+                label = "settingsPillScale"
+            )
+            val settingsBg by animateColorAsState(
+                targetValue = if (settingsHighlighted) Color.White else Color(0x9E0A101D),
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "settingsPillBg"
+            )
+            val settingsBorder by animateColorAsState(
+                targetValue = if (settingsHighlighted) Color.White else Color(0x2EFFFFFF),
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "settingsPillBorder"
+            )
+            val settingsFg by animateColorAsState(
+                targetValue = if (settingsHighlighted) TvBgDeep else Color(0xE6FFFFFF),
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                label = "settingsPillFg"
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .focusRequester(settingsFocus)
                     .graphicsLayer {
-                        val s = if (settingsFocused) 1.06f else 1f
-                        scaleX = s
-                        scaleY = s
+                        scaleX = settingsScale
+                        scaleY = settingsScale
                     }
                     .clip(CircleShape)
-                    .background(
-                        if (settingsHighlighted) Color.White else Color(0x9E0A101D),
-                        CircleShape
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (settingsHighlighted) Color.White else Color(0x2EFFFFFF),
-                        shape = CircleShape
-                    )
+                    .background(settingsBg, CircleShape)
+                    .border(width = 1.dp, color = settingsBorder, shape = CircleShape)
                     .onFocusChanged { settingsFocused = it.isFocused }
                     .clickable(onClick = { viewModel.selectTab(NavTab.SETTINGS, true) })
                     .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -1591,7 +1625,7 @@ private fun TvObsidianTopHeader(
                 Box(contentAlignment = Alignment.TopEnd) {
                     NavTabIcon(
                         tab = NavTab.SETTINGS,
-                        tint = if (settingsHighlighted) TvBgDeep else Color(0xD9FFFFFF),
+                        tint = settingsFg,
                         modifier = Modifier.size(15.dp)
                     )
                     if (hasUpdate) {
@@ -1605,7 +1639,7 @@ private fun TvObsidianTopHeader(
                 }
                 Text(
                     text = "设置",
-                    color = if (settingsHighlighted) TvBgDeep else Color(0xE6FFFFFF),
+                    color = settingsFg,
                     fontSize = 12.5.sp,
                     fontWeight = if (settingsHighlighted) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
