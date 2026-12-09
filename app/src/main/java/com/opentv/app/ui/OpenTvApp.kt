@@ -5182,16 +5182,17 @@ private fun VodDetailOverlay(
         blurRadius = 14f
     )
 
+    val hasWidescreenBackdrop = backdropUrl.isNotBlank()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(TvBgDeep)
     ) {
-        // Vivid Full-Bleed Cinema Hero Poster / Backdrop (Apple TV+ / 101Movies style)
-        val heroArtworkUrl = backdropUrl.ifBlank { item.posterUrl }
-        if (heroArtworkUrl.isNotBlank()) {
+        if (hasWidescreenBackdrop) {
+            // Vivid Full-Bleed 16:9 Cinema Hero Still (TMDB / Douban 1600x900)
             TvPosterImage(
-                url = heroArtworkUrl,
+                url = backdropUrl,
                 title = item.title,
                 maxDim = 1440,
                 contentScale = ContentScale.Crop,
@@ -5202,47 +5203,64 @@ private fun VodDetailOverlay(
                         alpha = 0.88f
                     }
             )
+            // Subtle top vignette so the floating Back button stays crisp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xAA04070E),
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
+            // Left-side editorial fade (leaves right 60% of the widescreen still bright & unobstructed)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color(0xE604070E),
+                            0.38f to Color(0x9904070E),
+                            0.68f to Color(0x2804070E),
+                            1.0f to Color(0x1404070E)
+                        )
+                    )
+            )
+            // Bottom cinema floor gradient grounding the title, CTA, sources & episodes cleanly
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.32f to Color(0x2404070E),
+                            0.60f to Color(0xCC04070E),
+                            0.82f to Color(0xF204070E),
+                            1.0f to Color(0xFA04070E)
+                        )
+                    )
+            )
+        } else {
+            // No 16:9 widescreen still available: use subtle dark ambient glow instead of stretching a vertical poster
+            VodAmbientCinemaBackdrop(
+                posterUrl = item.posterUrl,
+                title = item.title
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color(0xF2060912),
+                            0.52f to Color(0xC4060912),
+                            1.0f to Color(0x70060912)
+                        )
+                    )
+            )
         }
-        // Subtle top vignette so the floating Back button stays crisp without dimming the hero poster
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color(0xAA04070E),
-                        1.0f to Color.Transparent
-                    )
-                )
-        )
-        // Left-side editorial fade (leaves right 60% of the huge promotional artwork bright & unobstructed)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to Color(0xE604070E),
-                        0.38f to Color(0x9904070E),
-                        0.68f to Color(0x2804070E),
-                        1.0f to Color(0x1404070E)
-                    )
-                )
-        )
-        // Bottom cinema floor gradient grounding the title, CTA, sources & episodes cleanly
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.32f to Color(0x2404070E),
-                        0.60f to Color(0xCC04070E),
-                        0.82f to Color(0xF204070E),
-                        1.0f to Color(0xFA04070E)
-                    )
-                )
-        )
 
         Column(
             modifier = Modifier
@@ -5289,29 +5307,80 @@ private fun VodDetailOverlay(
             }
 
             val isSingleMovie = item.episodes.size <= 1
+            val posterW = when {
+                isSingleMovie && metrics.isCompact -> 150.dp
+                isSingleMovie -> 176.dp
+                metrics.isCompact -> 108.dp
+                else -> 126.dp
+            }
+            val posterH = when {
+                isSingleMovie && metrics.isCompact -> 222.dp
+                isSingleMovie -> 262.dp
+                metrics.isCompact -> 160.dp
+                else -> 186.dp
+            }
 
-            // Open cinema breathing space at top so the pure full-bleed promotional poster owns the screen
-            Spacer(Modifier.weight(if (isSingleMovie) 1.0f else 0.42f))
-
-            Column(
-                modifier = Modifier.fillMaxWidth(if (isSingleMovie) 0.72f else 0.84f)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = when {
-                            isSingleMovie && metrics.isCompact -> 34.sp
-                            isSingleMovie -> 44.sp
-                            metrics.isCompact -> 28.sp
-                            else -> 36.sp
-                        },
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.8).sp,
-                        style = TextStyle(shadow = titleShadow),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+            // Open cinema breathing space at top when showcasing a 16:9 widescreen backdrop
+            if (hasWidescreenBackdrop || isSingleMovie) {
+                Spacer(
+                    Modifier.weight(
+                        when {
+                            hasWidescreenBackdrop && isSingleMovie -> 1.0f
+                            hasWidescreenBackdrop -> 0.42f
+                            else -> 0.45f
+                        }
                     )
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 22.dp else 28.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // Only show the crisp vertical poster card when there is NO 16:9 widescreen still
+                if (!hasWidescreenBackdrop && item.posterUrl.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .width(posterW)
+                            .height(posterH)
+                            .shadow(26.dp, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.2.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
+                    ) {
+                        TvPosterImage(
+                            url = item.posterUrl,
+                            title = item.title,
+                            maxDim = 720,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = if (hasWidescreenBackdrop) {
+                        Modifier.fillMaxWidth(if (isSingleMovie) 0.72f else 0.84f)
+                    } else {
+                        Modifier.weight(1f)
+                    }
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = when {
+                                isSingleMovie && metrics.isCompact -> 34.sp
+                                isSingleMovie -> 42.sp
+                                metrics.isCompact -> 28.sp
+                                else -> 34.sp
+                            },
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.8).sp,
+                            style = TextStyle(shadow = titleShadow),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
                         Spacer(Modifier.height(8.dp))
 
@@ -5461,6 +5530,7 @@ private fun VodDetailOverlay(
                         }
                     }
                 }
+            }
 
             // Multi-Source Route Switcher with objective probed quality metrics
             val playableVariants = variants.filter { it.episodes.isNotEmpty() }
