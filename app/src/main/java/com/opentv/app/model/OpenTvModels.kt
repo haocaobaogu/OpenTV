@@ -261,7 +261,8 @@ data class VodStreamProbeResult(
     val isHdr: Boolean = false,
     val isEncrypted: Boolean = false,
     val sampleCount: Int = 0,
-    val isLowBitrateWarning: Boolean = false
+    val isLowBitrateWarning: Boolean = false,
+    val downloadSpeedKbps: Int = 0
 ) {
     val qualityTier: String
         get() = when {
@@ -348,11 +349,23 @@ data class VodStreamProbeResult(
 
             if (isHdr) base += 180
             if (fps >= 48f) base += 100
-            // Strongly prefer true high-bitrate streams (>= 3Mbps / 4Mbps) over low-bitrate re-encodes
-            if (effKbps >= 4000) base += 360
-            else if (effKbps >= 3000) base += 200
-            if (isFakeHd) base -= 320
-            val latencyPenalty = (latencyMs / 35).coerceIn(0, 180)
+            // Fluency / bandwidth headroom MUST come before raw bitrate so stalling high-bitrate CDNs never win
+            val headroom = if (downloadSpeedKbps > 0 && bitrateKbps > 0) {
+                downloadSpeedKbps.toFloat() / bitrateKbps.toFloat()
+            } else -1f
+            when {
+                headroom in 0f..0.99f -> base -= 1500
+                headroom in 1.0f..1.45f -> base -= 650
+                headroom >= 2.5f -> base += 320
+                headroom >= 1.8f -> base += 160
+            }
+            val canSmoothlyStream = headroom < 0f || headroom >= 1.5f
+            if (canSmoothlyStream && latencyMs < 2400) {
+                if (effKbps >= 3800) base += 280
+                else if (effKbps >= 2600) base += 160
+            }
+            if (isFakeHd) base -= 260
+            val latencyPenalty = (latencyMs / 20).coerceIn(0, 420)
             return (base - latencyPenalty).coerceAtLeast(100)
         }
 

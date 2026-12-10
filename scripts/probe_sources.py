@@ -565,6 +565,15 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
         if not segs:
             continue
 
+        # Verify first segment is also reachable (many broken CDNs 403/404 on segment 0)
+        first_url, _, _ = segs[0]
+        ok_first, _, _, first_bytes, _ = fetch_url(first_url, timeout_sec=timeout_sec, max_bytes=32768, as_bytes=True)
+        if not ok_first or not isinstance(first_bytes, (bytes, bytearray)) or len(first_bytes) < 1024:
+            continue
+        head_lower = bytes(first_bytes[:128]).lstrip().lower()
+        if head_lower.startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg", b"error", b"403", b"404")):
+            continue
+
         mid_idx = min(len(segs) - 1, int(len(segs) * 0.4))
         seg_url, seg_dur, seg_key = segs[mid_idx]
         ok_seg, _, seg_ms, seg_bytes, _ = fetch_url(seg_url, timeout_sec=timeout_sec + 1.5, max_bytes=4_000_000, as_bytes=True)
@@ -572,9 +581,15 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
             continue
 
         ts_buf = bytes(seg_bytes)
-        if seg_key and seg_key[0] == "AES-128" and seg_key[1] and PYCRYPTO_AES is not None:
+        if ts_buf[:128].lstrip().lower().startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg")):
+            continue
+
+        if seg_key and seg_key[0] == "AES-128" and seg_key[1]:
             ok_k, _, _, k_bytes, _ = fetch_url(seg_key[1], timeout_sec=4.0, max_bytes=64, as_bytes=True)
-            if ok_k and isinstance(k_bytes, (bytes, bytearray)) and len(k_bytes) == 16:
+            # If AES-128 key cannot be fetched or isn't 16 bytes, this stream CANNOT play
+            if not ok_k or not isinstance(k_bytes, (bytes, bytearray)) or len(k_bytes) != 16:
+                continue
+            if PYCRYPTO_AES is not None:
                 iv = bytearray(16)
                 if seg_key[2]:
                     raw_iv = bytes.fromhex(seg_key[2].zfill(32)[-32:])
@@ -585,7 +600,18 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
                     aligned = ts_buf[: (min(len(ts_buf), 262144) & ~15)]
                     ts_buf = PYCRYPTO_AES.new(bytes(k_bytes), PYCRYPTO_AES.MODE_CBC, bytes(iv)).decrypt(aligned)
                 except Exception:
-                    pass
+                    continue
+
+        # Validate actual media container signature (MPEG-TS 0x47 sync cadence or ISO BMFF ftyp/moof or PNG-wrapped TS)
+        has_ts_sync = False
+        scan_lim = min(len(ts_buf) - 376, 4096)
+        for off in range(0, max(0, scan_lim)):
+            if ts_buf[off] == 0x47 and ts_buf[off + 188] == 0x47 and ts_buf[off + 376] == 0x47:
+                has_ts_sync = True
+                break
+        has_mp4_box = len(ts_buf) >= 12 and ts_buf[4:8] in (b"ftyp", b"styp", b"moof", b"mdat")
+        if not has_ts_sync and not has_mp4_box and not (seg_key and seg_key[0] == "AES-128" and PYCRYPTO_AES is None):
+            continue
 
         ts_info = parse_ts_resolution(ts_buf[:262144])
         real_w = ts_info[0] if (ts_info and ts_info[0] > 0) else master_w
@@ -611,8 +637,6 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
         )
 
     if not title_results:
-        # Lightweight fallback ping on recent list so sites without current benchmark titles aren't falsely misclassified if healthy,
-        # OR strictly mark failed if API doesn't even work.
         return {
             **site,
             "ok": False,
@@ -629,22 +653,40 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
     avg_api_ms = int(round(sum(r["apiMs"] for r in title_results) / len(title_results)))
     max_disc = max(r["discCount"] for r in title_results)
 
-    # Composite quality score: true HD pixels + strong true-bitrate priority + throughput - fake-HD & ad penalty
-    res_score = 45.0 if avg_w >= 1800 else (22.0 if avg_w >= 1200 else 5.0)
-    bitrate_score = min(72.0, avg_bitrate / 80.0)
-    true_hd_bonus = 22.0 if (avg_w >= 1800 and avg_bitrate >= 4000) else (
-        12.0 if (avg_w >= 1800 and avg_bitrate >= 3000) else 0.0
+    # Speed headroom = download_kbps / video_bitrate_kbps (must be >= 1.15x to play without buffering!)
+    download_kbps = avg_speed * 8192.0
+    headroom = download_kbps / max(float(avg_bitrate), 600.0)
+    if avg_speed < 0.16 or headroom < 1.05:
+        return {
+            **site,
+            "ok": False,
+            "score": -1.0,
+            "latencyMs": avg_api_ms,
+            "reason": f"too_slow_for_realtime({avg_speed}MB/s<{avg_bitrate}kbps,headroom={headroom:.2f}x)",
+            "probes": title_results,
+        }
+
+    # Reliability + Smooth Fluency FIRST, then True HD Clarity (high bitrate never overrides unplayable/stalling CDNs)
+    hit_ratio = len(title_results) / max(1, len(titles))
+    reliability_score = hit_ratio * 42.0
+    headroom_score = min(38.0, headroom * 11.0)
+    speed_score = min(28.0, avg_speed * 7.5)
+    res_score = 30.0 if avg_w >= 1800 else (16.0 if avg_w >= 1200 else 4.0)
+    bitrate_score = min(38.0, avg_bitrate / 95.0)
+    # Only award true-HD bonus when CDN actually has smooth bandwidth headroom (>= 1.8x realtime)
+    true_hd_bonus = (
+        16.0 if (avg_w >= 1800 and avg_bitrate >= 3200 and headroom >= 1.8)
+        else (8.0 if (avg_w >= 1800 and avg_bitrate >= 2200 and headroom >= 1.6) else 0.0)
     )
-    speed_score = min(22.0, avg_speed * 5.0)
-    hit_bonus = len(title_results) * 10.0
-    ad_penalty = min(24.0, max_disc * 0.18)
-    latency_penalty = min(10.0, avg_api_ms / 600.0)
-    low_bitrate_penalty = 24.0 if (0 < avg_bitrate < 900) else (
-        14.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1550) else 0.0
+    ad_penalty = min(32.0, max_disc * 0.22)
+    latency_penalty = min(18.0, avg_api_ms / 320.0)
+    tight_headroom_penalty = 18.0 if headroom < 1.45 else 0.0
+    low_bitrate_penalty = 20.0 if (0 < avg_bitrate < 850) else (
+        10.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1450) else 0.0
     )
     score = round(
-        res_score + bitrate_score + true_hd_bonus + speed_score + hit_bonus
-        - ad_penalty - latency_penalty - low_bitrate_penalty,
+        reliability_score + headroom_score + speed_score + res_score + bitrate_score + true_hd_bonus
+        - ad_penalty - latency_penalty - tight_headroom_penalty - low_bitrate_penalty,
         1,
     )
 

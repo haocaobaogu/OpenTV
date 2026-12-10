@@ -400,27 +400,36 @@ object VodStreamProber {
         }
         val medianBitrateKbps = medianInt(bitrateSamples).let { if (it > 0) it else masterBwKbps }
 
-        // Step 4: Inspect 50% mid-movie segment for real resolution/FPS/codec/HDR (supporting AES-128!)
+        // Step 4: Verify first segment reachability AND inspect 50% mid-movie segment for real valid video bytes + throughput
+        val firstSeg = segments.first()
         val midSeg = segments[sampleIndices.getOrElse(sampleIndices.size / 2) { 0 }]
         var meta = TrackMeta()
-        var chunkReadable = bitrateSamples.isNotEmpty()
-        var isEncrypted = midSeg.isEncrypted
+        var validVideoBytes = false
+        var downloadSpeedKbps = 0
+        val isEncrypted = midSeg.isEncrypted
 
-        if (!midSeg.isEncrypted) {
+        val firstSegOk = if (firstSeg.url == midSeg.url) {
+            true
+        } else {
+            val headBytes = fetchRangeBytes(firstSeg.url, 0L, 4095L)
+            headBytes != null && headBytes.size >= 512 && !looksLikeTextErrorPage(headBytes)
+        }
+
+        if (firstSegOk && !midSeg.isEncrypted) {
+            val dlStart = System.currentTimeMillis()
             val bytes = fetchRangeBytes(midSeg.url, 0L, 262_143L)
-            if (bytes != null && bytes.isNotEmpty()) {
-                chunkReadable = true
-                if (bytes.size >= 2048) {
-                    meta = extractVideoTrackInfo(bytes)
-                }
+            val dlMs = (System.currentTimeMillis() - dlStart).coerceAtLeast(1L)
+            if (bytes != null && bytes.size >= 2048 && isValidMediaSegment(bytes)) {
+                validVideoBytes = true
+                downloadSpeedKbps = ((bytes.size * 8.0) / dlMs).roundToInt().coerceAtLeast(1)
+                meta = extractVideoTrackInfo(bytes)
             }
-        } else if (midSeg.keyMethod == "AES-128" && midSeg.keyUri.isNotBlank()) {
+        } else if (firstSegOk && midSeg.keyMethod == "AES-128" && midSeg.keyUri.isNotBlank()) {
             val keyBytes = fetchBinaryBytes(midSeg.keyUri, maxBytes = 64)
+            val dlStart = System.currentTimeMillis()
             val encBytes = fetchRangeBytes(midSeg.url, 0L, 131_071L)
-            if (encBytes != null && encBytes.isNotEmpty()) {
-                chunkReadable = true
-            }
-            if (keyBytes != null && keyBytes.size == 16 && encBytes != null && encBytes.size >= 2048) {
+            val dlMs = (System.currentTimeMillis() - dlStart).coerceAtLeast(1L)
+            if (keyBytes != null && keyBytes.size == 16 && encBytes != null && encBytes.size >= 2048 && !looksLikeTextErrorPage(encBytes)) {
                 val alignedLen = (encBytes.size / 16) * 16
                 val decrypted = runCatching {
                     val cipher = Cipher.getInstance("AES/CBC/NoPadding")
@@ -428,7 +437,9 @@ object VodStreamProber {
                     cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(iv))
                     cipher.doFinal(encBytes, 0, alignedLen)
                 }.getOrNull()
-                if (decrypted != null && decrypted.size >= 2048) {
+                if (decrypted != null && decrypted.size >= 2048 && isValidMediaSegment(decrypted)) {
+                    validVideoBytes = true
+                    downloadSpeedKbps = ((encBytes.size * 8.0) / dlMs).roundToInt().coerceAtLeast(1)
                     meta = extractVideoTrackInfo(decrypted)
                 }
             }
@@ -445,17 +456,56 @@ object VodStreamProber {
             bitrateKbps = finalBitrate,
             codec = finalCodec,
             latencyMs = latencyMs,
-            playable = chunkReadable || isEncrypted,
+            playable = validVideoBytes,
             fps = meta.fps,
             isHdr = meta.isHdr,
             isEncrypted = isEncrypted,
-            sampleCount = bitrateSamples.size
+            sampleCount = bitrateSamples.size,
+            downloadSpeedKbps = downloadSpeedKbps
         )
         return baseProbe.copy(
             effectiveBitrateKbps = baseProbe.computedEffectiveBitrateKbps,
             bpp = baseProbe.computedBpp,
             isLowBitrateWarning = baseProbe.isFakeHd
         )
+    }
+
+    private fun looksLikeTextErrorPage(bytes: ByteArray): Boolean {
+        val len = minOf(bytes.size, 128)
+        var start = 0
+        while (start < len && (bytes[start] == ' '.code.toByte() || bytes[start] == '\n'.code.toByte() || bytes[start] == '\r'.code.toByte() || bytes[start] == '\t'.code.toByte())) {
+            start++
+        }
+        if (start >= len) return true
+        val prefix = String(bytes, start, minOf(len - start, 32), Charsets.US_ASCII).lowercase()
+        return prefix.startsWith("<!doctype") ||
+            prefix.startsWith("<html") ||
+            prefix.startsWith("<?xml") ||
+            prefix.startsWith("{\"code") ||
+            prefix.startsWith("{\"msg") ||
+            prefix.startsWith("error")
+    }
+
+    private fun isValidMediaSegment(bytes: ByteArray): Boolean {
+        if (bytes.size < 564 || looksLikeTextErrorPage(bytes)) return false
+        // MPEG-TS 188-byte packet sync cadence (also handles PNG/fake-header camouflaged TS up to 4KB offset)
+        val scanLimit = minOf(bytes.size - 376, 4096)
+        for (off in 0 until scanLimit) {
+            if (bytes[off] == 0x47.toByte() &&
+                bytes[off + 188] == 0x47.toByte() &&
+                bytes[off + 376] == 0x47.toByte()
+            ) {
+                return true
+            }
+        }
+        // ISO BMFF / fMP4 box check (ftyp, styp, moof, mdat)
+        if (bytes.size >= 12) {
+            val box = String(bytes, 4, 4, Charsets.US_ASCII)
+            if (box == "ftyp" || box == "styp" || box == "moof" || box == "mdat") {
+                return true
+            }
+        }
+        return false
     }
 
     private fun probeDirectVideoFile(url: String): VodStreamProbeResult {
