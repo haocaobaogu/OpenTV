@@ -270,6 +270,42 @@ class PlayerLogicTest {
     }
 
     @Test
+    fun `github raw mirror builder accelerates cloud sources with proxy first and origin last`() {
+        val rawLiveUrl = "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u"
+        val mirrors = OpenTvRepository.buildGithubMirrors(rawLiveUrl)
+        assertTrue(mirrors.size >= OpenTvRepository.GITHUB_RAW_PROXY_PREFIXES.size + 1)
+        assertEquals("https://hk.gh-proxy.org/$rawLiveUrl", mirrors.first())
+        assertEquals(rawLiveUrl, mirrors.last())
+
+        // Preferred winning proxy is moved to the very front without duplication
+        val preferred = OpenTvRepository.buildGithubMirrors(
+            url = OpenTvRepository.REMOTE_MANIFEST_URL,
+            preferredProxyPrefix = "https://ghfast.top/"
+        )
+        assertEquals(
+            "https://ghfast.top/https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/manifest.json",
+            preferred.first()
+        )
+        assertEquals(preferred.size, preferred.distinct().size)
+
+        // GitHub blob/raw URLs normalize cleanly to accelerated raw mirrors
+        val blobMirrors = OpenTvRepository.buildGithubMirrors(
+            "https://github.com/haocaobaogu/OpenTV/blob/main/sources/manifest.json"
+        )
+        assertEquals(
+            "https://hk.gh-proxy.org/https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/manifest.json",
+            blobMirrors.first()
+        )
+
+        // Secondary CDN fallbacks exist for cloud manifest & live playlist
+        val fallbacks = OpenTvRepository.buildGithubFallbackMirrors(OpenTvRepository.REMOTE_MANIFEST_URL)
+        assertTrue(fallbacks.any { it.startsWith("https://fastly.jsdelivr.net/gh/haocaobaogu/OpenTV@main/sources/manifest.json") })
+
+        // Default cloud live source uses GitHub proxy acceleration
+        assertTrue(OpenTvRepository.DEFAULT_CLOUD_LIVE_SOURCE.url.startsWith("https://hk.gh-proxy.org/https://raw.githubusercontent.com/"))
+    }
+
+    @Test
     fun `hls ad filter leaves clean vod, live, and master playlists untouched`() {
         val cleanVod = """
             #EXTM3U

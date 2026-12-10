@@ -246,7 +246,11 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var userManuallyPickedDetailVariant: Boolean = false
     private var vodSearchJob: Job? = null
     private var spotlightDebounceJob: Job? = null
+    private var vodSyncJob: Job? = null
     private var liveSyncJob: Job? = null
+    private var startupCloudRetryJob: Job? = null
+    private var hasCloudVodLoaded: Boolean = false
+    private var hasRetriedStartupCloudSync: Boolean = false
     private var subtitleSearchJob: Job? = null
     private var subtitleDownloadJob: Job? = null
     private var fmSearchJob: Job? = null
@@ -283,10 +287,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     val searchHistDef = async { repo.loadSearchHistoryAsync() }
                     val disabledVodDef = async { repo.loadDisabledVodSiteIds() }
                     val cachedVodDef = async { repo.loadCachedVodSites() }
+                    val hasCloudSyncedDef = async { repo.hasSyncedCloudSources() }
                     val diagDef = async { TvDiagnostics.collectDiagnostics() }
 
+                    val cachedVodSites = cachedVodDef.await()
+                    val hasCloudSynced = hasCloudSyncedDef.await()
                     val vodSites = mergeVodSites(
-                        cloudSites = cachedVodDef.await(),
+                        cloudSites = cachedVodSites,
                         disabledVodIds = disabledVodDef.await()
                     )
                     val cachedCh = cachedChannelsDef.await()
@@ -324,11 +331,13 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                         val searchHist = loadedSearchHist
                         val vodSites = vodSites
                         val activeVodSite = loadedActiveVodSite
+                        val hasCloudVodCache = hasCloudSynced && cachedVodSites.isNotEmpty()
                         val diag = loadedDiag
                     }
                 }
             }
 
+            hasCloudVodLoaded = loaded.hasCloudVodCache
             _settingsState.value = loaded.settings
             playerController.setLoudnessBalanceEnabled(loaded.settings.loudnessBalance)
             playerController.setAutoFrameRateEnabled(loaded.settings.afrEnabled)
@@ -360,8 +369,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            // Priority 1: Live tab sync (active tab on boot)
-            syncLiveChannels(silent = true)
+            // Priority 1: Always sync cloud live & VOD sources via GitHub proxy acceleration on boot
+            syncLiveChannels(force = true, silent = true, isStartupBoot = true)
+            syncVodSites(force = true, silent = true, isStartupBoot = true)
             startScheduledUpstreamRefreshLoop()
 
             // Background EPG + staggered lazy prewarm after first frame settles
@@ -371,7 +381,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.value.activeLiveChannel?.let { ch -> refreshLiveEpg(ch) }
             }
             launch {
-                delay(4500L)
+                delay(3500L)
                 ensureVodBootstrapped()
             }
             if (loaded.settings.autoCheckUpdate) {
@@ -405,13 +415,28 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private fun ensureVodBootstrapped() {
         if (hasBootstrappedVod) return
         hasBootstrappedVod = true
-        syncVodSites()
+        if (!_uiState.value.isSyncingVod && !hasCloudVodLoaded) {
+            syncVodSites(force = false, silent = true)
+        }
         loadDoubanHot()
-        val sites = _uiState.value.vodSites
-        val active = sites.find { it.id == _uiState.value.activeVodSiteId }
-            ?: sites.firstOrNull { it.enabled }
-            ?: sites.firstOrNull()
-        active?.let { loadVodBySite(it, typeId = "") }
+        if (_uiState.value.vodItems.isEmpty() && !_uiState.value.isLoadingVod) {
+            val sites = _uiState.value.vodSites
+            val active = sites.find { it.id == _uiState.value.activeVodSiteId && it.enabled }
+                ?: sites.firstOrNull { it.enabled }
+                ?: sites.firstOrNull()
+            active?.let { loadVodBySite(it, typeId = "") }
+        }
+    }
+
+    private fun scheduleStartupCloudRetry() {
+        if (hasRetriedStartupCloudSync || startupCloudRetryJob?.isActive == true) return
+        hasRetriedStartupCloudSync = true
+        startupCloudRetryJob = viewModelScope.launch {
+            delay(3_000L)
+            TvDiagnostics.log("SYNC", "Retrying startup cloud source sync after network settle")
+            syncLiveChannels(force = true, silent = true)
+            syncVodSites(force = true, silent = true)
+        }
     }
 
     private fun ensureFmBootstrapped() {
@@ -442,10 +467,12 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         cloudSites: List<VodSite>,
         disabledVodIds: Set<String>
     ): List<VodSite> {
+        // Cloud manifest sites are the authoritative default; CURATED_EXTRA_VOD_SITES is strictly offline fallback.
+        val sourceList = if (cloudSites.isNotEmpty()) cloudSites else OpenTvRepository.CURATED_EXTRA_VOD_SITES
         val seenKeys = mutableSetOf<String>()
         val seenRoots = mutableSetOf<String>()
         val result = mutableListOf<VodSite>()
-        for (site in cloudSites) {
+        for (site in sourceList) {
             if (OpenTvRepository.isUnsafeContent("${site.id} ${site.name} ${site.api}")) continue
             val key = normalizeVodApiKey(site.api)
             val rootHost = OpenTvRepository.canonicalVodRootHost(site.api)
@@ -453,13 +480,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 result.add(site.copy(enabled = site.id !in disabledVodIds))
             }
         }
-        for (curated in OpenTvRepository.CURATED_EXTRA_VOD_SITES) {
-            val key = normalizeVodApiKey(curated.api)
-            val rootHost = OpenTvRepository.canonicalVodRootHost(curated.api)
-            if (key.isNotEmpty() && (rootHost.isEmpty() || rootHost !in seenRoots) && seenKeys.add(key)) {
-                if (rootHost.isNotEmpty()) seenRoots.add(rootHost)
-                result.add(curated.copy(enabled = curated.id !in disabledVodIds))
-            }
+        if (result.isNotEmpty() && result.none { it.enabled }) {
+            result[0] = result[0].copy(enabled = true)
         }
         return result
     }
@@ -926,37 +948,53 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun syncLiveChannels(force: Boolean = false, silent: Boolean = false) {
+    fun syncLiveChannels(
+        force: Boolean = false,
+        silent: Boolean = false,
+        isStartupBoot: Boolean = false
+    ) {
         if (!force && _uiState.value.isSyncingLive) return
         liveSyncJob?.cancel()
         liveSyncJob = viewModelScope.launch {
             _uiState.update { it.copy(isSyncingLive = true) }
 
-            val (cached, cachedAt, hasDirtyLiveCache) = withContext(Dispatchers.IO) {
-                val ch = repo.loadCachedLiveChannels()
+            val cacheSnapshot = withContext(Dispatchers.IO) {
+                val ch = repo.loadCachedLiveChannelsAsync()
                 val at = repo.liveCacheTimestampMs()
                 val rawCachedSources = repo.loadCachedLiveSources()
+                val synced = repo.hasSyncedCloudSources()
                 val hasBadSources = rawCachedSources.any {
                     it.id == OpenTvRepository.DEFAULT_LIVE_SOURCE_ID ||
                         OpenTvRepository.isBloatedMvLiveSource(it.name, it.url)
                 }
-                Triple(ch, at, hasBadSources)
+                object {
+                    val channels: List<LiveChannel> = ch
+                    val timestamp: Long = at
+                    val dirty: Boolean = hasBadSources
+                    val cloudSynced: Boolean = synced
+                }
             }
-            val cacheFresh = cached.isNotEmpty() &&
-                !hasDirtyLiveCache &&
-                !OpenTvRepository.isCacheStaleForSchedule(cachedAt)
-            if (cached.isNotEmpty() && _uiState.value.channels.isEmpty()) {
-                val availableCats = buildAvailableCategories(cached, _uiState.value.favoriteChannelIds)
-                val resumed = cached.find { it.id == _uiState.value.lastWatchedChannelId }
-                    ?: cached.firstOrNull()
-                val fetchedAt = if (cachedAt > 0L) {
+            val cachedChannels = cacheSnapshot.channels
+            val cachedAtMs = cacheSnapshot.timestamp
+            val dirtyLiveCache = cacheSnapshot.dirty
+            val syncedBefore = cacheSnapshot.cloudSynced
+
+            val cacheFresh = cachedChannels.isNotEmpty() &&
+                syncedBefore &&
+                !dirtyLiveCache &&
+                !OpenTvRepository.isCacheStaleForSchedule(cachedAtMs)
+            if (cachedChannels.isNotEmpty() && _uiState.value.channels.isEmpty()) {
+                val availableCats = buildAvailableCategories(cachedChannels, _uiState.value.favoriteChannelIds)
+                val resumed = cachedChannels.find { it.id == _uiState.value.lastWatchedChannelId }
+                    ?: cachedChannels.firstOrNull()
+                val fetchedAt = if (cachedAtMs > 0L) {
                     java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
-                        .format(java.util.Date(cachedAt))
+                        .format(java.util.Date(cachedAtMs))
                 } else ""
-                val streamCount = cached.sumOf { it.routes.size }
+                val streamCount = cachedChannels.sumOf { it.routes.size }
                 _uiState.update {
                     it.copy(
-                        channels = cached,
+                        channels = cachedChannels,
                         selectedCategory = if (it.selectedCategory in availableCats) it.selectedCategory else "全部",
                         activeLiveChannel = resumed,
                         previewLiveChannelId = it.previewLiveChannelId ?: resumed?.id,
@@ -970,7 +1008,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
-            val sourcesFresh = !hasDirtyLiveCache && !OpenTvRepository.isCacheStaleForSchedule(repo.liveSourcesCacheTimestampMs())
+            val sourcesFresh = syncedBefore &&
+                !dirtyLiveCache &&
+                !OpenTvRepository.isCacheStaleForSchedule(repo.liveSourcesCacheTimestampMs())
             val declared = if (force || !sourcesFresh) {
                 repo.fetchNiubihuLiveSourcesPublic(force = force)
             } else emptyList()
@@ -994,12 +1034,14 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             if (channels.isEmpty()) {
                 _uiState.update { it.copy(liveSources = updatedSources, isSyncingLive = false) }
                 TvDiagnostics.log("SYNC", "Live sync returned 0 channels — keeping cached channels")
+                if (isStartupBoot) scheduleStartupCloudRetry()
                 if (!silent) showToast("直播源拉取失败，已保留本地缓存")
                 return@launch
             }
             withContext(Dispatchers.IO) {
-                repo.saveCachedLiveChannels(channels)
+                repo.saveCachedLiveChannelsAsync(channels)
                 repo.saveCachedLiveSources(updatedSources)
+                repo.markCloudSourcesSynced()
             }
             val streamCount = updatedSources.filter { it.enabled }.sumOf { it.lastCount }
             val fetchedAt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
@@ -1026,6 +1068,21 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                     liveStreamCount = streamCount
                 )
             }
+            val postState = _uiState.value
+            if (resumedChannel != null &&
+                postState.activeTab == NavTab.LIVE &&
+                !postState.isFullscreenLive &&
+                !postState.isFullscreenVod
+            ) {
+                val curLoaded = loadedLiveUrl
+                val playbackHealthy = curLoaded != null &&
+                    curLoaded in resumedChannel.routes &&
+                    playerState.value.errorMessage == null &&
+                    playerState.value.isPlaying
+                if (!playbackHealthy) {
+                    previewLiveInLobby(resumedChannel, 0)
+                }
+            }
             if (!silent) showToast("已同步 ${channels.size} 个高清直播频道")
         }
     }
@@ -1034,17 +1091,20 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
-    fun syncVodSites(force: Boolean = false, silent: Boolean = true) {
-        if (_uiState.value.isSyncingVod) return
+    fun syncVodSites(
+        force: Boolean = false,
+        silent: Boolean = true,
+        isStartupBoot: Boolean = false
+    ) {
+        if (!force && _uiState.value.isSyncingVod) return
+        if (force) vodSyncJob?.cancel()
 
-        viewModelScope.launch {
-            val cached = withContext(Dispatchers.IO) { repo.loadCachedVodSites() }
-            val missingCurated = OpenTvRepository.CURATED_EXTRA_VOD_SITES.any { cur ->
-                val curRoot = OpenTvRepository.canonicalVodRootHost(cur.api)
-                cached.none { OpenTvRepository.canonicalVodRootHost(it.api) == curRoot }
+        vodSyncJob = viewModelScope.launch {
+            val (cached, cloudSyncedBefore) = withContext(Dispatchers.IO) {
+                repo.loadCachedVodSites() to repo.hasSyncedCloudSources()
             }
             val cacheFresh = cached.isNotEmpty() &&
-                !missingCurated &&
+                cloudSyncedBefore &&
                 !OpenTvRepository.isCacheStaleForSchedule(repo.vodCacheTimestampMs())
             if (!force && cacheFresh) {
                 TvDiagnostics.log(
@@ -1055,19 +1115,34 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             _uiState.update { it.copy(isSyncingVod = true) }
-            val fastSites = repo.fetchNiubihuVodSitesFast(force = force)
+            val (fastSites, fromCloudManifest) = repo.fetchCloudVodSitesFast(force = force)
             if (fastSites.isNotEmpty()) {
                 val disabled = withContext(Dispatchers.IO) { repo.loadDisabledVodSiteIds() }
-                // Preserve any previously known latency rankings for instant ordering
-                val cachedLatency = cached.associate { it.id to it.latencyMs }
-                val preRanked = fastSites
-                    .map { s -> cachedLatency[s.id]?.let { lat -> s.copy(latencyMs = lat) } ?: s }
-                    .sortedBy { if (it.latencyMs > 0) it.latencyMs else Int.MAX_VALUE }
+                // Preserve cloud manifest's quality ranking when fetched from manifest.json;
+                // only pre-sort by local cached latency for raw 1.json fallback.
+                val preRanked = if (fromCloudManifest) {
+                    fastSites
+                } else {
+                    val cachedLatency = cached.associate { it.id to it.latencyMs }
+                    fastSites
+                        .map { s -> cachedLatency[s.id]?.let { lat -> s.copy(latencyMs = lat) } ?: s }
+                        .sortedBy { if (it.latencyMs > 0) it.latencyMs else Int.MAX_VALUE }
+                }
                 val mergedFast = mergeVodSites(cloudSites = preRanked, disabledVodIds = disabled)
+                withContext(Dispatchers.IO) {
+                    repo.saveCachedVodSites(mergedFast)
+                    repo.markCloudSourcesSynced()
+                }
                 val prevActive = _uiState.value.activeVodSiteId
-                val nextActive = mergedFast.find { it.id == prevActive && it.enabled }
-                    ?: mergedFast.firstOrNull { it.enabled }
-                    ?: mergedFast.firstOrNull()
+                val preferCloudDefault = !hasCloudVodLoaded
+                val nextActive = if (preferCloudDefault) {
+                    mergedFast.firstOrNull { it.enabled } ?: mergedFast.firstOrNull()
+                } else {
+                    mergedFast.find { it.id == prevActive && it.enabled }
+                        ?: mergedFast.firstOrNull { it.enabled }
+                        ?: mergedFast.firstOrNull()
+                }
+                hasCloudVodLoaded = true
                 _uiState.update {
                     it.copy(
                         vodSites = mergedFast,
@@ -1077,24 +1152,32 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val curState = _uiState.value
                 val shouldRefreshCatalog = curState.vodItems.isEmpty() ||
+                    nextActive?.id != prevActive ||
                     (!curState.isFullscreenVod && curState.submittedVodSearch.isBlank())
                 if (nextActive != null && shouldRefreshCatalog) {
                     val targetTypeId = if (nextActive.id == prevActive) curState.activeVodTypeId else ""
                     loadVodBySite(nextActive, typeId = targetTypeId)
                 }
-                TvDiagnostics.log("VOD_STORE", "Instant loaded ${mergedFast.size} VOD sites; ranking in background")
-                if (!silent) showToast("已秒速加载 ${mergedFast.size} 个点播源，后台自动优选线路中")
+                TvDiagnostics.log("VOD_STORE", "Cloud loaded ${mergedFast.size} VOD sites (manifest=$fromCloudManifest); probing latencies in background")
+                if (!silent) showToast("已同步云端 ${mergedFast.size} 个点播源")
 
-                // Phase 2: Non-blocking high-concurrency background probe & rank
+                // Phase 2: Non-blocking background probe to refresh local latency & filter dead sites
                 vodProbeJob?.cancel()
                 vodProbeJob = viewModelScope.launch {
                     val probed = repo.probeAndRankVodSites(fastSites)
                     if (probed.isNotEmpty()) {
+                        val orderedProbed = if (fromCloudManifest) {
+                            val latencyById = probed.associate { it.id to it.latencyMs }
+                            val updated = fastSites.map { s -> s.copy(latencyMs = latencyById[s.id] ?: s.latencyMs) }
+                            updated.filter { it.latencyMs > 0 } + updated.filter { it.latencyMs <= 0 }
+                        } else {
+                            probed
+                        }
                         val latestDisabled = withContext(Dispatchers.IO) {
-                            repo.saveCachedVodSites(probed)
+                            repo.saveCachedVodSites(orderedProbed)
                             repo.loadDisabledVodSiteIds()
                         }
-                        val mergedRanked = mergeVodSites(cloudSites = probed, disabledVodIds = latestDisabled)
+                        val mergedRanked = mergeVodSites(cloudSites = orderedProbed, disabledVodIds = latestDisabled)
                         val cur = _uiState.value
                         val keepActive = mergedRanked.find { it.id == cur.activeVodSiteId && it.enabled }
                             ?: mergedRanked.firstOrNull { it.enabled }
@@ -1112,7 +1195,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } else {
                 _uiState.update { it.copy(isSyncingVod = false) }
-                TvDiagnostics.log("VOD_STORE", "1.json sites[] empty — keeping cached sites")
+                TvDiagnostics.log("VOD_STORE", "Cloud VOD sync empty — keeping cached sites")
+                if (isStartupBoot) scheduleStartupCloudRetry()
                 if (!silent) showToast("点播源拉取失败，已保留本地缓存")
             }
         }
@@ -2848,7 +2932,7 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             withContext(Dispatchers.IO) {
-                repo.saveCachedLiveChannels(channels)
+                repo.saveCachedLiveChannelsAsync(channels)
                 repo.saveCachedLiveSources(synced)
             }
             val availableCats = buildAvailableCategories(channels, _uiState.value.favoriteChannelIds)

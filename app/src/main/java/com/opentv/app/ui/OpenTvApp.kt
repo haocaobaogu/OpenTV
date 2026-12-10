@@ -1750,7 +1750,7 @@ private fun LiveLobbyScreen(
             ?: uiState.channels.firstOrNull()
     }
 
-    LaunchedEffect(heroChannel?.id, uiState.activeTab, uiState.isFullscreenLive, uiState.isFullscreenVod) {
+    LaunchedEffect(heroChannel?.id, heroChannel?.routes?.firstOrNull(), uiState.activeTab, uiState.isFullscreenLive, uiState.isFullscreenVod) {
         val ch = heroChannel ?: return@LaunchedEffect
         if (uiState.activeTab == NavTab.LIVE && !uiState.isFullscreenLive && !uiState.isFullscreenVod) {
             delay(420L)

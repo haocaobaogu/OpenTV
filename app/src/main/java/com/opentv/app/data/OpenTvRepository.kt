@@ -713,6 +713,86 @@ class OpenTvRepository(
             "https://gh-proxy.com/"
         )
 
+        val GITHUB_RAW_PROXY_PREFIXES = listOf(
+            "https://hk.gh-proxy.org/",
+            "https://gh-proxy.org/",
+            "https://ghfast.top/",
+            "https://gh-proxy.net/",
+            "https://ghproxy.net/",
+            "https://gh.bravetimes.cn/",
+            "https://gh-proxy.com/"
+        )
+
+        fun normalizeGithubRawUrl(url: String): String? {
+            val trimmed = url.trim()
+            if (trimmed.isEmpty()) return null
+            val rawGithubPrefix = "https://raw.githubusercontent.com/"
+            val allKnownPrefixes = GITHUB_RAW_PROXY_PREFIXES + listOf(
+                "https://mirror.ghproxy.com/"
+            )
+            var stripped = trimmed
+            for (prefix in allKnownPrefixes) {
+                if (stripped.startsWith(prefix, ignoreCase = true)) {
+                    stripped = stripped.removePrefix(prefix)
+                    break
+                }
+            }
+            if (stripped.startsWith(rawGithubPrefix)) {
+                return stripped
+            }
+            val gitMirrorPrefix = "https://raw.gitmirror.com/"
+            if (stripped.startsWith(gitMirrorPrefix)) {
+                return rawGithubPrefix + stripped.removePrefix(gitMirrorPrefix)
+            }
+            val ghBlobMatch = Regex("""^https://github\.com/([^/]+)/([^/]+)/(?:raw|blob)/(.+)$""").find(stripped)
+            if (ghBlobMatch != null) {
+                val (owner, repo, rest) = ghBlobMatch.destructured
+                return "$rawGithubPrefix$owner/$repo/$rest"
+            }
+            return null
+        }
+
+        fun buildGithubMirrors(url: String, preferredProxyPrefix: String? = null): List<String> {
+            val rawUrl = normalizeGithubRawUrl(url) ?: return listOf(url)
+            val matchedPrefix = GITHUB_RAW_PROXY_PREFIXES.firstOrNull { url.startsWith("$it$rawUrl") }
+            val rest = rawUrl.removePrefix("https://raw.githubusercontent.com/")
+            val isOwnHourlySources = rest.startsWith("$GITHUB_REPO/main/sources/")
+            val parts = rest.split("/", limit = 4)
+            val gitMirror = if (parts.size == 4) {
+                "https://raw.gitmirror.com/${parts[0]}/${parts[1]}/${parts[2]}/${parts[3]}"
+            } else null
+            val jsd = if (!isOwnHourlySources && parts.size == 4) {
+                "https://fastly.jsdelivr.net/gh/${parts[0]}/${parts[1]}@${parts[2]}/${parts[3]}"
+            } else null
+            return buildList {
+                if (!preferredProxyPrefix.isNullOrBlank() && preferredProxyPrefix in GITHUB_RAW_PROXY_PREFIXES) {
+                    add("$preferredProxyPrefix$rawUrl")
+                }
+                if (matchedPrefix != null) {
+                    add("$matchedPrefix$rawUrl")
+                }
+                GITHUB_RAW_PROXY_PREFIXES.forEach { prefix ->
+                    add("$prefix$rawUrl")
+                }
+                if (gitMirror != null) add(gitMirror)
+                if (jsd != null) add(jsd)
+                add(rawUrl)
+            }.distinct()
+        }
+
+        fun buildGithubFallbackMirrors(url: String): List<String> {
+            val rawUrl = normalizeGithubRawUrl(url) ?: return emptyList()
+            val rest = rawUrl.removePrefix("https://raw.githubusercontent.com/")
+            val parts = rest.split("/", limit = 4)
+            if (parts.size != 4) return emptyList()
+            val slug = "${parts[0]}/${parts[1]}@${parts[2]}/${parts[3]}"
+            return listOf(
+                "https://fastly.jsdelivr.net/gh/$slug",
+                "https://cdn.jsdelivr.net/gh/$slug",
+                "https://gcore.jsdelivr.net/gh/$slug"
+            )
+        }
+
         fun buildUpdateCandidateUrls(originUrl: String): List<String> {
             val trimmed = originUrl.trim()
             if (trimmed.isEmpty()) return emptyList()
@@ -733,6 +813,9 @@ class OpenTvRepository(
         const val REMOTE_MANIFEST_URL =
             "https://hk.gh-proxy.org/https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/manifest.json"
 
+        const val REMOTE_LIVE_M3U_URL =
+            "https://hk.gh-proxy.org/https://raw.githubusercontent.com/$GITHUB_REPO/main/sources/live-cn.m3u"
+
         const val NIUBIHU_CONFIG_URL =
             "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
 
@@ -746,6 +829,9 @@ class OpenTvRepository(
 
         private const val KEY_VOD_SITES_CACHE = "vod_sites_cache_json"
         private const val KEY_VOD_SITES_CACHED_AT = "vod_sites_cached_at"
+
+        private const val KEY_CLOUD_SOURCES_VERSION = "cloud_sources_synced_version"
+        private const val CLOUD_SOURCES_VERSION = "cloud_manifest_v2"
 
         const val LIVE_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
 
@@ -792,6 +878,15 @@ class OpenTvRepository(
         const val DEFAULT_LIVE_SOURCE_ID = "builtin-bestfan-cn-all-status"
 
         fun liveSourcePriority(source: LiveSource): Int = 0
+
+        val DEFAULT_CLOUD_LIVE_SOURCE = LiveSource(
+            id = "curated-live-cn",
+            name = "云端精选央视卫视",
+            url = REMOTE_LIVE_M3U_URL,
+            description = "GitHub 代理加速 · 云端实测优选直播源",
+            enabled = true,
+            builtin = true
+        )
 
         val BUILTIN_LIVE_SOURCES: List<LiveSource> = emptyList()
 
@@ -1059,7 +1154,16 @@ class OpenTvRepository(
     }
 
     fun loadLiveSources(): List<LiveSource> {
-        return mergeLiveSourcesWithBuiltins(loadCachedLiveSources())
+        val cached = loadCachedLiveSources()
+        val effective = if (cached.isNotEmpty()) cached else listOf(DEFAULT_CLOUD_LIVE_SOURCE)
+        return mergeLiveSourcesWithBuiltins(effective)
+    }
+
+    fun hasSyncedCloudSources(): Boolean =
+        prefs.getString(KEY_CLOUD_SOURCES_VERSION, "") == CLOUD_SOURCES_VERSION
+
+    fun markCloudSourcesSynced() {
+        prefs.edit().putString(KEY_CLOUD_SOURCES_VERSION, CLOUD_SOURCES_VERSION).apply()
     }
 
     fun loadCachedLiveSources(): List<LiveSource> {
@@ -1409,6 +1513,11 @@ class OpenTvRepository(
         loadNiubihuConfig(force = force)?.vodSites.orEmpty()
     }
 
+    suspend fun fetchCloudVodSitesFast(force: Boolean = false): Pair<List<VodSite>, Boolean> = withContext(Dispatchers.IO) {
+        val cfg = loadNiubihuConfig(force = force)
+        if (cfg != null) cfg.vodSites to cfg.fromCloudManifest else emptyList<VodSite>() to false
+    }
+
     suspend fun fetchNiubihuVodSitesPublic(force: Boolean = false): List<VodSite> = withContext(Dispatchers.IO) {
         val parsed = loadNiubihuConfig(force = force)?.vodSites.orEmpty()
         if (parsed.isEmpty()) emptyList() else probeAndRankVodSites(parsed)
@@ -1428,7 +1537,8 @@ class OpenTvRepository(
 
     private data class NiubihuConfig(
         val vodSites: List<VodSite>,
-        val liveSources: List<LiveSource>
+        val liveSources: List<LiveSource>,
+        val fromCloudManifest: Boolean = false
     )
 
     private data class CachedVodPage(
@@ -1441,9 +1551,18 @@ class OpenTvRepository(
     private var configMemo: NiubihuConfig? = null
     @Volatile
     private var configMemoAt: Long = 0L
+    @Volatile
+    private var lastWinningGithubProxyPrefix: String? = null
     private val inlineLiveChannelMap = ConcurrentHashMap<String, List<ParsedLiveEntry>>()
     private val vodCategoriesMemo = ConcurrentHashMap<String, List<VodCategory>>()
     private val vodPageMemo = ConcurrentHashMap<String, CachedVodPage>()
+
+    private fun rememberWinningGithubProxy(candidateUrl: String) {
+        val matched = GITHUB_RAW_PROXY_PREFIXES.firstOrNull { candidateUrl.startsWith(it) }
+        if (matched != null) {
+            lastWinningGithubProxyPrefix = matched
+        }
+    }
 
     fun prewarmHostDns(url: String) {
         OpenTvHttpClient.prewarmHost(url)
@@ -1576,7 +1695,7 @@ class OpenTvRepository(
             )
         }
         database.liveChannelDao().replaceAll(entities)
-        prefs.edit().putLong(KEY_LIVE_CHANNELS_CACHED_AT, System.currentTimeMillis()).apply()
+        saveCachedLiveChannels(channels)
     }
 
     suspend fun loadVodHistoryAsync(): List<VodWatchRecord> = withContext(Dispatchers.IO) {
@@ -1726,9 +1845,13 @@ class OpenTvRepository(
         val startedAt = System.currentTimeMillis()
         val manifestRaw = fetchTextWithMirrorsRace(
             url = REMOTE_MANIFEST_URL,
-            connectTimeoutMs = 3_000,
-            readTimeoutMs = 5_000,
-            maxBytes = 1024 * 1024
+            connectTimeoutMs = 4_500,
+            readTimeoutMs = 8_000,
+            maxBytes = 1024 * 1024,
+            validator = { raw ->
+                val root = runCatching { JSONObject(raw.trim()) }.getOrNull()
+                root != null && parseManifestConfig(root) != null
+            }
         )
         if (!manifestRaw.isNullOrBlank()) {
             val manifestRoot = runCatching { JSONObject(manifestRaw.trim()) }.getOrNull()
@@ -1742,19 +1865,24 @@ class OpenTvRepository(
                 val elapsed = System.currentTimeMillis() - startedAt
                 TvDiagnostics.log(
                     "CONFIG",
-                    "manifest.json fetched in ${elapsed}ms → ${manifestConfig.vodSites.size} VOD sites, ${manifestConfig.liveSources.size} live sources"
+                    "manifest.json fetched via GitHub proxy in ${elapsed}ms → ${manifestConfig.vodSites.size} VOD sites, ${manifestConfig.liveSources.size} live sources"
                 )
                 return@withLock manifestConfig
             }
         }
         val raw = fetchTextWithMirrorsRace(
             url = NIUBIHU_CONFIG_URL,
-            connectTimeoutMs = 3_500,
-            readTimeoutMs = 6_000,
-            maxBytes = 2 * 1024 * 1024
+            connectTimeoutMs = 4_500,
+            readTimeoutMs = 8_000,
+            maxBytes = 2 * 1024 * 1024,
+            validator = { candidate ->
+                val cleaned = candidate.replace(Regex("(?m)^\\s*//.*$"), "").trim()
+                val root = runCatching { JSONObject(cleaned) }.getOrNull()
+                root != null && (root.optJSONArray("sites") != null || root.optJSONArray("lives") != null)
+            }
         )
         if (raw.isNullOrBlank()) {
-            TvDiagnostics.log("CONFIG", "1.json mirror race failed — keeping cached sources")
+            TvDiagnostics.log("CONFIG", "Cloud manifest & 1.json mirror race failed — keeping cached sources")
             return@withLock memo
         }
         val cleaned = raw.replace(Regex("(?m)^\\s*//.*$"), "").trim()
@@ -1764,14 +1892,15 @@ class OpenTvRepository(
         }
         val config = NiubihuConfig(
             vodSites = parseTvboxSites(root),
-            liveSources = parseTvboxLives(root)
+            liveSources = parseTvboxLives(root),
+            fromCloudManifest = false
         )
         configMemo = config
         configMemoAt = System.currentTimeMillis()
         val elapsed = System.currentTimeMillis() - startedAt
         TvDiagnostics.log(
             "CONFIG",
-            "1.json fetched in ${elapsed}ms → ${config.vodSites.size} VOD sites, ${config.liveSources.size} live sources"
+            "1.json fallback fetched in ${elapsed}ms → ${config.vodSites.size} VOD sites, ${config.liveSources.size} live sources"
         )
         return@withLock config
     }
@@ -1808,18 +1937,22 @@ class OpenTvRepository(
             val o = liveArr.optJSONObject(i) ?: continue
             val id = o.optString("id", "").trim()
             val name = o.optString("name", "").trim()
-            val url = o.optString("url", "").trim()
-            if (id.isBlank() || name.isBlank() || !url.startsWith("http")) continue
-            val host = runCatching { URL(url).host.lowercase(Locale.US) }.getOrNull().orEmpty()
+            val rawUrl = o.optString("url", "").trim()
+            if (id.isBlank() || name.isBlank() || !rawUrl.startsWith("http")) continue
+            val host = runCatching { URL(rawUrl).host.lowercase(Locale.US) }.getOrNull().orEmpty()
             if (host.isEmpty() || LOOPBACK_HOST_REGEX.containsMatchIn(host)) continue
-            if (isUnsafeContent("$id $name $url") || isBloatedMvLiveSource(name, url)) continue
-            if (!seenLiveIds.add(id) || !seenLiveUrls.add(url.lowercase(Locale.US))) continue
+            if (isUnsafeContent("$id $name $rawUrl") || isBloatedMvLiveSource(name, rawUrl)) continue
+            val acceleratedUrl = normalizeGithubRawUrl(rawUrl)?.let { canonical ->
+                val preferred = lastWinningGithubProxyPrefix ?: GITHUB_RAW_PROXY_PREFIXES.first()
+                "$preferred$canonical"
+            } ?: rawUrl
+            if (!seenLiveIds.add(id) || !seenLiveUrls.add(rawUrl.lowercase(Locale.US))) continue
             liveOut.add(
                 LiveSource(
                     id = id,
                     name = name,
-                    url = url,
-                    description = o.optString("description", "").ifBlank { "云端实测优选直播源" },
+                    url = acceleratedUrl,
+                    description = o.optString("description", "").ifBlank { "GitHub 代理加速 · 云端实测优选直播源" },
                     enabled = o.optBoolean("enabled", true),
                     builtin = o.optBoolean("builtin", true),
                     latencyMs = o.optInt("latencyMs", 0).coerceAtLeast(0),
@@ -1830,20 +1963,22 @@ class OpenTvRepository(
             )
         }
         return if (vodOut.isNotEmpty() && liveOut.isNotEmpty()) {
-            NiubihuConfig(vodSites = vodOut, liveSources = liveOut)
+            NiubihuConfig(vodSites = vodOut, liveSources = liveOut, fromCloudManifest = true)
         } else null
     }
 
-    private suspend fun fetchTextWithMirrorsRace(
-        url: String,
-        connectTimeoutMs: Int = 3_500,
-        readTimeoutMs: Int = 6_000,
-        maxBytes: Int = 2 * 1024 * 1024,
-        extraHeaders: Map<String, String> = emptyMap()
+    private suspend fun raceCandidateUrls(
+        candidates: List<String>,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        maxBytes: Int,
+        extraHeaders: Map<String, String>,
+        staggerDirectGithubOrigin: Boolean,
+        validator: (String) -> Boolean
     ): String? {
-        val candidates = buildGithubMirrors(url)
+        if (candidates.isEmpty()) return null
         if (candidates.size == 1) {
-            return runCatching {
+            val raw = runCatching {
                 httpGetText(
                     urlStr = candidates[0],
                     timeoutMs = readTimeoutMs,
@@ -1851,13 +1986,21 @@ class OpenTvRepository(
                     maxBytes = maxBytes,
                     extraHeaders = extraHeaders
                 )
-            }.getOrNull()?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+            return if (!raw.isNullOrBlank() && validator(raw)) {
+                rememberWinningGithubProxy(candidates[0])
+                raw
+            } else null
         }
-        return withTimeoutOrNull((connectTimeoutMs + readTimeoutMs + 1_500L)) {
+        return withTimeoutOrNull(connectTimeoutMs + readTimeoutMs + 2_000L) {
             coroutineScope {
                 val winner = CompletableDeferred<String?>()
                 val jobs = candidates.map { candidate ->
                     launch(Dispatchers.IO) {
+                        // Give GitHub acceleration proxies a brief head start over direct raw.githubusercontent.com
+                        if (staggerDirectGithubOrigin && candidate.startsWith("https://raw.githubusercontent.com/")) {
+                            kotlinx.coroutines.delay(350L)
+                        }
                         val raw = runCatching {
                             httpGetText(
                                 urlStr = candidate,
@@ -1867,8 +2010,12 @@ class OpenTvRepository(
                                 extraHeaders = extraHeaders
                             )
                         }.getOrNull()
-                        if (!raw.isNullOrBlank()) {
-                            winner.complete(raw)
+                        if (!raw.isNullOrBlank() && validator(raw)) {
+                            rememberWinningGithubProxy(candidate)
+                            val host = runCatching { URL(candidate).host }.getOrDefault(candidate)
+                            if (winner.complete(raw)) {
+                                TvDiagnostics.log("PROXY", "Mirror race won by $host")
+                            }
                         }
                     }
                 }
@@ -1881,6 +2028,41 @@ class OpenTvRepository(
                 result
             }
         }
+    }
+
+    private suspend fun fetchTextWithMirrorsRace(
+        url: String,
+        connectTimeoutMs: Int = 4_500,
+        readTimeoutMs: Int = 8_000,
+        maxBytes: Int = 2 * 1024 * 1024,
+        extraHeaders: Map<String, String> = emptyMap(),
+        validator: (String) -> Boolean = { it.isNotBlank() }
+    ): String? {
+        val candidates = buildGithubMirrors(url, preferredProxyPrefix = lastWinningGithubProxyPrefix)
+        val primary = raceCandidateUrls(
+            candidates = candidates,
+            connectTimeoutMs = connectTimeoutMs,
+            readTimeoutMs = readTimeoutMs,
+            maxBytes = maxBytes,
+            extraHeaders = extraHeaders,
+            staggerDirectGithubOrigin = candidates.size > 1,
+            validator = validator
+        )
+        if (!primary.isNullOrBlank()) return primary
+
+        val fallbacks = buildGithubFallbackMirrors(url)
+            .filterNot { it in candidates }
+        if (fallbacks.isEmpty()) return null
+        TvDiagnostics.log("PROXY", "Primary GitHub proxies missed; trying ${fallbacks.size} CDN fallback mirrors")
+        return raceCandidateUrls(
+            candidates = fallbacks,
+            connectTimeoutMs = connectTimeoutMs,
+            readTimeoutMs = readTimeoutMs,
+            maxBytes = maxBytes,
+            extraHeaders = extraHeaders,
+            staggerDirectGithubOrigin = false,
+            validator = validator
+        )
     }
 
     private fun parseTvboxSites(root: JSONObject): List<VodSite> {
@@ -2163,7 +2345,7 @@ class OpenTvRepository(
                 activeSources.map { src ->
                     async {
                         val startedAt = System.currentTimeMillis()
-                        val entries = withTimeoutOrNull(7_500L) {
+                        val entries = withTimeoutOrNull(16_000L) {
                             fetchAndParseLiveSource(src)
                         }.orEmpty()
                         val elapsed = (System.currentTimeMillis() - startedAt).toInt().coerceAtLeast(1)
@@ -2262,10 +2444,11 @@ class OpenTvRepository(
         val headers = if (src.userAgent.isNotBlank()) mapOf("User-Agent" to src.userAgent) else emptyMap()
         val text = fetchTextWithMirrorsRace(
             url = src.url,
-            connectTimeoutMs = 3_000,
-            readTimeoutMs = 5_500,
+            connectTimeoutMs = 4_500,
+            readTimeoutMs = 8_000,
             maxBytes = 4 * 1024 * 1024,
-            extraHeaders = headers
+            extraHeaders = headers,
+            validator = { raw -> parsePlaylist(raw).isNotEmpty() }
         )
         if (!text.isNullOrBlank()) {
             val parsed = parsePlaylist(text)
@@ -2381,39 +2564,6 @@ class OpenTvRepository(
             }
         }
         return result
-    }
-
-    private fun buildGithubMirrors(url: String): List<String> {
-        val rawGithubPrefix = "https://raw.githubusercontent.com/"
-        val knownProxyPrefixes = listOf(
-            "https://hk.gh-proxy.org/",
-            "https://gh-proxy.org/",
-            "https://ghfast.top/",
-            "https://gh.bravetimes.cn/",
-            "https://gh-proxy.com/"
-        )
-        val matchedPrefix = knownProxyPrefixes.firstOrNull { url.startsWith("$it$rawGithubPrefix") }
-        val rawUrl = when {
-            matchedPrefix != null -> url.removePrefix(matchedPrefix)
-            url.startsWith(rawGithubPrefix) -> url
-            else -> return listOf(url)
-        }
-        val rest = rawUrl.removePrefix(rawGithubPrefix)
-        val isOwnHourlySources = rest.startsWith("$GITHUB_REPO/main/sources/")
-        val parts = rest.split("/", limit = 4)
-        val jsd = if (!isOwnHourlySources && parts.size == 4) {
-            "https://fastly.jsdelivr.net/gh/${parts[0]}/${parts[1]}@${parts[2]}/${parts[3]}"
-        } else null
-        return listOfNotNull(
-            url.takeIf { matchedPrefix != null },
-            "https://hk.gh-proxy.org/$rawUrl",
-            "https://gh-proxy.org/$rawUrl",
-            "https://ghfast.top/$rawUrl",
-            "https://gh.bravetimes.cn/$rawUrl",
-            "https://gh-proxy.com/$rawUrl",
-            jsd,
-            rawUrl
-        ).distinct()
     }
 
     private fun cleanChannelName(raw: String): String {
