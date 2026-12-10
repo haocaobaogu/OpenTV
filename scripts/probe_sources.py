@@ -116,6 +116,222 @@ WEISHI_CANONICAL: list[str] = [
     "甘肃卫视", "海南卫视", "旅游卫视", "凤凰卫视中文台", "凤凰卫视资讯台",
 ]
 
+# ---------------------------------------------------------------------------
+# iptv-org/iptv (https://github.com/iptv-org/iptv) mainland-China map.
+#
+# iptv-org publishes English display names ("Anhui TV (1080p)"), which the
+# Chinese-name matcher cannot recognise, but every entry carries a stable
+# machine-readable tvg-id ("AnhuiTV.cn@SD"). Mapping the tvg-id gives us an
+# exact, locale-proof join key plus the upstream quality tag (@HD/@SD).
+#
+# `name` is the Chinese display name shown in the OpenTV UI; `group` drives
+# category bucketing and `tier` drives ordering (national > provincial > local).
+# ---------------------------------------------------------------------------
+IPTVORG_TVGID_MAP: dict[str, dict[str, Any]] = {}
+
+
+def _register_iptvorg(
+    name: str,
+    group: str,
+    tier: int,
+    ids: tuple[str, ...],
+) -> None:
+    for tvg_id in ids:
+        IPTVORG_TVGID_MAP[tvg_id] = {
+            "name": name,
+            "group": group,
+            "tier": tier,
+        }
+
+
+# --- National CCTV (standard 1..17, 5+, 4K/8K) -----------------------------
+for _num, _label in CCTV_STANDARD_NAMES.items():
+    _host = f"CCTV{_num.replace('+', 'Plus')}.cn"
+    _register_iptvorg(
+        _label,
+        "央视",
+        0,
+        (f"{_host}@HD", f"{_host}@SD"),
+    )
+
+# --- CCTV pay / specialty channels ----------------------------------------
+_register_iptvorg("CCTV-台球", "影视剧场", 1, ("CCTVBilliards.cn@HD", "CCTVBilliards.cn@SD"))
+_register_iptvorg("CCTV-高尔夫网球", "体育竞技", 1, ("CCTVGolfTennis.cn@HD", "CCTVGolfTennis.cn@SD"))
+_register_iptvorg("CCTV-卫生健康", "综合频道", 1, ("CCTVHealth.cn@HD", "CCTVHealth.cn@SD"))
+_register_iptvorg("CCTV-怀旧剧场", "影视剧场", 1, ("CCTVNostalgiaTheater.cn@HD", "CCTVNostalgiaTheater.cn@SD"))
+_register_iptvorg("CCTV-风云足球", "体育竞技", 1, ("CCTVStormFootball.cn@HD", "CCTVStormFootball.cn@SD"))
+_register_iptvorg("CCTV-风云音乐", "综合频道", 1, ("CCTVStormMusic.cn@HD", "CCTVStormMusic.cn@SD"))
+_register_iptvorg("CCTV-风云剧场", "影视剧场", 1, ("CCTVStormTheater.cn@HD", "CCTVStormTheater.cn@SD"))
+_register_iptvorg("CCTV-第一剧场", "影视剧场", 1, ("CCTVTheFirstTheater.cn@HD", "CCTVTheFirstTheater.cn@SD"))
+_register_iptvorg("CCTV-兵器科技", "综合频道", 1, ("CCTVWeaponTechnology.cn@HD", "CCTVWeaponTechnology.cn@SD"))
+_register_iptvorg("CCTV-女性时尚", "综合频道", 1, ("CCTVWomensFashion.cn@SD",))
+_register_iptvorg("CCTV-世界地理", "综合频道", 1, ("CCTVWorldGeography.cn@SD",))
+_register_iptvorg("CCTV-文化精品", "综合频道", 1, ("CCTVCultureofQuality.cn@SD",))
+_register_iptvorg("CCTV+ 1", "影视剧场", 1, ("CCTVPlus1.cn@SD",))
+_register_iptvorg("CCTV+ 2", "影视剧场", 1, ("CCTVPlus2.cn@SD",))
+_register_iptvorg("CHC Action 动作电影", "影视剧场", 1, ("CHCAction.cn@SD",))
+_register_iptvorg("CHC 家庭影院", "影视剧场", 1, ("CHCHomeTheater.cn@SD",))
+
+# --- CETV education --------------------------------------------------------
+_register_iptvorg("CETV-1 教育综合", "教育", 1, ("CETV1.cn@SD",))
+_register_iptvorg("CETV-2 空中课堂", "教育", 1, ("CETV2.cn@SD",))
+_register_iptvorg("CETV-3 教育", "教育", 1, ("CETV3.cn@SD",))
+
+# --- Provincial satellite (卫视) ------------------------------------------
+_IPTVORG_WEISHI: dict[str, str] = {
+    "AnhuiTV.cn": "安徽卫视",
+    "BeijingSatelliteTV.cn": "北京卫视",
+    "BingtuanSatelliteTV.cn": "兵团卫视",
+    "DragonTVInternational.cn": "东方卫视",
+    "GansuTV.cn": "甘肃卫视",
+    "GuangdongSatelliteTV.cn": "广东卫视",
+    "GuangxiSatelliteTV.cn": "广西卫视",
+    "GuizhouTV.cn": "贵州卫视",
+    "HainanSatelliteTV.cn": "海南卫视",
+    "HebeiTV.cn": "河北卫视",
+    "HeilongjiangTV.cn": "黑龙江卫视",
+    "HenanTV.cn": "河南卫视",
+    "HubeiTV.cn": "湖北卫视",
+    "HunanTV.cn": "湖南卫视",
+    "JiangsuSatelliteTV.cn": "江苏卫视",
+    "JiangxiTV.cn": "江西卫视",
+    "JilinSatelliteTV.cn": "吉林卫视",
+    "LiaoningTV.cn": "辽宁卫视",
+    "NeiMonggolTV.cn": "内蒙古卫视",
+    "NingxiaSatelliteChannel.cn": "宁夏卫视",
+    "QinghaiTV.cn": "青海卫视",
+    "SEShanxiTV.cn": "山西卫视",
+    "ShandongSatelliteTV.cn": "山东卫视",
+    "ShanghaiDragonTV.cn": "东方卫视",
+    "ShenzhenSatelliteTV.cn": "深圳卫视",
+    "SichuanSatelliteTV.cn": "四川卫视",
+    "SoutheastTV.cn": "东南卫视",
+    "TianjinTV.cn": "天津卫视",
+    "XinjiangTV1.cn": "新疆卫视",
+    "XizangTVChinese.cn": "西藏卫视",
+    "YunnanSatelliteTV.cn": "云南卫视",
+    "ZhejiangSatelliteTV.cn": "浙江卫视",
+    "ChongqingTV.cn": "重庆卫视",
+    "ShanxiTV.cn": "山西卫视",
+}
+for _host, _cn in _IPTVORG_WEISHI.items():
+    _register_iptvorg(_cn, "卫视", 0, (f"{_host}@HD", f"{_host}@SD"))
+
+# --- Local / municipal / specialty channels (地市台 + 专业频道) ------------
+# tier 2 = provincial non-satellite, tier 3 = municipal/county.
+_IPTVORG_LOCAL: dict[str, tuple[str, str, int]] = {
+    "AndoTV.cn": ("安多卫视", "地方台", 2),
+    "AnshunComprehensiveNewsChannel.cn": ("安顺新闻综合", "地方台", 3),
+    "BaichengTV.cn": ("白城电视台", "地方台", 3),
+    "BreadTV.cn": ("面包台", "港澳台", 2),
+    "BRTVKakuChildrensChannel.cn": ("北京卡酷少儿", "少儿", 2),
+    "ChaozhouPublicChannel.cn": ("潮州公共", "地方台", 3),
+    "ChifengComprehensiveNewsChanel.cn": ("赤峰新闻综合", "地方台", 3),
+    "ChinaWeatherChannel.cn": ("中国气象频道", "新闻资讯", 1),
+    "ChuxiongNewsChannel.cn": ("楚雄新闻", "地方台", 3),
+    "ChuzhouNewsChannel.cn": ("滁州新闻", "地方台", 3),
+    "ChuzhouPublicChannel.cn": ("滁州公共", "地方台", 3),
+    "ChuzhouScienceEducationChannel.cn": ("滁州科教", "教育", 3),
+    "CNDFilmMiddleSchoolChannel.cn": ("CND 中学生", "教育", 1),
+    "DocumentaryHumanitiesChannel.cn": ("纪实人文", "综合频道", 1),
+    "DongguanComprehensiveNewsChannel.cn": ("东莞新闻综合", "地方台", 3),
+    "DunhuangTV.cn": ("敦煌电视台", "地方台", 3),
+    "FengshangShoppingChannel.cn": ("风尚购物", "综合频道", 2),
+    "FujianChildrensChannel.cn": ("福建少儿", "少儿", 2),
+    "FujianComprehensiveChannel.cn": ("福建新闻综合", "地方台", 2),
+    "FujianStraitsTV.cn": ("福建海峡卫视", "地方台", 2),
+    "GoldenEagleCartoon.cn": ("金鹰卡通", "少儿", 2),
+    "GuangxiVarietyTravelChannel.cn": ("广西综艺旅游", "地方台", 2),
+    "GuangzhouTV.cn": ("广州电视台", "地方台", 2),
+    "HarbinComprehensiveNewsChannel.cn": ("哈尔滨新闻综合", "地方台", 3),
+    "HarbinMovieChannel.cn": ("哈尔滨影视", "影视剧场", 3),
+    "HebiNewsChannel.cn": ("鹤壁新闻", "地方台", 3),
+    "HezhengTV.cn": ("和政电视台", "地方台", 3),
+    "HunanEconomyChannel.cn": ("湖南经视", "地方台", 2),
+    "HunanEntertainmentChannel.cn": ("湖南娱乐", "地方台", 2),
+    "HunanNewsChannel.cn": ("长沙新闻综合", "新闻资讯", 3),
+    "HunanPoliticsLawChannel.cn": ("长沙政法", "地方台", 3),
+    "HunanWomensChannel.cn": ("长沙女性", "地方台", 3),
+    "JiangsuCityChannel.cn": ("江苏城市", "地方台", 2),
+    "JiangsuEducationalChannel.cn": ("江苏教育", "教育", 2),
+    "JiangsuMovieChannel.cn": ("江苏影视", "影视剧场", 2),
+    "JiangsuPublicNewsChannel.cn": ("江苏公共新闻", "新闻资讯", 2),
+    "JiangsuSportsLeisureChannel.cn": ("江苏体育休闲", "体育竞技", 2),
+    "JiangsuVarietyChannel.cn": ("江苏综艺", "地方台", 2),
+    "JiangxiChildrensChannel.cn": ("江西少儿", "少儿", 2),
+    "JiangxiCityChannel.cn": ("江西都市", "地方台", 2),
+    "JiangxiEconomyLifeChannel.cn": ("江西经济生活", "地方台", 2),
+    "JiangxiMovieChannel.cn": ("江西影视", "影视剧场", 2),
+    "JiangxiPublicAgricultureChannel.cn": ("江西公共农业", "地方台", 2),
+    "JilinCityChannel.cn": ("吉林市台", "地方台", 3),
+    "JilinLifestyleChannel.cn": ("吉林生活", "地方台", 2),
+    "JilinMovieChannel.cn": ("吉林影视", "影视剧场", 2),
+    "JilinRuralChannel.cn": ("吉林乡村", "地方台", 2),
+    "JingmenComprehensiveNewsChannel.cn": ("荆门新闻综合", "地方台", 3),
+    "JiuquanTVNewsComprehensiveChannel.cn": ("酒泉新闻综合", "地方台", 3),
+    "KangbaTV.cn": ("康巴卫视", "地方台", 2),
+    "LanzhouComprehensiveNewsChannel.cn": ("兰州新闻综合", "地方台", 3),
+    "LanzhouCultureTourismChannel.cn": ("兰州文旅", "地方台", 3),
+    "LiangshanTV.cn": ("凉山电视台", "地方台", 3),
+    "NanchangNewsGeneralistChannel.cn": ("南昌新闻综合", "地方台", 3),
+    "NeiMonggolTV2MongolianCultureChannel.cn": ("内蒙古蒙语文化", "地方台", 2),
+    "PingxiangTVNewsChannel.cn": ("萍乡新闻", "地方台", 3),
+    "QTV1.cn": ("青岛新闻综合", "地方台", 3),
+    "QTV2.cn": ("青岛经济", "地方台", 3),
+    "QTV3.cn": ("青岛影视频道", "影视剧场", 3),
+    "QTV4.cn": ("青岛娱乐", "地方台", 3),
+    "QTV5.cn": ("青岛体育休闲", "体育竞技", 3),
+    "QTV6.cn": ("青岛少儿", "少儿", 3),
+    "QianjiangChannel.cn": ("钱江频道", "地方台", 2),
+    "ShandongTVAgriculturalScienceChannel.cn": ("山东农科", "地方台", 2),
+    "ShandongTVChildrensChannel.cn": ("山东少儿", "少儿", 2),
+    "ShandongTVLifeChannel.cn": ("山东生活", "地方台", 2),
+    "ShandongTVQiluChannel.cn": ("山东齐鲁", "地方台", 2),
+    "ShandongTVSportsChannel.cn": ("山东体育", "体育竞技", 2),
+    "ShandongTVVarietyChannel.cn": ("山东综艺", "地方台", 2),
+    "SichuanTVWomenandChildrenChannel.cn": ("四川妇女儿童", "少儿", 2),
+    "SipingTV.cn": ("四平电视台", "地方台", 3),
+    "TonghuaTV.cn": ("通化电视台", "地方台", 3),
+    "TVBRICSChinese.cn": ("TV BRICS 中文", "新闻资讯", 2),
+    "XianBusinessInformationChannel.cn": ("西安商务资讯", "地方台", 3),
+    "XianSilkRoadChannel.cn": ("西安丝路频道", "地方台", 3),
+    "XiamenStarTVChina.cn": ("厦门卫视", "地方台", 2),
+    "XinjiangTV2.cn": ("新疆维语新闻综合", "地方台", 2),
+    "XinjiangTV3.cn": ("新疆哈萨克语", "地方台", 2),
+    "XinjiangTV5.cn": ("新疆少儿", "少儿", 2),
+    "XinjiangTV8.cn": ("新疆经济生活", "地方台", 2),
+    "XizangTVTibetan.cn": ("西藏藏语卫视", "地方台", 2),
+    "XuzhouEconomicLifeChannel.cn": ("徐州经济生活", "地方台", 3),
+    "YanbianCineseComprehensiveChannel.cn": ("延边汉语综合", "地方台", 2),
+    "YichangSanxiaGeneralChannel.cn": ("宜昌三峡综合", "地方台", 3),
+    "YichangSanxiaTravelLifeChannel.cn": ("宜昌三峡旅游生活", "地方台", 3),
+    "YouManCartoonChannel.cn": ("优漫卡通", "少儿", 2),
+    "ZhejiangChildrensChannel.cn": ("浙江少儿", "少儿", 2),
+    "ZhejiangEconomicChannel.cn": ("浙江经视", "地方台", 2),
+    "ZhejiangEducationTechnologyChannel.cn": ("浙江教科", "教育", 2),
+    "ZhejiangInternationalChannel.cn": ("浙江国际", "地方台", 2),
+    "ZhejiangMinshengLeisure.cn": ("浙江民生休闲", "地方台", 2),
+    # Upstream shares this id between 延边卫视 and 康巴卫视; the name cross-check
+    # in normalize_iptvorg_channel keeps only the matching station.
+    "YanbianSatelliteTV.cn": ("延边卫视", "卫视", 2),
+    "HighChannelTV.cn": ("高台电视台", "地方台", 3),
+}
+for _host, (_cn, _grp, _tier) in _IPTVORG_LOCAL.items():
+    _register_iptvorg(_cn, _grp, _tier, (f"{_host}@HD", f"{_host}@SD"))
+
+# Foreign-hosted Chinese-language channels that iptv-org lists under CN but which
+# the safety policy must drop (political/religious foreign broadcasters).
+IPTVORG_BLOCKED_TVGIDS: frozenset[str] = frozenset(
+    {
+        "VoATVChina.cn@SD",
+        "VoATVChina.cn@HD",
+        "ABNChina.us@SD",
+        "ABNChina.us@HD",
+        "AngelTV.in@Chinese",
+        "HomePlus.ir@SD",
+    }
+)
+
 LIVE_LOGO_BASE = "https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/"
 
 def resolve_channel_logo_url(canon_name: str, upstream_logo: str = "") -> str:
@@ -820,14 +1036,88 @@ def normalize_cn_channel(raw_name: str, raw_group: str) -> tuple[str, str] | Non
     return None
 
 
-def parse_live_playlist(text: str) -> list[tuple[str, str, str, str]]:
-    """Returns list of (raw_name, raw_group, url, logo_url)."""
-    out: list[tuple[str, str, str, str]] = []
+_IPTVORG_QUALITY_RE = re.compile(
+    r"[\(\[]\s*(?:\d{3,4}[pi]|HD|SD|4K|8K|Not 24/7|Geo-blocked|Keep it simple)\s*[\)\]]",
+    re.I,
+)
+
+# Traditional -> simplified forms for the station cores we actually map. iptv-org
+# occasionally publishes traditional names (萍鄉新聞綜合) for a reviewed id.
+_IPTVORG_T2S = str.maketrans("鄉聞綜視臺東華龍經濟體育軍農醫藥衛劇場", "乡闻综视台东华龙经济体育军农医药卫剧场")
+
+
+def _iptvorg_names_compatible(mapped: str, upstream: str) -> bool:
+    """Guard against tvg-ids that upstream reuses for more than one station.
+
+    iptv-org reuses some ids across quality variants of the same channel (fine)
+    but occasionally across genuinely different stations, e.g.
+    ``YanbianSatelliteTV.cn@SD`` carries both 延边卫视 and 康巴卫视. When the
+    upstream name is Chinese we compare the leading station core, so a mismatched
+    station is dropped instead of inheriting a wrong reviewed label.
+    """
+    clean = _IPTVORG_QUALITY_RE.sub("", upstream or "").strip()
+    if not clean or not re.search(r"[\u4e00-\u9fff]", clean):
+        # English upstream names carry no comparable station core; trust the id.
+        return True
+    clean = clean.translate(_IPTVORG_T2S)
+    mapped_norm = (mapped or "").translate(_IPTVORG_T2S)
+
+    def _core(text: str) -> str:
+        # Drop network prefixes and latin/digit noise, then keep the first two
+        # Han characters: the station name itself. Generic suffixes like 卫视 or
+        # 频道 are deliberately NOT part of the core, otherwise 延边卫视 and
+        # 康巴卫视 would look alike.
+        text = re.sub(r"^(?:CCTV|CETV|CHC|CGTN|BRTV)[-+\s]*", "", text)
+        han = re.sub(r"[^\u4e00-\u9fff]", "", text)
+        return han[:2]
+
+    upstream_core = _core(clean)
+    mapped_core = _core(mapped_norm)
+    if not upstream_core or not mapped_core:
+        return False
+    return upstream_core == mapped_core
+
+
+def normalize_iptvorg_channel(
+    raw_name: str,
+    raw_group: str,
+    tvg_id: str,
+) -> tuple[str, str, int] | None:
+    """Map an iptv-org entry to (canonical_name, group_title, tier) via its tvg-id.
+
+    Returns None when the id is unknown or the channel is on the block list, so
+    iptv-org can never widen the catalogue beyond the reviewed map above.
+    """
+    tid = (tvg_id or "").strip()
+    if not tid:
+        return None
+    if tid in IPTVORG_BLOCKED_TVGIDS:
+        return None
+    meta = IPTVORG_TVGID_MAP.get(tid)
+    if not meta:
+        return None
+    name = meta["name"]
+    group = meta["group"]
+    if not _iptvorg_names_compatible(name, raw_name):
+        return None
+    if is_unsafe(f"{name} {raw_name} {raw_group} {tid}"):
+        return None
+    return name, group, int(meta["tier"])
+
+
+def parse_live_playlist(text: str) -> list[tuple[str, str, str, str, str]]:
+    """Returns list of (raw_name, raw_group, url, logo_url, tvg_id).
+
+    tvg_id is captured because iptv-org names channels in English but tags every
+    entry with a stable id ("CCTV1.cn@HD"), which is the only reliable join key.
+    """
+    out: list[tuple[str, str, str, str, str]] = []
     lines = text.replace("\r", "").split("\n")
     if "#EXTINF" in text.upper():
         cur_name = ""
         cur_group = ""
         cur_logo = ""
+        cur_tvgid = ""
         for ln in lines:
             s = ln.strip()
             if not s:
@@ -835,15 +1125,18 @@ def parse_live_playlist(text: str) -> list[tuple[str, str, str, str]]:
             if s.upper().startswith("#EXTINF"):
                 gm = re.search(r'group-title="([^"]*)"', s, re.I)
                 lm = re.search(r'tvg-logo="([^"]*)"', s, re.I)
+                im = re.search(r'tvg-id="([^"]*)"', s, re.I)
                 cur_group = gm.group(1).strip() if gm else ""
                 cur_logo = lm.group(1).strip() if lm else ""
+                cur_tvgid = im.group(1).strip() if im else ""
                 cur_name = s.rsplit(",", 1)[-1].strip() if "," in s else ""
             elif not s.startswith("#") and s.startswith(("http://", "https://")):
                 u = s.split("$", 1)[0].strip()
                 if cur_name and u:
-                    out.append((cur_name, cur_group, u, cur_logo))
+                    out.append((cur_name, cur_group, u, cur_logo, cur_tvgid))
                 cur_name = ""
                 cur_logo = ""
+                cur_tvgid = ""
     else:
         cur_group = ""
         for ln in lines:
@@ -859,7 +1152,7 @@ def parse_live_playlist(text: str) -> list[tuple[str, str, str, str]]:
                 for part in rest.split("#"):
                     u = part.split("$", 1)[0].strip()
                     if nm and u.startswith(("http://", "https://")):
-                        out.append((nm, cur_group, u, ""))
+                        out.append((nm, cur_group, u, "", ""))
     return out
 
 
@@ -1077,32 +1370,67 @@ def run_live_probe(
     upstreams = sorted(cfg.get("liveUpstreams", []), key=lambda x: int(x.get("priority", 99)))
     channel_pool: dict[str, dict[str, Any]] = {}
     upstream_stats: list[dict[str, Any]] = []
+    # Mirrors of an upstream we already consumed successfully (e.g. the raw and
+    # GitHub-Pages URLs of the same iptv-org list). Skip them so the probe budget
+    # is not spent re-testing byte-identical routes.
+    satisfied_mirrors: set[str] = set()
 
     for up in upstreams:
+        mirror_of = str(up.get("mirrorOf") or "")
+        if mirror_of and mirror_of in satisfied_mirrors:
+            print(f"[LIVE] Upstream {up['name']}: skipped (mirror of {mirror_of} already fetched)")
+            continue
         t0 = time.perf_counter()
         raw_txt = fetch_github_text_with_mirrors(up["url"], proxies, timeout_sec=10.0)
         elapsed_ms = int(round((time.perf_counter() - t0) * 1000.0))
         if not raw_txt:
             print(f"[LIVE] Upstream failed: {up['name']} ({up['url']})")
             continue
+        if up.get("id"):
+            satisfied_mirrors.add(str(up["id"]))
         entries = parse_live_playlist(raw_txt)
+        # iptv-org publishes English names + stable tvg-ids; other upstreams use
+        # Chinese names. Pick the matcher the upstream is tagged with.
+        use_tvgid = str(up.get("matcher") or "").lower() == "tvgid"
         kept = 0
-        for raw_name, raw_group, url, raw_logo in entries:
+        for raw_name, raw_group, url, raw_logo, raw_tvgid in entries:
             if ipv4_only and "//[" in url:
                 continue
             if "/audio/" in url.lower() or is_ad_live_relay(url):
                 continue
-            norm = normalize_cn_channel(raw_name, raw_group)
-            if not norm:
-                continue
-            canon_name, canon_group = norm
-            bucket = channel_pool.setdefault(canon_name, {"name": canon_name, "group": canon_group, "logo": "", "urls": []})
+            if use_tvgid:
+                hit = normalize_iptvorg_channel(raw_name, raw_group, raw_tvgid)
+                if not hit and not (raw_tvgid or "").strip():
+                    # ~45% of iptv-org rows carry no tvg-id; several are real
+                    # CCTV/卫视 streams, so fall back to the Chinese-name matcher
+                    # rather than discarding them outright.
+                    norm = normalize_cn_channel(raw_name, raw_group)
+                    if norm:
+                        hit = (norm[0], norm[1], 0 if norm[1] in ("央视", "卫视") else 1)
+                if not hit:
+                    continue
+                canon_name, canon_group, tier = hit
+            else:
+                norm = normalize_cn_channel(raw_name, raw_group)
+                if not norm:
+                    continue
+                canon_name, canon_group = norm
+                tier = 0 if canon_group in ("央视", "卫视") else 1
+            bucket = channel_pool.setdefault(
+                canon_name,
+                {"name": canon_name, "group": canon_group, "logo": "", "urls": [], "tier": tier},
+            )
+            # Keep the best (lowest) tier seen for this channel.
+            bucket["tier"] = min(int(bucket.get("tier", tier)), tier)
             if raw_logo and not bucket["logo"]:
                 bucket["logo"] = raw_logo
             if url not in bucket["urls"] and len(bucket["urls"]) < max_cand_per_ch:
                 bucket["urls"].append(url)
                 kept += 1
-        print(f"[LIVE] Upstream {up['name']}: parsed={len(entries)}, matched CCTV/卫视={kept} ({elapsed_ms}ms)")
+        print(
+            f"[LIVE] Upstream {up['name']}: parsed={len(entries)}, matched={kept} "
+            f"({'tvg-id' if use_tvgid else 'name'} matcher, {elapsed_ms}ms)"
+        )
         if kept > 0:
             upstream_stats.append({**up, "latencyMs": elapsed_ms, "channelCount": len(entries)})
 
@@ -1127,12 +1455,20 @@ def run_live_probe(
                 passed_by_ch.setdefault(ch, []).append({**res, "name": ch, "group": grp})
 
     def channel_sort_key(ch_name: str) -> tuple[int, int, str]:
+        # Every branch returns (bucket, numeric_index, name): the second slot must
+        # stay numeric in all branches or tuple comparison raises TypeError.
         if ch_name.startswith("CCTV-"):
             order = list(CCTV_STANDARD_NAMES.values())
             idx = order.index(ch_name) if ch_name in order else 99
             return (0, idx, ch_name)
+        if ch_name.startswith("CETV-"):
+            return (1, 0, ch_name)
         idx = WEISHI_CANONICAL.index(ch_name) if ch_name in WEISHI_CANONICAL else 999
-        return (1, idx, ch_name)
+        if idx != 999:
+            return (2, idx, ch_name)
+        # iptv-org additions: tier 1 national/specialty, 2 provincial, 3 municipal.
+        tier = int(channel_pool.get(ch_name, {}).get("tier", 2))
+        return (3 + tier, 0, ch_name)
 
     curated_channels: list[dict[str, Any]] = []
     for ch_name in sorted(passed_by_ch.keys(), key=channel_sort_key):
@@ -1228,7 +1564,7 @@ def write_manifest_and_report(
                 "id": "curated-live-cn",
                 "name": "云端精选央视卫视",
                 "url": f"{GITHUB_REPO_RAW_BASE}/sources/live-cn.m3u",
-                "description": f"云电脑实测秒开精选（{len(curated_channels)} 个央视/卫视 · {live_route_count} 条可用线路）",
+                "description": f"云电脑实测秒开精选（{len(curated_channels)} 个央视/卫视/地方台 · {live_route_count} 条可用线路）",
                 "format": "m3u",
                 "enabled": True,
                 "builtin": True,
@@ -1257,7 +1593,7 @@ def write_manifest_and_report(
         "",
         f"- 更新时间（北京时间）：`{now_bj}`",
         f"- 有效点播源：**{len(final_vod)}** 个",
-        f"- 精选直播频道（仅央视+卫视）：**{len(curated_channels)}** 个频道 / **{live_route_count}** 条实测线路",
+        f"- 精选直播频道（央视+卫视+iptv-org 地方台/专业频道）：**{len(curated_channels)}** 个频道 / **{live_route_count}** 条实测线路",
         "",
     ]
     if vod_sites:

@@ -110,6 +110,23 @@
       "name": "ChinaIPTV 实时更新",
       "url": "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8",
       "priority": 6
+    },
+    {
+      "id": "iptv-org-cn",
+      "name": "iptv-org 中国大陆",
+      "url": "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u",
+      "priority": 7,
+      "matcher": "tvgid",
+      "description": "github.com/iptv-org/iptv 中国大陆清单；英文台名，按 tvg-id 精确映射到中文台名"
+    },
+    {
+      "id": "iptv-org-cn-cdn",
+      "name": "iptv-org 中国大陆 (CDN)",
+      "url": "https://iptv-org.github.io/iptv/countries/cn.m3u",
+      "priority": 8,
+      "matcher": "tvgid",
+      "mirrorOf": "iptv-org-cn",
+      "description": "同一清单的 GitHub Pages 镜像，仅在 raw 域名拉取失败时回退"
     }
   ],
   "liveFilter": {

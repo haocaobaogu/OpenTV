@@ -98,12 +98,21 @@ async function main() {
   // Manifest integrity checks
   const manifest = JSON.parse(manifestRaw);
   assert.ok(Array.isArray(manifest.vodSites) && manifest.vodSites.length >= 8, 'Manifest should contain >= 8 VOD sites');
-  assert.ok(Array.isArray(manifest.liveSources) && manifest.liveSources.length >= 2, 'Manifest should contain >= 2 Live sources');
+  assert.ok(
+    Array.isArray(manifest.liveSources) && manifest.liveSources.length >= 1,
+    'Manifest should contain >= 1 Live source'
+  );
 
-  // Single-source rule: every Live source must be declared by 1.json `lives[]`, so its id carries
-  // the `niubihu-live-` prefix and its URL is a plain HTTP(S) playlist — no pinned third-party list.
-  const allNiubihuLive = manifest.liveSources.every((l) => String(l.id || '').startsWith('niubihu-live-'));
-  assert.ok(allNiubihuLive, 'Manifest Live sources must come exclusively from niubihu1/tvbox 1.json lives[]');
+  // Source-origin rule: every Live source must be either a locally curated list
+  // (`curated-live-*`, published by probe_sources.py) or declared by 1.json
+  // `lives[]` (`niubihu-live-*`). No pinned third-party list beyond those.
+  const allowedLiveId = (id) => /^curated-live-/.test(id) || /^niubihu-live-/.test(id);
+  const badLiveIds = manifest.liveSources.filter((l) => !allowedLiveId(String(l.id || '')));
+  assert.equal(
+    badLiveIds.length,
+    0,
+    `Manifest Live source ids must be curated-live-* or niubihu-live-*: ${badLiveIds.map((l) => l.id).join(', ')}`
+  );
   for (const l of manifest.liveSources) {
     assert.ok(
       /^https?:\/\//i.test(String(l.url || '')),

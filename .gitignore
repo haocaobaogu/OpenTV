@@ -8,3 +8,5 @@ debug.keystore
 *.iml
 .idea/
 dist-apk/
+__pycache__/
+*.pyc
