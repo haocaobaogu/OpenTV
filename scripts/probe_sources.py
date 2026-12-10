@@ -513,6 +513,111 @@ def fetch_github_text_with_mirrors(raw_url: str, proxies: list[str], timeout_sec
 
 # ---------------- Pure-Python H.264 SPS Parser ----------------
 
+def _decode_hevc_sps(rbsp: bytes) -> tuple[int, int] | None:
+    """Decode picture size from an HEVC SPS (H.265).
+
+    Without this, every HEVC stream reports 0x0 and the quality ranking cannot
+    tell a 4K feed from a 576p one — which is how low-bitrate HEVC relays kept
+    winning over real HD. Mirrors the H.264 reader's bit/exp-Golomb helpers.
+    """
+    bit = 0
+    total_bits = len(rbsp) * 8
+
+    def read_bits(n: int) -> int:
+        nonlocal bit
+        v = 0
+        for _ in range(n):
+            if bit >= total_bits:
+                return 0
+            b = rbsp[bit >> 3]
+            v = (v << 1) | ((b >> (7 - (bit & 7))) & 1)
+            bit += 1
+        return v
+
+    def read_ue() -> int:
+        z = 0
+        while bit < total_bits and read_bits(1) == 0 and z < 32:
+            z += 1
+        return 0 if z == 0 else ((1 << z) - 1 + read_bits(z))
+
+    def read_se() -> int:
+        v = read_ue()
+        return ((v + 1) >> 1) if (v & 1) else -(v >> 1)
+
+    def skip_profile_tier_level(profile_present: int) -> None:
+        if profile_present:
+            read_bits(2)          # general_profile_space
+            read_bits(1)          # general_tier_flag
+            read_bits(5)          # general_profile_idc
+            read_bits(32)         # general_profile_compatibility_flags
+            read_bits(48)         # general_constraint_indicator_flags
+            read_bits(8)          # general_level_idc
+        max_sub_layers_minus1 = read_bits(3)
+        read_bits(1)              # general_temporal_id_nesting_flag (sps) / reserved
+        # profile_tier_level sub-layer fields
+        sub_profile: list[int] = []
+        sub_level: list[int] = []
+        for _ in range(max_sub_layers_minus1):
+            sub_profile.append(read_bits(1))
+            sub_level.append(read_bits(1))
+        if max_sub_layers_minus1 > 0:
+            for _ in range(max_sub_layers_minus1, 8):
+                read_bits(2)      # reserved_zero_2bits
+        for i in range(max_sub_layers_minus1):
+            if sub_profile[i]:
+                read_bits(88)     # sub-layer profile/constraint flags
+            if sub_level[i]:
+                read_bits(8)      # sub_layer_level_idc
+
+    try:
+        read_bits(4)              # sps_video_parameter_set_id
+        max_sub_layers_minus1 = read_bits(3)
+        read_bits(1)              # sps_temporal_id_nesting_flag
+        # general profile_tier_level (profilePresentFlag=1)
+        read_bits(2)
+        read_bits(1)
+        read_bits(5)
+        read_bits(32)
+        read_bits(48)
+        read_bits(8)
+        sub_profile = []
+        sub_level = []
+        for _ in range(max_sub_layers_minus1):
+            sub_profile.append(read_bits(1))
+            sub_level.append(read_bits(1))
+        if max_sub_layers_minus1 > 0:
+            for _ in range(max_sub_layers_minus1, 8):
+                read_bits(2)
+        for i in range(max_sub_layers_minus1):
+            if sub_profile[i]:
+                read_bits(88)
+            if sub_level[i]:
+                read_bits(8)
+        read_ue()                 # sps_seq_parameter_set_id
+        chroma_format_idc = read_ue()
+        if chroma_format_idc == 3:
+            read_bits(1)          # separate_colour_plane_flag
+        pic_w = read_ue()         # pic_width_in_luma_samples
+        pic_h = read_ue()         # pic_height_in_luma_samples
+        if read_bits(1):          # conformance_window_flag
+            crop_l = read_ue()
+            crop_r = read_ue()
+            crop_t = read_ue()
+            crop_b = read_ue()
+        else:
+            crop_l = crop_r = crop_t = crop_b = 0
+        # Chroma subsampling for the conformance window scaling.
+        sub_x = 2 if chroma_format_idc in (1, 2, 3) else 1
+        sub_y = 2 if chroma_format_idc == 1 else 1
+        width = pic_w - (crop_l + crop_r) * sub_x
+        height = pic_h - (crop_t + crop_b) * sub_y
+        if 240 <= width <= 7680 and 144 <= height <= 4320:
+            return width, height
+    except Exception:
+        return None
+    return None
+
+
 def _decode_h264_sps(rbsp: bytes) -> tuple[int, int] | None:
     bit = 0
     total_bits = len(rbsp) * 8
@@ -667,6 +772,22 @@ def parse_ts_resolution(buf: bytes) -> tuple[int, int, str] | None:
             if dims:
                 return dims[0], dims[1], "H264"
         elif nal_type_265 == 33:
+            # HEVC NAL header is TWO bytes (forbidden+type, then layer/temporal),
+            # unlike H.264's one. Starting the RBSP at +1 shifted every bit by 8
+            # and made every HEVC stream report 0x0.
+            rbsp = bytearray()
+            j = nal_start + 2
+            end = min(n, nal_start + 256)
+            while j < end:
+                if j + 2 < n and es[j:j + 3] == b"\x00\x00\x03":
+                    rbsp.extend((0, 0))
+                    j += 3
+                else:
+                    rbsp.append(es[j])
+                    j += 1
+            dims = _decode_hevc_sps(bytes(rbsp))
+            if dims:
+                return dims[0], dims[1], "HEVC"
             return 0, 0, "HEVC"
         i = nal_start + 1
     return None
@@ -1229,8 +1350,13 @@ def probe_live_stream(
                     return {"ok": False}
                 if is_ad_live_relay(url, final_url, server_hdr, pl_raw):
                     return {"ok": False}
-                # Follow master playlist if needed
+                # Follow master playlist if needed. We remember the master URL and
+                # its advertised BANDWIDTH so the app can keep ABR instead of being
+                # pinned to one rendition.
                 next_uri = ""
+                master_bw = 0
+                master_url = ""
+                master_res: tuple[int, int] = (0, 0)
                 if "#EXT-X-STREAM-INF" in pl_raw:
                     lines = pl_raw.splitlines()
                     best_bw = -1
@@ -1238,14 +1364,21 @@ def probe_live_stream(
                         if ln.startswith("#EXT-X-STREAM-INF"):
                             bw_m = re.search(r"BANDWIDTH=(\d+)", ln)
                             bw = int(bw_m.group(1)) if bw_m else 0
+                            res_m = re.search(r"RESOLUTION=(\d+)x(\d+)", ln)
                             for k in range(i + 1, len(lines)):
                                 c = lines[k].strip()
                                 if c and not c.startswith("#"):
                                     if bw >= best_bw:
                                         best_bw = bw
                                         next_uri = c
+                                        if res_m:
+                                            master_res = (int(res_m.group(1)), int(res_m.group(2)))
+                                        else:
+                                            master_res = (0, 0)
                                     break
                     if next_uri:
+                        master_url = final_url
+                        master_bw = max(0, best_bw)
                         sub_url = urllib.parse.urljoin(final_url, next_uri)
                         ok2, _, _, sub_txt, sub_final = fetch_url(sub_url, timeout_sec=timeout_sec, max_bytes=524_288)
                         if not ok2 or not isinstance(sub_txt, str) or "#EXTM3U" not in sub_txt:
@@ -1296,16 +1429,40 @@ def probe_live_stream(
                 speed_kbps = int(round((total_seg_bytes * 8) / dl_sec / 1000.0))
                 if ttfb_ms > max_ttfb_ms or speed_kbps < min_speed_kbps:
                     return {"ok": False}
+                # Real encoded bitrate: segment bytes over the media duration they
+                # cover. This is what actually determines picture quality, unlike
+                # speedKbps which only says how fast the CDN hands it over.
+                seg_dur_total = sum(max(1.0, sd) for _su, sd in test_segs)
+                bitrate_kbps = int(round((total_seg_bytes * 8) / seg_dur_total / 1000.0))
                 ts_info = parse_ts_resolution(last_bytes[:196_608])
+                w = ts_info[0] if ts_info else 0
+                h = ts_info[1] if ts_info else 0
+                codec = ts_info[2] if ts_info else ""
+                # fMP4/PES-fragmented streams have no TS sync byte for our parser;
+                # fall back to what the master playlist advertises.
+                if not (w and h) and master_res[0] and master_res[1]:
+                    w, h = master_res
+                # Sanity gate: reject absurd aspect ratios, which come from
+                # misparsed SPS or garbage segments (e.g. 752x3200 "4K").
+                if w and h:
+                    ar = w / h
+                    if not (0.9 <= ar <= 2.5) or h < 144 or h > 4320:
+                        w = h = 0
+                        codec = ""
                 return {
                     "ok": True,
                     "url": url,
                     "ttfbMs": ttfb_ms,
                     "speedKbps": speed_kbps,
+                    "bitrateKbps": bitrate_kbps,
                     "dlRatio": dl_ratio,
                     "smooth": dl_ratio <= max_download_ratio,
-                    "width": ts_info[0] if ts_info else 0,
-                    "height": ts_info[1] if ts_info else 0,
+                    "width": w,
+                    "height": h,
+                    "codec": codec,
+                    "isMaster": bool(master_url),
+                    "masterUrl": master_url,
+                    "hlsBandwidthKbps": int(round(master_bw / 1000.0)) if master_bw else 0,
                 }
             else:
                 ttfb_ms = int(round((time.perf_counter() - t0) * 1000.0))
@@ -1473,17 +1630,14 @@ def run_live_probe(
     curated_channels: list[dict[str, Any]] = []
     for ch_name in sorted(passed_by_ch.keys(), key=channel_sort_key):
         all_passed = passed_by_ch[ch_name]
+        # Quality-first selection. Fluency (dlRatio) is only a gate: a route that
+        # stutters is dropped if a smooth one exists, but among routes that are
+        # all smooth we rank by picture, not by who is least loaded. The old key
+        # put dlRatio ahead of resolution, which let a 576p relay beat 1080p
+        # purely because it had more headroom — the reason the app looked soft.
         smooth_only = [r for r in all_passed if r.get("smooth")]
         pool_routes = smooth_only if smooth_only else all_passed
-        routes = sorted(
-            pool_routes,
-            key=lambda r: (
-                0 if r.get("smooth") else 1,
-                round(r.get("dlRatio", 1.0), 2),
-                -(1 if r["width"] >= 1800 else 0),
-                r["ttfbMs"],
-            ),
-        )[:max_routes]
+        routes = sorted(pool_routes, key=_live_quality_key)[:max_routes]
         curated_channels.append(
             {
                 "name": ch_name,
@@ -1493,14 +1647,66 @@ def run_live_probe(
             }
         )
         best = routes[0]
-        res_txt = f"{best['width']}x{best['height']}" if best["width"] > 0 else "SD/HD"
+        res_txt = f"{best['width']}x{best['height']}" if best.get("width") else "unknown"
+        q_txt = _quality_label(best) or "-"
         tag = "SMOOTH" if best.get("smooth") else "FALLBK"
         print(
             f"  [LIVE][{tag}] {ch_name:<12} | routes={len(routes)} | "
-            f"dlRatio={best.get('dlRatio', 0):.2f} | best={best['ttfbMs']}ms {best['speedKbps']}kbps ({res_txt})"
+            f"best={res_txt} {q_txt} {best.get('bitrateKbps', 0)}kbps "
+            f"| {best['ttfbMs']}ms | dlRatio={best.get('dlRatio', 0):.2f}"
         )
 
     return curated_channels, upstream_stats
+
+
+def _live_quality_key(r: dict[str, Any]) -> tuple:
+    """Rank live routes by picture quality first, then stability.
+
+    Order of intent:
+      1. resolution   - real pixels (4K > 1080p > 720p > SD)
+      2. bitrate      - encoded Mbps, catches "1080p upscaled from 576p" relays
+      3. ABR capable  - a master playlist lets ExoPlayer adapt instead of pinning
+      4. fluency      - dlRatio as a *tiebreak*, not the primary signal
+      5. ttfb         - fastest first frame among equals
+    Unknown resolution sorts last rather than being assumed good, so an
+    unprobed stream cannot outrank a measured 1080p one.
+    """
+    height = int(r.get("height") or 0)
+    width = int(r.get("width") or 0)
+    pixels = height * width if height and width else 0
+    bitrate = int(r.get("bitrateKbps") or 0) or int(r.get("hlsBandwidthKbps") or 0)
+    return (
+        0 if pixels else 1,               # measured picture before unmeasured
+        -pixels,                          # more pixels is better
+        -bitrate,                         # higher real bitrate is better
+        0 if r.get("isMaster") else 1,    # prefer adaptive masters
+        0 if r.get("smooth") else 1,
+        round(r.get("dlRatio", 1.0), 2),
+        int(r.get("ttfbMs") or 99999),
+    )
+
+
+def _quality_label(r: dict[str, Any]) -> str:
+    """Human/player-readable quality tag for an EXTINF line."""
+    h = int(r.get("height") or 0)
+    if h >= 2160:
+        tag = "4K"
+    elif h >= 1440:
+        tag = "2K"
+    elif h >= 1080:
+        tag = "1080P"
+    elif h >= 720:
+        tag = "720P"
+    elif h >= 576:
+        tag = "576P"
+    elif h > 0:
+        tag = "SD"
+    else:
+        tag = ""
+    codec = (r.get("codec") or "").upper()
+    if codec == "HEVC":
+        tag = f"{tag} HEVC" if tag else "HEVC"
+    return tag.strip()
 
 
 def write_live_m3u(curated_channels: list[dict[str, Any]], now_bj: str) -> int:
@@ -1512,8 +1718,18 @@ def write_live_m3u(curated_channels: list[dict[str, Any]], now_bj: str) -> int:
         logo_url = ch.get("logo") or resolve_channel_logo_url(ch["name"])
         logo_attr = f' tvg-logo="{logo_url}"' if logo_url else ""
         for r in ch["routes"]:
-            lines.append(f'#EXTINF:-1 tvg-name="{ch["name"]}"{logo_attr} group-title="{ch["group"]}",{ch["name"]}')
-            lines.append(r["url"])
+            q = _quality_label(r)
+            q_attr = f' quality="{q}"' if q else ""
+            br = int(r.get("bitrateKbps") or 0)
+            br_attr = f' bitrate="{br}"' if br else ""
+            lines.append(
+                f'#EXTINF:-1 tvg-name="{ch["name"]}"{logo_attr}{q_attr}{br_attr} '
+                f'group-title="{ch["group"]}",{ch["name"]}'
+            )
+            # Prefer the master playlist so ExoPlayer keeps adaptive bitrate;
+            # the probed rendition URL is a pinned fallback only.
+            play_url = r.get("masterUrl") or r["url"]
+            lines.append(play_url)
             route_count += 1
     LIVE_M3U_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return route_count
@@ -1610,31 +1826,55 @@ def write_manifest_and_report(
             )
         md.append("")
     if curated_channels:
+        # Quality summary lets you audit picture quality at a glance instead of
+        # trusting the pick.
+        def _h(ch: dict[str, Any]) -> int:
+            return int(ch["routes"][0].get("height") or 0)
+
+        n4k = sum(1 for c in curated_channels if _h(c) >= 2160)
+        n1080 = sum(1 for c in curated_channels if 1080 <= _h(c) < 2160)
+        n720 = sum(1 for c in curated_channels if 720 <= _h(c) < 1080)
+        nsd = sum(1 for c in curated_channels if 0 < _h(c) < 720)
+        nunk = sum(1 for c in curated_channels if _h(c) == 0)
         md.extend([
+            "## 画质分布（按每个频道的首选线路统计）",
+            "",
+            f"- 4K：**{n4k}** 个　1080P：**{n1080}** 个　720P：**{n720}** 个　"
+            f"SD：**{nsd}** 个　未解析：**{nunk}** 个",
+            "",
+            "选取策略：**画质优先**。先按真实分辨率排序，再按实测编码码率"
+            "（防止低码率伪高清），最后才用流畅度与首帧速度做同分排序；"
+            "卡顿线路仅在存在更流畅线路时被降级。",
+            "",
             "## 精选直播频道总览（全部频道）",
             "",
-            "| 频道 | 分组 | 可用线路 | 最快首帧 | 实测带宽 |",
-            "|---|---|---:|---:|---:|",
+            "| 频道 | 分组 | 可用线路 | 画质 | 码率 | 最快首帧 |",
+            "|---|---|---:|---|---:|---:|",
         ])
         for ch in curated_channels:
             b = ch["routes"][0]
             md.append(
-                f"| {ch['name']} | {ch['group']} | {len(ch['routes'])} | {b['ttfbMs']} ms | {b['speedKbps']} kbps |"
+                f"| {ch['name']} | {ch['group']} | {len(ch['routes'])} | "
+                f"{_quality_label(b) or '—'} | {int(b.get('bitrateKbps') or 0)} kbps | {b['ttfbMs']} ms |"
             )
         md.append("")
         md.extend([
             "## 精选直播线路明细（全部频道 · 全部线路）",
             "",
-            "按线路综合表现排序（1 为最快）；分辨率由 TS 流探测，`—` 表示未能解析。",
+            "按画质优先排序（1 为最佳）；分辨率由 TS 流探测，`—` 表示未能解析。",
             "",
-            "| 频道 | # | 首帧 TTFB | 实测带宽 | 分辨率 | 线路 |",
-            "|---|---:|---:|---:|---|---|",
+            "| 频道 | # | 画质 | 码率 | 首帧 TTFB | 分辨率 | ABR | 线路 |",
+            "|---|---:|---|---:|---:|---|---|---|",
         ])
         for ch in curated_channels:
             for idx, r in enumerate(ch["routes"], 1):
                 res_txt = f"{r['width']}x{r['height']}" if r.get("width") and r.get("height") else "—"
+                br = int(r.get("bitrateKbps") or 0)
+                abr = "是" if r.get("isMaster") else "—"
+                play = r.get("masterUrl") or r["url"]
                 md.append(
-                    f"| {ch['name']} | {idx} | {r['ttfbMs']} ms | {r['speedKbps']} kbps | {res_txt} | `{r['url']}` |"
+                    f"| {ch['name']} | {idx} | {_quality_label(r) or '—'} | {br} kbps | "
+                    f"{r['ttfbMs']} ms | {res_txt} | {abr} | `{play}` |"
                 )
         md.append("")
     REPORT_PATH.write_text("\n".join(md), encoding="utf-8")
