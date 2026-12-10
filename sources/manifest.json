@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Cloud Prober (Python)",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-10T12:25:58Z",
-  "updatedAtBeijing": "2026-12-10 20:25",
-  "vodCount": 1,
+  "updatedAt": "2026-12-10T13:22:17Z",
+  "updatedAtBeijing": "2026-12-10 21:22",
+  "vodCount": 2,
   "liveCount": 1,
   "vodSites": [
     {
@@ -14,12 +14,26 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1769,
+      "latencyMs": 1563,
       "sampleCount": 30,
-      "qualityScore": 106.1,
+      "qualityScore": 111.6,
       "maxResolution": "1920x1280",
       "avgBitrateKbps": 1717,
-      "avgSpeedMBs": 2.07
+      "avgSpeedMBs": 2.72
+    },
+    {
+      "id": "curated-360zy",
+      "name": "360资源",
+      "api": "https://360zy.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (360资源)",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 2473,
+      "sampleCount": 20,
+      "qualityScore": 52.3,
+      "maxResolution": "1024x1280",
+      "avgBitrateKbps": 656,
+      "avgSpeedMBs": 0.8
     }
   ],
   "liveSources": [
@@ -27,12 +41,12 @@
       "id": "curated-live-cn",
       "name": "云端精选央视卫视",
       "url": "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u",
-      "description": "云电脑实测秒开精选（49 个央视/卫视 · 92 条可用线路）",
+      "description": "云电脑实测秒开精选（49 个央视/卫视 · 93 条可用线路）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
       "latencyMs": 120,
-      "channelCount": 92
+      "channelCount": 93
     }
   ]
 }
