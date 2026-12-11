@@ -31,6 +31,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -451,14 +452,15 @@ def probe_media_with_ffprobe(data: bytes, ext: str = ".ts") -> dict[str, Any] | 
                 pass
 
 
-def fetch_url(
+def fetch_url_detailed(
     url: str,
     timeout_sec: float = 6.0,
     max_bytes: int = 2_000_000,
     as_bytes: bool = False,
-) -> tuple[bool, int, float, bytes | str, str]:
+) -> dict[str, Any]:
+    """Fetch URL and measure TTFB, pure body transfer time, Content-Length, and completeness."""
     t0 = time.perf_counter()
-    deadline = t0 + max(timeout_sec + 2.0, 3.5)
+    deadline = t0 + max(timeout_sec + 2.5, 4.5)
     req = urllib.request.Request(
         url,
         headers={
@@ -471,24 +473,61 @@ def fetch_url(
         with urllib.request.urlopen(req, timeout=timeout_sec, context=SSL_CTX) as resp:
             status = getattr(resp, "status", 200) or 200
             final_url = resp.geturl() or url
+            cl_hdr = resp.headers.get("Content-Length")
+            content_length = int(cl_hdr) if (cl_hdr and cl_hdr.isdigit()) else 0
+            ttfb_ms = max(1.0, (time.perf_counter() - t0) * 1000.0)
+            t_body = time.perf_counter()
             chunks: list[bytes] = []
             total = 0
+            truncated = False
             while total < max_bytes:
                 if time.perf_counter() > deadline:
+                    truncated = True
                     break
                 buf = resp.read(min(65536, max_bytes - total))
                 if not buf:
                     break
                 chunks.append(buf)
                 total += len(buf)
+            transfer_ms = max(1.0, (time.perf_counter() - t_body) * 1000.0)
+            total_ms = max(1.0, (time.perf_counter() - t0) * 1000.0)
             raw = b"".join(chunks)
-            elapsed_ms = max(1.0, (time.perf_counter() - t0) * 1000.0)
-            if as_bytes:
-                return 200 <= status < 400, status, elapsed_ms, raw, final_url
-            return 200 <= status < 400, status, elapsed_ms, raw.decode("utf-8", errors="replace"), final_url
+            complete = (not truncated) and (total < max_bytes or (content_length > 0 and total >= content_length))
+            data: bytes | str = raw if as_bytes else raw.decode("utf-8", errors="replace")
+            return {
+                "ok": 200 <= status < 400,
+                "status": status,
+                "total_ms": total_ms,
+                "ttfb_ms": ttfb_ms,
+                "transfer_ms": transfer_ms,
+                "content_length": content_length,
+                "complete": complete,
+                "data": data,
+                "final_url": final_url,
+            }
     except Exception:
-        elapsed_ms = max(1.0, (time.perf_counter() - t0) * 1000.0)
-        return False, 0, elapsed_ms, b"" if as_bytes else "", url
+        total_ms = max(1.0, (time.perf_counter() - t0) * 1000.0)
+        return {
+            "ok": False,
+            "status": 0,
+            "total_ms": total_ms,
+            "ttfb_ms": total_ms,
+            "transfer_ms": total_ms,
+            "content_length": 0,
+            "complete": False,
+            "data": b"" if as_bytes else "",
+            "final_url": url,
+        }
+
+
+def fetch_url(
+    url: str,
+    timeout_sec: float = 6.0,
+    max_bytes: int = 2_000_000,
+    as_bytes: bool = False,
+) -> tuple[bool, int, float, bytes | str, str]:
+    r = fetch_url_detailed(url, timeout_sec=timeout_sec, max_bytes=max_bytes, as_bytes=as_bytes)
+    return r["ok"], r["status"], r["total_ms"], r["data"], r["final_url"]
 
 
 def build_github_mirrors(raw_url: str, proxies: list[str]) -> list[str]:
@@ -795,14 +834,238 @@ def parse_ts_resolution(buf: bytes) -> tuple[int, int, str] | None:
 
 # ---------------- VOD Probing ----------------
 
-def extract_m3u8_from_item(play_from: str, play_url: str) -> str | None:
+# Limit concurrent large TS segment downloads during VOD probing so 12+ sites
+# do not saturate the prober's own downlink and artificially crush every CDN's speed.
+VOD_SEG_DOWNLOAD_SEM = threading.BoundedSemaphore(3)
+VOD_TRAILER_NOISE_RE = re.compile(r"(预告|花絮|解说|抢先|TC|CAM|枪版|彩蛋|特辑|幕后)", re.IGNORECASE)
+
+
+def extract_m3u8_candidates_from_item(play_from: str, play_url: str, max_candidates: int = 2) -> list[str]:
+    """Return up to `max_candidates` distinct M3U8 stream URLs across play groups (preferring m3u8 groups)."""
+    from_groups = str(play_from or "").split("$$$")
     url_groups = str(play_url or "").split("$$$")
-    for grp in url_groups:
+    # Prefer groups whose play_from name explicitly indicates m3u8
+    ordered_indices = sorted(
+        range(len(url_groups)),
+        key=lambda i: 0 if (i < len(from_groups) and "m3u8" in from_groups[i].lower()) else 1,
+    )
+    out: list[str] = []
+    seen: set[str] = set()
+    for idx in ordered_indices:
+        grp = url_groups[idx]
         for ep in grp.split("#"):
             part = ep.split("$", 1)[1].strip() if "$" in ep else ep.strip()
             if part.startswith(("http://", "https://")) and re.search(r"\.m3u8(\?|$)", part, re.I):
-                return part
-    return None
+                if part not in seen:
+                    seen.add(part)
+                    out.append(part)
+                break  # one representative episode per play group
+        if len(out) >= max_candidates:
+            break
+    return out
+
+
+def extract_m3u8_from_item(play_from: str, play_url: str) -> str | None:
+    cands = extract_m3u8_candidates_from_item(play_from, play_url, max_candidates=1)
+    return cands[0] if cands else None
+
+
+def _pick_best_vod_match(items: list[dict[str, Any]], title: str) -> dict[str, Any] | None:
+    norm_q = re.sub(r"\s+", "", title).lower()
+    matched: list[dict[str, Any]] = []
+    for it in items:
+        vname = re.sub(r"\s+", "", str(it.get("vod_name", ""))).lower()
+        if norm_q in vname and not is_unsafe(f"{vname} {it.get('type_name', '')}"):
+            matched.append(it)
+    if not matched:
+        return None
+    # Prefer exact title & real full-length movies over trailers/clips
+    def _rank(it: dict[str, Any]) -> tuple[int, int, int]:
+        vname = re.sub(r"\s+", "", str(it.get("vod_name", ""))).lower()
+        remarks = str(it.get("vod_remarks", "") or "")
+        is_noise = 1 if (VOD_TRAILER_NOISE_RE.search(vname) or VOD_TRAILER_NOISE_RE.search(remarks)) else 0
+        exact = 0 if vname == norm_q else 1
+        has_m3u8 = 0 if extract_m3u8_candidates_from_item(it.get("vod_play_from", ""), it.get("vod_play_url", ""), 1) else 1
+        return (has_m3u8, is_noise, exact)
+    matched.sort(key=_rank)
+    return matched[0]
+
+
+def _probe_vod_m3u8_stream(
+    m3u8_url: str,
+    title: str,
+    api_ms: float,
+    remarks: str,
+    timeout_sec: float,
+) -> dict[str, Any] | None:
+    ok_pl, _, _, pl_text, pl_final = fetch_url(m3u8_url, timeout_sec=timeout_sec, max_bytes=2_000_000)
+    if not ok_pl or not isinstance(pl_text, str) or "#EXTM3U" not in pl_text:
+        return None
+
+    master_w = master_h = master_bw = 0
+    if "#EXT-X-STREAM-INF" in pl_text:
+        lines = pl_text.splitlines()
+        best: tuple[int, int, int, str] | None = None
+        for idx, ln in enumerate(lines):
+            if ln.startswith("#EXT-X-STREAM-INF"):
+                bw_m = re.search(r"BANDWIDTH=(\d+)", ln)
+                res_m = re.search(r"RESOLUTION=(\d+)x(\d+)", ln)
+                bw = int(bw_m.group(1)) if bw_m else 0
+                w = int(res_m.group(1)) if res_m else 0
+                h = int(res_m.group(2)) if res_m else 0
+                sub_uri = ""
+                for k in range(idx + 1, len(lines)):
+                    cand_ln = lines[k].strip()
+                    if cand_ln and not cand_ln.startswith("#"):
+                        sub_uri = cand_ln
+                        break
+                if sub_uri:
+                    resolved = urllib.parse.urljoin(pl_final, sub_uri)
+                    if best is None or (w * h, bw) > (best[0] * best[1], best[2]):
+                        best = (w, h, bw, resolved)
+        if best:
+            master_w, master_h, master_bw, sub_url = best
+            ok_sub, _, _, sub_txt, sub_final = fetch_url(sub_url, timeout_sec=timeout_sec, max_bytes=2_000_000)
+            if ok_sub and isinstance(sub_txt, str) and "#EXTM3U" in sub_txt:
+                pl_text = sub_txt
+                pl_final = sub_final
+            else:
+                return None
+
+    segs: list[tuple[str, float, tuple[str, str | None, str | None] | None, int]] = []
+    disc_count = 0
+    cur_dur = 0.0
+    cur_key: tuple[str, str | None, str | None] | None = None
+    media_seq = 0
+    seq_cursor = 0
+    for raw_ln in pl_text.splitlines():
+        ln = raw_ln.strip()
+        if not ln:
+            continue
+        if ln.startswith("#EXT-X-MEDIA-SEQUENCE:"):
+            try:
+                media_seq = int(ln.split(":", 1)[1].strip())
+                seq_cursor = media_seq
+            except ValueError:
+                pass
+        elif ln.startswith("#EXT-X-DISCONTINUITY"):
+            disc_count += 1
+        elif ln.startswith("#EXT-X-KEY:"):
+            mm = re.search(r"METHOD=([^,]+)", ln)
+            um = re.search(r'URI="([^"]+)"', ln)
+            im = re.search(r"IV=0x([0-9a-fA-F]+)", ln)
+            method = mm.group(1).strip() if mm else "NONE"
+            if method.upper() == "NONE":
+                cur_key = None
+            else:
+                cur_key = (
+                    method,
+                    urllib.parse.urljoin(pl_final, um.group(1)) if um else None,
+                    im.group(1) if im else None,
+                )
+        elif ln.startswith("#EXTINF:"):
+            try:
+                cur_dur = float(ln[8:].split(",", 1)[0])
+            except ValueError:
+                cur_dur = 0.0
+        elif not ln.startswith("#"):
+            segs.append((urllib.parse.urljoin(pl_final, ln), cur_dur, cur_key, seq_cursor))
+            seq_cursor += 1
+            cur_dur = 0.0
+
+    if not segs:
+        return None
+
+    # Verify first segment is reachable (catches broken CDNs that 403/404 on segment 0)
+    first_url = segs[0][0]
+    ok_first, _, _, first_bytes, _ = fetch_url(first_url, timeout_sec=timeout_sec, max_bytes=32768, as_bytes=True)
+    if not ok_first or not isinstance(first_bytes, (bytes, bytearray)) or len(first_bytes) < 1024:
+        return None
+    head_lower = bytes(first_bytes[:128]).lstrip().lower()
+    if head_lower.startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg", b"error", b"403", b"404")):
+        return None
+
+    mid_idx = min(len(segs) - 1, int(len(segs) * 0.4))
+    seg_url, seg_dur, seg_key, seg_seq = segs[mid_idx]
+    with VOD_SEG_DOWNLOAD_SEM:
+        seg_res = fetch_url_detailed(seg_url, timeout_sec=timeout_sec + 2.0, max_bytes=4_000_000, as_bytes=True)
+    seg_bytes = seg_res["data"]
+    if not seg_res["ok"] or not isinstance(seg_bytes, (bytes, bytearray)) or len(seg_bytes) < 8192:
+        return None
+
+    ts_buf = bytes(seg_bytes)
+    if ts_buf[:128].lstrip().lower().startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg")):
+        return None
+
+    if seg_key and seg_key[0] == "AES-128" and seg_key[1]:
+        ok_k, _, _, k_bytes, _ = fetch_url(seg_key[1], timeout_sec=4.5, max_bytes=64, as_bytes=True)
+        # If AES-128 key cannot be fetched or isn't 16 bytes, this stream CANNOT play
+        if not ok_k or not isinstance(k_bytes, (bytes, bytearray)) or len(k_bytes) != 16:
+            return None
+        if PYCRYPTO_AES is not None:
+            iv = bytearray(16)
+            if seg_key[2]:
+                raw_iv = bytes.fromhex(seg_key[2].zfill(32)[-32:])
+                iv[:] = raw_iv
+            else:
+                iv[8:16] = seg_seq.to_bytes(8, "big")
+            try:
+                aligned = ts_buf[: (min(len(ts_buf), 262144) & ~15)]
+                ts_buf = PYCRYPTO_AES.new(bytes(k_bytes), PYCRYPTO_AES.MODE_CBC, bytes(iv)).decrypt(aligned)
+            except Exception:
+                return None
+
+    # Validate actual media container signature (MPEG-TS 0x47 sync cadence or ISO BMFF ftyp/moof or PNG-wrapped TS)
+    has_ts_sync = False
+    scan_lim = min(len(ts_buf) - 376, 4096)
+    for off in range(0, max(0, scan_lim)):
+        if ts_buf[off] == 0x47 and ts_buf[off + 188] == 0x47 and ts_buf[off + 376] == 0x47:
+            has_ts_sync = True
+            break
+    has_mp4_box = len(ts_buf) >= 12 and ts_buf[4:8] in (b"ftyp", b"styp", b"moof", b"mdat")
+    if not has_ts_sync and not has_mp4_box and not (seg_key and seg_key[0] == "AES-128" and PYCRYPTO_AES is None):
+        return None
+
+    ts_info = parse_ts_resolution(ts_buf[:262144])
+    real_w = ts_info[0] if (ts_info and ts_info[0] > 0) else master_w
+    real_h = ts_info[1] if (ts_info and ts_info[1] > 0) else master_h
+    if real_w > 0 and real_h > 0:
+        ar = real_w / real_h
+        if not (0.9 <= ar <= 2.8) or real_h < 144 or real_h > 4320:
+            real_w, real_h = master_w, master_h
+    codec = ts_info[2] if ts_info else ("H264" if real_w > 0 else "UNKNOWN")
+
+    # Compute true encoded bitrate using full segment byte size (Content-Length if truncated)
+    full_seg_bytes = seg_res["content_length"] if (not seg_res["complete"] and seg_res["content_length"] > len(seg_bytes)) else len(seg_bytes)
+    if seg_dur > 0.2 and (seg_res["complete"] or seg_res["content_length"] > 0):
+        bitrate_kbps = int(round((full_seg_bytes * 8) / seg_dur / 1000.0))
+    else:
+        bitrate_kbps = master_bw // 1000
+
+    # Separate pure body transfer throughput from cold TCP+TLS handshake latency.
+    # Real ExoPlayer reuses HTTP Keep-Alive connections across segments, so pure
+    # transfer speed reflects sustained playback throughput much more accurately.
+    mb = len(seg_bytes) / 1048576.0
+    transfer_speed = mb / max(0.05, seg_res["transfer_ms"] / 1000.0)
+    total_speed = mb / max(0.05, seg_res["total_ms"] / 1000.0)
+    # Blend sustained transfer speed (70%) with end-to-end speed (30%), capped to avoid micro-segment bursts
+    effective_speed = round(min(25.0, transfer_speed * 0.70 + total_speed * 0.30), 2)
+    total_min = int(round(sum(s[1] for s in segs) / 60.0))
+
+    return {
+        "title": title,
+        "width": real_w,
+        "height": real_h,
+        "codec": codec,
+        "bitrateKbps": bitrate_kbps,
+        "speedMBs": effective_speed,
+        "totalSpeedMBs": round(total_speed, 2),
+        "ttfbMs": int(round(seg_res["ttfb_ms"])),
+        "discCount": disc_count,
+        "totalMin": total_min,
+        "apiMs": int(round(api_ms)),
+        "remarks": remarks,
+    }
 
 
 def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: float) -> dict[str, Any]:
@@ -810,168 +1073,82 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
     sep = "&" if "?" in api else "?"
     title_results: list[dict[str, Any]] = []
     api_latencies: list[float] = []
+    fallback_items: list[dict[str, Any]] = []
+    consecutive_api_fails = 0
+    search_supported = True
 
     for title in titles:
         search_url = f"{api}{sep}ac=detail&wd={urllib.parse.quote(title)}"
         ok, _, api_ms, raw_text, _ = fetch_url(search_url, timeout_sec=timeout_sec, max_bytes=1_500_000)
         if not ok or not isinstance(raw_text, str):
-            # If the very first search request timed out/failed completely, skip remaining titles for dead host
-            if not api_latencies:
+            consecutive_api_fails += 1
+            # Only abort early after 2 consecutive dead-host failures with zero responses
+            if consecutive_api_fails >= 2 and not api_latencies:
                 break
             continue
+        consecutive_api_fails = 0
         api_latencies.append(api_ms)
         try:
             payload = json.loads(raw_text)
         except Exception:
             continue
         items = payload.get("list") or []
-        norm_q = re.sub(r"\s+", "", title).lower()
-        match = None
-        for it in items:
-            vname = re.sub(r"\s+", "", str(it.get("vod_name", ""))).lower()
-            if norm_q in vname:
-                match = it
-                break
+        if items and not fallback_items:
+            fallback_items = items
+        match = _pick_best_vod_match(items, title)
         if not match:
             continue
 
-        m3u8_url = extract_m3u8_from_item(match.get("vod_play_from", ""), match.get("vod_play_url", ""))
-        if not m3u8_url:
-            continue
-
-        ok_pl, _, _, pl_text, pl_final = fetch_url(m3u8_url, timeout_sec=timeout_sec, max_bytes=2_000_000)
-        if not ok_pl or not isinstance(pl_text, str) or "#EXTM3U" not in pl_text:
-            continue
-
-        master_w = master_h = master_bw = 0
-        if "#EXT-X-STREAM-INF" in pl_text:
-            lines = pl_text.splitlines()
-            best: tuple[int, int, int, str] | None = None
-            for idx, ln in enumerate(lines):
-                if ln.startswith("#EXT-X-STREAM-INF"):
-                    bw_m = re.search(r"BANDWIDTH=(\d+)", ln)
-                    res_m = re.search(r"RESOLUTION=(\d+)x(\d+)", ln)
-                    bw = int(bw_m.group(1)) if bw_m else 0
-                    w = int(res_m.group(1)) if res_m else 0
-                    h = int(res_m.group(2)) if res_m else 0
-                    sub_uri = ""
-                    for k in range(idx + 1, len(lines)):
-                        cand_ln = lines[k].strip()
-                        if cand_ln and not cand_ln.startswith("#"):
-                            sub_uri = cand_ln
-                            break
-                    if sub_uri:
-                        resolved = urllib.parse.urljoin(pl_final, sub_uri)
-                        if best is None or (w * h, bw) > (best[0] * best[1], best[2]):
-                            best = (w, h, bw, resolved)
-            if best:
-                master_w, master_h, master_bw, sub_url = best
-                ok_sub, _, _, sub_txt, sub_final = fetch_url(sub_url, timeout_sec=timeout_sec, max_bytes=2_000_000)
-                if ok_sub and isinstance(sub_txt, str) and "#EXTM3U" in sub_txt:
-                    pl_text = sub_txt
-                    pl_final = sub_final
-
-        segs: list[tuple[str, float, tuple[str, str | None, str | None] | None]] = []
-        disc_count = 0
-        cur_dur = 0.0
-        cur_key: tuple[str, str | None, str | None] | None = None
-        for raw_ln in pl_text.splitlines():
-            ln = raw_ln.strip()
-            if not ln:
-                continue
-            if ln.startswith("#EXT-X-DISCONTINUITY"):
-                disc_count += 1
-            elif ln.startswith("#EXT-X-KEY:"):
-                mm = re.search(r"METHOD=([^,]+)", ln)
-                um = re.search(r'URI="([^"]+)"', ln)
-                im = re.search(r"IV=0x([0-9a-fA-F]+)", ln)
-                cur_key = (
-                    mm.group(1).strip() if mm else "NONE",
-                    urllib.parse.urljoin(pl_final, um.group(1)) if um else None,
-                    im.group(1) if im else None,
-                )
-            elif ln.startswith("#EXTINF:"):
-                try:
-                    cur_dur = float(ln[8:].split(",", 1)[0])
-                except ValueError:
-                    cur_dur = 0.0
-            elif not ln.startswith("#"):
-                segs.append((urllib.parse.urljoin(pl_final, ln), cur_dur, cur_key))
-                cur_dur = 0.0
-
-        if not segs:
-            continue
-
-        # Verify first segment is also reachable (many broken CDNs 403/404 on segment 0)
-        first_url, _, _ = segs[0]
-        ok_first, _, _, first_bytes, _ = fetch_url(first_url, timeout_sec=timeout_sec, max_bytes=32768, as_bytes=True)
-        if not ok_first or not isinstance(first_bytes, (bytes, bytearray)) or len(first_bytes) < 1024:
-            continue
-        head_lower = bytes(first_bytes[:128]).lstrip().lower()
-        if head_lower.startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg", b"error", b"403", b"404")):
-            continue
-
-        mid_idx = min(len(segs) - 1, int(len(segs) * 0.4))
-        seg_url, seg_dur, seg_key = segs[mid_idx]
-        ok_seg, _, seg_ms, seg_bytes, _ = fetch_url(seg_url, timeout_sec=timeout_sec + 1.5, max_bytes=4_000_000, as_bytes=True)
-        if not ok_seg or not isinstance(seg_bytes, (bytes, bytearray)) or len(seg_bytes) < 8192:
-            continue
-
-        ts_buf = bytes(seg_bytes)
-        if ts_buf[:128].lstrip().lower().startswith((b"<!doctype", b"<html", b"<?xml", b"{\"code", b"{\"msg")):
-            continue
-
-        if seg_key and seg_key[0] == "AES-128" and seg_key[1]:
-            ok_k, _, _, k_bytes, _ = fetch_url(seg_key[1], timeout_sec=4.0, max_bytes=64, as_bytes=True)
-            # If AES-128 key cannot be fetched or isn't 16 bytes, this stream CANNOT play
-            if not ok_k or not isinstance(k_bytes, (bytes, bytearray)) or len(k_bytes) != 16:
-                continue
-            if PYCRYPTO_AES is not None:
-                iv = bytearray(16)
-                if seg_key[2]:
-                    raw_iv = bytes.fromhex(seg_key[2].zfill(32)[-32:])
-                    iv[:] = raw_iv
-                else:
-                    iv[12:16] = mid_idx.to_bytes(4, "big")
-                try:
-                    aligned = ts_buf[: (min(len(ts_buf), 262144) & ~15)]
-                    ts_buf = PYCRYPTO_AES.new(bytes(k_bytes), PYCRYPTO_AES.MODE_CBC, bytes(iv)).decrypt(aligned)
-                except Exception:
-                    continue
-
-        # Validate actual media container signature (MPEG-TS 0x47 sync cadence or ISO BMFF ftyp/moof or PNG-wrapped TS)
-        has_ts_sync = False
-        scan_lim = min(len(ts_buf) - 376, 4096)
-        for off in range(0, max(0, scan_lim)):
-            if ts_buf[off] == 0x47 and ts_buf[off + 188] == 0x47 and ts_buf[off + 376] == 0x47:
-                has_ts_sync = True
-                break
-        has_mp4_box = len(ts_buf) >= 12 and ts_buf[4:8] in (b"ftyp", b"styp", b"moof", b"mdat")
-        if not has_ts_sync and not has_mp4_box and not (seg_key and seg_key[0] == "AES-128" and PYCRYPTO_AES is None):
-            continue
-
-        ts_info = parse_ts_resolution(ts_buf[:262144])
-        real_w = ts_info[0] if (ts_info and ts_info[0] > 0) else master_w
-        real_h = ts_info[1] if (ts_info and ts_info[1] > 0) else master_h
-        codec = ts_info[2] if ts_info else ("H264" if real_w > 0 else "UNKNOWN")
-        bitrate_kbps = int(round((len(seg_bytes) * 8) / seg_dur / 1000.0)) if seg_dur > 0 else (master_bw // 1000)
-        speed_mbs = round((len(seg_bytes) / 1048576.0) / max(0.001, seg_ms / 1000.0), 2)
-        total_min = int(round(sum(s[1] for s in segs) / 60.0))
-
-        title_results.append(
-            {
-                "title": title,
-                "width": real_w,
-                "height": real_h,
-                "codec": codec,
-                "bitrateKbps": bitrate_kbps,
-                "speedMBs": speed_mbs,
-                "discCount": disc_count,
-                "totalMin": total_min,
-                "apiMs": int(round(api_ms)),
-                "remarks": str(match.get("vod_remarks", "") or ""),
-            }
+        m3u8_cands = extract_m3u8_candidates_from_item(
+            match.get("vod_play_from", ""), match.get("vod_play_url", ""), max_candidates=2
         )
+        for m3u8_url in m3u8_cands:
+            probed = _probe_vod_m3u8_stream(
+                m3u8_url=m3u8_url,
+                title=title,
+                api_ms=api_ms,
+                remarks=str(match.get("vod_remarks", "") or ""),
+                timeout_sec=timeout_sec,
+            )
+            if probed:
+                title_results.append(probed)
+                break
+
+    # Fallback: some healthy MacCMS sites disable `wd=` search and return the latest page
+    # of videos instead (e.g. zuidapi / wujinapi with 120k+ titles). Probe up to 2 recent
+    # titles so we verify real playability instead of falsely dropping working catalog sites.
+    if not title_results and api_latencies:
+        search_supported = False
+        if not fallback_items:
+            ok_fb, _, fb_ms, fb_raw, _ = fetch_url(f"{api}{sep}ac=detail&pg=1", timeout_sec=timeout_sec, max_bytes=1_500_000)
+            if ok_fb and isinstance(fb_raw, str):
+                api_latencies.append(fb_ms)
+                try:
+                    fallback_items = (json.loads(fb_raw).get("list") or [])
+                except Exception:
+                    fallback_items = []
+        tested_fb = 0
+        for it in fallback_items:
+            if tested_fb >= 3 or len(title_results) >= 2:
+                break
+            vname = str(it.get("vod_name", "") or "").strip()
+            if not vname or is_unsafe(f"{vname} {it.get('type_name', '')}") or VOD_TRAILER_NOISE_RE.search(vname):
+                continue
+            m3u8_cands = extract_m3u8_candidates_from_item(
+                it.get("vod_play_from", ""), it.get("vod_play_url", ""), max_candidates=1
+            )
+            if not m3u8_cands:
+                continue
+            tested_fb += 1
+            probed = _probe_vod_m3u8_stream(
+                m3u8_url=m3u8_cands[0],
+                title=vname[:20],
+                api_ms=api_latencies[-1],
+                remarks=str(it.get("vod_remarks", "") or ""),
+                timeout_sec=timeout_sec,
+            )
+            if probed:
+                title_results.append(probed)
 
     if not title_results:
         return {
@@ -983,47 +1160,61 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
             "probes": [],
         }
 
-    avg_w = max(r["width"] for r in title_results)
-    avg_h = max(r["height"] for r in title_results)
+    best_res_probe = max(title_results, key=lambda r: r["width"] * r["height"])
+    avg_w = best_res_probe["width"]
+    avg_h = best_res_probe["height"]
     avg_bitrate = int(round(sum(r["bitrateKbps"] for r in title_results) / len(title_results)))
     avg_speed = round(sum(r["speedMBs"] for r in title_results) / len(title_results), 2)
     avg_api_ms = int(round(sum(r["apiMs"] for r in title_results) / len(title_results)))
     max_disc = max(r["discCount"] for r in title_results)
 
-    # Speed headroom = download_kbps / video_bitrate_kbps (must be >= 1.15x to play without buffering!)
+    # Speed headroom = download_kbps / video_bitrate_kbps.
+    # Only hard-drop completely dead/unusable CDNs (< 0.03 MB/s ≈ 240 kbps).
+    # Evening-peak single-connection dips should rank lower via smooth penalties
+    # rather than wiping out all 1080P sites and leaving manifest.json with 1 site.
     download_kbps = avg_speed * 8192.0
     headroom = download_kbps / max(float(avg_bitrate), 600.0)
-    if avg_speed < 0.16 or headroom < 1.05:
+    if avg_speed < 0.03:
         return {
             **site,
             "ok": False,
             "score": -1.0,
             "latencyMs": avg_api_ms,
-            "reason": f"too_slow_for_realtime({avg_speed}MB/s<{avg_bitrate}kbps,headroom={headroom:.2f}x)",
+            "reason": f"unusable_speed({avg_speed}MB/s<{avg_bitrate}kbps,headroom={headroom:.2f}x)",
             "probes": title_results,
         }
 
-    # Reliability + Smooth Fluency FIRST, then True HD Clarity (high bitrate never overrides unplayable/stalling CDNs)
-    hit_ratio = len(title_results) / max(1, len(titles))
-    reliability_score = hit_ratio * 42.0
-    headroom_score = min(38.0, headroom * 11.0)
-    speed_score = min(28.0, avg_speed * 7.5)
-    res_score = 30.0 if avg_w >= 1800 else (16.0 if avg_w >= 1200 else 4.0)
-    bitrate_score = min(38.0, avg_bitrate / 95.0)
-    # Only award true-HD bonus when CDN actually has smooth bandwidth headroom (>= 1.8x realtime)
+    # Balanced ranking: Playability & Search Reliability + Smooth Fluency + True HD Clarity
+    if search_supported:
+        hit_ratio = len(title_results) / max(1, len(titles))
+        reliability_score = hit_ratio * 38.0
+    else:
+        # Catalog-only sites (wd= disabled) stay available for browsing but rank below full-search sites
+        reliability_score = 12.0 + min(6.0, len(title_results) * 3.0)
+
+    headroom_score = min(36.0, headroom * 16.0)
+    speed_score = min(26.0, avg_speed * 10.0)
+    res_score = 28.0 if avg_w >= 1800 else (16.0 if avg_w >= 1200 else 6.0)
+    bitrate_score = min(32.0, avg_bitrate / 95.0)
     true_hd_bonus = (
-        16.0 if (avg_w >= 1800 and avg_bitrate >= 3200 and headroom >= 1.8)
-        else (8.0 if (avg_w >= 1800 and avg_bitrate >= 2200 and headroom >= 1.6) else 0.0)
+        14.0 if (avg_w >= 1800 and avg_bitrate >= 2500 and headroom >= 1.3)
+        else (8.0 if (avg_w >= 1800 and avg_bitrate >= 1800 and headroom >= 0.9) else 0.0)
     )
-    ad_penalty = min(32.0, max_disc * 0.22)
-    latency_penalty = min(18.0, avg_api_ms / 320.0)
-    tight_headroom_penalty = 18.0 if headroom < 1.45 else 0.0
-    low_bitrate_penalty = 20.0 if (0 < avg_bitrate < 850) else (
-        10.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1450) else 0.0
+    ad_penalty = min(26.0, max_disc * 0.20)
+    latency_penalty = min(14.0, avg_api_ms / 400.0)
+    tight_headroom_penalty = (
+        16.0 if headroom < 0.65
+        else (8.0 if headroom < 1.05 else 0.0)
+    )
+    low_bitrate_penalty = 14.0 if (0 < avg_bitrate < 750) else (
+        8.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1300) else 0.0
     )
     score = round(
-        reliability_score + headroom_score + speed_score + res_score + bitrate_score + true_hd_bonus
-        - ad_penalty - latency_penalty - tight_headroom_penalty - low_bitrate_penalty,
+        max(
+            1.0,
+            reliability_score + headroom_score + speed_score + res_score + bitrate_score + true_hd_bonus
+            - ad_penalty - latency_penalty - tight_headroom_penalty - low_bitrate_penalty,
+        ),
         1,
     )
 
@@ -1036,6 +1227,8 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
         "maxResolution": f"{avg_w}x{avg_h}" if avg_w > 0 else "unknown",
         "avgBitrateKbps": avg_bitrate,
         "avgSpeedMBs": avg_speed,
+        "headroom": round(headroom, 2),
+        "searchSupported": search_supported,
         "maxAdDiscontinuity": max_disc,
         "probes": title_results,
     }
@@ -1125,7 +1318,9 @@ def run_vod_probe(cfg: dict[str, Any], proxies: list[str], max_workers: int, tim
             print(f"  [VOD][{tag}] {res['name']} ({res['api']}) -> {extra}")
 
     healthy = sorted([r for r in results if r["ok"]], key=lambda x: x["score"], reverse=True)
-    return healthy
+    # Trim ultra-low-score outliers (< 15) only when we already have a healthy pool (>= 5)
+    strong = [r for r in healthy if r["score"] >= 15.0]
+    return strong if len(strong) >= 5 else healthy
 
 
 # ---------------- Live TV Probing (CCTV + 卫视 Only) ----------------
@@ -1752,27 +1947,35 @@ def write_manifest_and_report(
         except Exception:
             existing = {}
 
-    final_vod = (
-        [
-            {
-                "id": v["id"],
-                "name": v["name"],
-                "api": v["api"],
-                "description": v["description"],
-                "enabled": True,
-                "builtin": True,
-                "latencyMs": v["latencyMs"],
-                "sampleCount": v.get("sampleCount", 20),
-                "qualityScore": v["score"],
-                "maxResolution": v["maxResolution"],
-                "avgBitrateKbps": v["avgBitrateKbps"],
-                "avgSpeedMBs": v["avgSpeedMBs"],
-            }
-            for v in vod_sites
-        ]
-        if not live_only and vod_sites
-        else existing.get("vodSites", [])
-    )
+    existing_vod = existing.get("vodSites", [])
+    if not live_only and vod_sites:
+        # Guard against transient network blips collapsing a healthy pool to 1-2 sites
+        if len(vod_sites) < 3 and len(existing_vod) >= 5:
+            print(
+                f"[VOD][GUARD] Only {len(vod_sites)} healthy sites probed vs {len(existing_vod)} previously; "
+                "preserving existing healthy vodSites to avoid transient collapse."
+            )
+            final_vod = existing_vod
+        else:
+            final_vod = [
+                {
+                    "id": v["id"],
+                    "name": v["name"],
+                    "api": v["api"],
+                    "description": v["description"],
+                    "enabled": True,
+                    "builtin": True,
+                    "latencyMs": v["latencyMs"],
+                    "sampleCount": v.get("sampleCount", 20),
+                    "qualityScore": v["score"],
+                    "maxResolution": v["maxResolution"],
+                    "avgBitrateKbps": v["avgBitrateKbps"],
+                    "avgSpeedMBs": v["avgSpeedMBs"],
+                }
+                for v in vod_sites
+            ]
+    else:
+        final_vod = existing_vod
 
     if not vod_only and curated_channels:
         final_live = [
