@@ -1166,6 +1166,7 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
     avg_bitrate = int(round(sum(r["bitrateKbps"] for r in title_results) / len(title_results)))
     avg_speed = round(sum(r["speedMBs"] for r in title_results) / len(title_results), 2)
     avg_api_ms = int(round(sum(r["apiMs"] for r in title_results) / len(title_results)))
+    avg_ttfb_ms = int(round(sum(r.get("ttfbMs", 1200) for r in title_results) / len(title_results)))
     max_disc = max(r["discCount"] for r in title_results)
 
     # Speed headroom = download_kbps / video_bitrate_kbps.
@@ -1184,7 +1185,7 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
             "probes": title_results,
         }
 
-    # Balanced ranking: Playability & Search Reliability + Smooth Fluency + True HD Clarity
+    # Balanced ranking: Search Stability + Fast Loading + Smooth Fluency + True HD Clarity
     if search_supported:
         hit_ratio = len(title_results) / max(1, len(titles))
         reliability_score = hit_ratio * 38.0
@@ -1192,19 +1193,23 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
         # Catalog-only sites (wd= disabled) stay available for browsing but rank below full-search sites
         reliability_score = 12.0 + min(6.0, len(title_results) * 3.0)
 
-    headroom_score = min(36.0, headroom * 16.0)
-    speed_score = min(26.0, avg_speed * 10.0)
-    res_score = 28.0 if avg_w >= 1800 else (16.0 if avg_w >= 1200 else 6.0)
-    bitrate_score = min(32.0, avg_bitrate / 95.0)
+    headroom_score = min(34.0, headroom * 16.0)
+    speed_score = min(24.0, avg_speed * 10.0)
+    # Fast-load bonus rewards responsive APIs and low first-byte video segment TTFB
+    api_fast_score = max(0.0, 8.0 - (avg_api_ms / 500.0))
+    ttfb_fast_score = max(0.0, 8.0 - (avg_ttfb_ms / 400.0))
+    fast_load_score = api_fast_score + ttfb_fast_score
+    res_score = 32.0 if avg_w >= 3000 else (28.0 if avg_w >= 1800 else (16.0 if avg_w >= 1200 else 6.0))
+    bitrate_score = min(30.0, avg_bitrate / 95.0)
     true_hd_bonus = (
-        14.0 if (avg_w >= 1800 and avg_bitrate >= 2500 and headroom >= 1.3)
-        else (8.0 if (avg_w >= 1800 and avg_bitrate >= 1800 and headroom >= 0.9) else 0.0)
+        12.0 if (avg_w >= 1800 and avg_bitrate >= 2200 and headroom >= 1.1)
+        else (6.0 if (avg_w >= 1800 and avg_bitrate >= 1500 and headroom >= 0.7) else 0.0)
     )
     ad_penalty = min(26.0, max_disc * 0.20)
-    latency_penalty = min(14.0, avg_api_ms / 400.0)
+    latency_penalty = min(14.0, avg_api_ms / 450.0)
     tight_headroom_penalty = (
-        16.0 if headroom < 0.65
-        else (8.0 if headroom < 1.05 else 0.0)
+        14.0 if headroom < 0.55
+        else (6.0 if headroom < 0.95 else 0.0)
     )
     low_bitrate_penalty = 14.0 if (0 < avg_bitrate < 750) else (
         8.0 if (avg_w >= 1800 and 0 < avg_bitrate < 1300) else 0.0
@@ -1212,7 +1217,8 @@ def probe_single_vod_site(site: dict[str, Any], titles: list[str], timeout_sec: 
     score = round(
         max(
             1.0,
-            reliability_score + headroom_score + speed_score + res_score + bitrate_score + true_hd_bonus
+            reliability_score + headroom_score + speed_score + fast_load_score
+            + res_score + bitrate_score + true_hd_bonus
             - ad_penalty - latency_penalty - tight_headroom_penalty - low_bitrate_penalty,
         ),
         1,
@@ -2007,12 +2013,36 @@ def write_manifest_and_report(
     }
     MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    existing_report = ""
+    if REPORT_PATH.exists():
+        try:
+            existing_report = REPORT_PATH.read_text(encoding="utf-8")
+        except Exception:
+            existing_report = ""
+
+    preserved_live_line = ""
+    preserved_live_body = ""
+    if vod_only and existing_report:
+        for ln in existing_report.splitlines():
+            if ln.startswith("- 精选直播频道"):
+                preserved_live_line = ln
+                break
+        live_idx = existing_report.find("## 画质分布")
+        if live_idx >= 0:
+            preserved_live_body = existing_report[live_idx:].strip()
+
+    live_summary_line = (
+        preserved_live_line
+        if (vod_only and preserved_live_line)
+        else f"- 精选直播频道（央视+卫视+iptv-org 地方台/专业频道）：**{len(curated_channels)}** 个频道 / **{live_route_count}** 条实测线路"
+    )
+
     md = [
         f"# OpenTV 云端源质量实测报告",
         "",
         f"- 更新时间（北京时间）：`{now_bj}`",
         f"- 有效点播源：**{len(final_vod)}** 个",
-        f"- 精选直播频道（央视+卫视+iptv-org 地方台/专业频道）：**{len(curated_channels)}** 个频道 / **{live_route_count}** 条实测线路",
+        live_summary_line,
         "",
     ]
     if vod_sites:
@@ -2079,6 +2109,9 @@ def write_manifest_and_report(
                     f"| {ch['name']} | {idx} | {_quality_label(r) or '—'} | {br} kbps | "
                     f"{r['ttfbMs']} ms | {res_txt} | {abr} | `{play}` |"
                 )
+        md.append("")
+    elif vod_only and preserved_live_body:
+        md.append(preserved_live_body)
         md.append("")
     REPORT_PATH.write_text("\n".join(md), encoding="utf-8")
 

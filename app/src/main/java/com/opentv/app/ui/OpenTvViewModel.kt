@@ -255,7 +255,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     private var subtitleDownloadJob: Job? = null
     private var fmSearchJob: Job? = null
     private var fmLocalJob: Job? = null
-    private var hasAutoSelectedLocalFm = false
     private var fmSleepJob: Job? = null
     private var scheduledRefreshJob: Job? = null
     private var dramaLoadJob: Job? = null
@@ -1536,17 +1535,10 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         fmLocalJob = viewModelScope.launch {
             val province = repo.detectCurrentProvince()?.trim().orEmpty()
             if (province.isEmpty()) return@launch
+            // Only record detected province and load local stations in the background.
+            // Never auto-switch fmCategory to local radio; let the user switch manually.
             _uiState.update { st ->
-                val hasBuiltinMatch = st.fmStations.any { OpenTvRepository.matchesProvince(it, province) }
-                val shouldAutoSelect = !hasAutoSelectedLocalFm &&
-                    st.fmCategory == "全部" &&
-                    st.fmQuery.isBlank() &&
-                    hasBuiltinMatch
-                if (shouldAutoSelect) hasAutoSelectedLocalFm = true
-                st.copy(
-                    fmLocalProvince = province,
-                    fmCategory = if (shouldAutoSelect) OpenTvRepository.FM_LOCAL_CATEGORY else st.fmCategory
-                )
+                st.copy(fmLocalProvince = province)
             }
 
             val fetched = repo.searchOnlineChineseFmStations(province)
@@ -1562,17 +1554,9 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { st ->
                 val existingUrls = st.fmStations.flatMap { it.allRoutes }.toHashSet()
                 val uniqueLocal = fetched.filter { it.streamUrl !in existingUrls }
-                val combined = (st.fmStations + uniqueLocal).distinctBy { it.streamUrl.trim() }
-                val hasAnyLocal = combined.any { OpenTvRepository.matchesProvince(it, province) }
-                val shouldAutoSelect = !hasAutoSelectedLocalFm &&
-                    st.fmCategory == "全部" &&
-                    st.fmQuery.isBlank() &&
-                    hasAnyLocal
-                if (shouldAutoSelect) hasAutoSelectedLocalFm = true
                 st.copy(
                     fmLocalProvince = province,
-                    fmLocalStations = uniqueLocal,
-                    fmCategory = if (shouldAutoSelect) OpenTvRepository.FM_LOCAL_CATEGORY else st.fmCategory
+                    fmLocalStations = uniqueLocal
                 )
             }
         }
@@ -2638,7 +2622,6 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectFmCategory(category: String) {
-        hasAutoSelectedLocalFm = true
         _uiState.update { it.copy(fmCategory = category, fmErrorMessage = null) }
     }
 
