@@ -2,11 +2,25 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Cloud Prober (Python)",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-11T09:22:40Z",
-  "updatedAtBeijing": "2026-12-11 17:22",
-  "vodCount": 3,
+  "updatedAt": "2026-12-11T10:22:49Z",
+  "updatedAtBeijing": "2026-12-11 18:22",
+  "vodCount": 4,
   "liveCount": 1,
   "vodSites": [
+    {
+      "id": "niubihu-www-huyaapi-com",
+      "name": "🐯虎牙",
+      "api": "https://www.huyaapi.com/api.php/provide/vod/",
+      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1671,
+      "sampleCount": 30,
+      "qualityScore": 84.3,
+      "maxResolution": "1920x1080",
+      "avgBitrateKbps": 2058,
+      "avgSpeedMBs": 0.27
+    },
     {
       "id": "curated-ffzy",
       "name": "非凡资源",
@@ -14,9 +28,9 @@
       "description": "优选直连 · MacCMS v10 点播源 (非凡资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1957,
+      "latencyMs": 1186,
       "sampleCount": 30,
-      "qualityScore": 80.3,
+      "qualityScore": 82.7,
       "maxResolution": "1920x1280",
       "avgBitrateKbps": 1924,
       "avgSpeedMBs": 0.26
@@ -28,12 +42,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1096,
+      "latencyMs": 1104,
       "sampleCount": 20,
-      "qualityScore": 70.6,
+      "qualityScore": 70.4,
       "maxResolution": "1280x688",
       "avgBitrateKbps": 830,
-      "avgSpeedMBs": 0.44
+      "avgSpeedMBs": 0.41
     },
     {
       "id": "curated-360zy",
@@ -42,12 +56,12 @@
       "description": "优选直连 · MacCMS v10 点播源 (360资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 962,
-      "sampleCount": 10,
-      "qualityScore": 45.6,
-      "maxResolution": "1024x428",
-      "avgBitrateKbps": 687,
-      "avgSpeedMBs": 0.98
+      "latencyMs": 1550,
+      "sampleCount": 20,
+      "qualityScore": 55.9,
+      "maxResolution": "1024x1280",
+      "avgBitrateKbps": 788,
+      "avgSpeedMBs": 0.71
     }
   ],
   "liveSources": [
@@ -55,12 +69,12 @@
       "id": "curated-live-cn",
       "name": "云端精选央视卫视",
       "url": "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u",
-      "description": "云电脑实测秒开精选（89 个央视/卫视/地方台 · 136 条可用线路）",
+      "description": "云电脑实测秒开精选（89 个央视/卫视/地方台 · 135 条可用线路）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
       "latencyMs": 120,
-      "channelCount": 136
+      "channelCount": 135
     }
   ]
 }
