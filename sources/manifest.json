@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Cloud Prober (Python)",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-11T11:22:52Z",
-  "updatedAtBeijing": "2026-12-11 19:22",
+  "updatedAt": "2026-12-11T12:23:52Z",
+  "updatedAtBeijing": "2026-12-11 20:23",
   "vodCount": 2,
   "liveCount": 1,
   "vodSites": [
@@ -14,12 +14,12 @@
       "description": "优选直连 · MacCMS v10 点播源 (360资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1491,
+      "latencyMs": 1378,
       "sampleCount": 30,
-      "qualityScore": 105.8,
+      "qualityScore": 83.3,
       "maxResolution": "1280x1280",
-      "avgBitrateKbps": 880,
-      "avgSpeedMBs": 1.07
+      "avgBitrateKbps": 745,
+      "avgSpeedMBs": 1.06
     },
     {
       "id": "niubihu-taopianapi-com",
@@ -28,12 +28,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1322,
+      "latencyMs": 1239,
       "sampleCount": 20,
-      "qualityScore": 54.3,
+      "qualityScore": 59.0,
       "maxResolution": "1280x688",
-      "avgBitrateKbps": 706,
-      "avgSpeedMBs": 0.2
+      "avgBitrateKbps": 830,
+      "avgSpeedMBs": 0.26
     }
   ],
   "liveSources": [
@@ -41,12 +41,12 @@
       "id": "curated-live-cn",
       "name": "云端精选央视卫视",
       "url": "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u",
-      "description": "云电脑实测秒开精选（88 个央视/卫视/地方台 · 136 条可用线路）",
+      "description": "云电脑实测秒开精选（88 个央视/卫视/地方台 · 145 条可用线路）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
       "latencyMs": 120,
-      "channelCount": 136
+      "channelCount": 145
     }
   ]
 }
