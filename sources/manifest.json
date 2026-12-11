@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Cloud Prober (Python)",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-11T14:23:36Z",
-  "updatedAtBeijing": "2026-12-11 22:23",
+  "updatedAt": "2026-12-11T15:22:13Z",
+  "updatedAtBeijing": "2026-12-11 23:22",
   "vodCount": 1,
   "liveCount": 1,
   "vodSites": [
@@ -14,12 +14,12 @@
       "description": "优选直连 · MacCMS v10 点播源 (360资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 5937,
+      "latencyMs": 1581,
       "sampleCount": 10,
-      "qualityScore": 28.3,
-      "maxResolution": "1024x428",
-      "avgBitrateKbps": 835,
-      "avgSpeedMBs": 0.52
+      "qualityScore": 77.8,
+      "maxResolution": "1280x538",
+      "avgBitrateKbps": 893,
+      "avgSpeedMBs": 1.27
     }
   ],
   "liveSources": [
@@ -27,12 +27,12 @@
       "id": "curated-live-cn",
       "name": "云端精选央视卫视",
       "url": "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u",
-      "description": "云电脑实测秒开精选（90 个央视/卫视/地方台 · 156 条可用线路）",
+      "description": "云电脑实测秒开精选（91 个央视/卫视/地方台 · 150 条可用线路）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
       "latencyMs": 120,
-      "channelCount": 156
+      "channelCount": 150
     }
   ]
 }
