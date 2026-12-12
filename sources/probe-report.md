@@ -1,30 +1,31 @@
 # OpenTV 云端源质量实测报告
 
-- 更新时间（北京时间）：`2026-12-12 22:30`
-- 有效点播源：**13** 个
-- 精选直播频道（央视+卫视+iptv-org 地方台/专业频道）：**89** 个频道 / **143** 条实测线路
+- 更新时间（北京时间）：`2026-12-12 23:24`
+- 有效点播源：**14** 个
+- 精选直播频道（央视+卫视+iptv-org 地方台/专业频道）：**90** 个频道 / **150** 条实测线路
 
 ## 点播源质量排行
 
 | 排名 | 站点 | 最高分辨率 | 真实码率 | 下载速度 | 广告标记 | API 延迟 | 综合分 |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | 🐯虎牙 | `1920x1080` | 1856 kbps | 0.22 MB/s | 0 | 1728 ms | **114.5** |
-| 2 | 速播 资源 | `1920x1080` | 1561 kbps | 0.22 MB/s | 0 | 1868 ms | **113.6** |
-| 3 | 非凡资源 | `1920x1080` | 1623 kbps | 0.21 MB/s | 9 | 1139 ms | **112.4** |
-| 4 | 魔都资源 | `3840x1608` | 2347 kbps | 0.22 MB/s | 45 | 1521 ms | **108.1** |
-| 5 | 金鹰资源 | `1920x1080` | 1856 kbps | 0.21 MB/s | 0 | 1341 ms | **107.8** |
-| 6 | 光速资源 | `1920x1080` | 1856 kbps | 0.21 MB/s | 0 | 2098 ms | **101.7** |
-| 7 | 🐂 红牛 | `1920x808` | 1280 kbps | 0.18 MB/s | 0 | 1248 ms | **97.9** |
-| 8 | 百度 | `1920x1080` | 1874 kbps | 0.17 MB/s | 0 | 2118 ms | **90.8** |
-| 9 | 大众影视 | `1280x720` | 582 kbps | 0.15 MB/s | 0 | 4200 ms | **50.1** |
-| 10 | 淘片资源 | `1280x720` | 843 kbps | 0.03 MB/s | 0 | 1184 ms | **48.2** |
-| 11 | 360资源 | `720x1280` | 714 kbps | 0.1 MB/s | 13 | 1670 ms | **47.6** |
-| 12 | 最大资源 | `1280x720` | 1268 kbps | 0.15 MB/s | 166 | 1913 ms | **44.5** |
-| 13 | ♾️ 无尽 | `1720x720` | 823 kbps | 0.05 MB/s | 0 | 3190 ms | **37.4** |
+| 1 | 光速资源 | `1920x1080` | 1856 kbps | 0.26 MB/s | 0 | 1247 ms | **120.1** |
+| 2 | 🐯虎牙 | `1920x1080` | 1856 kbps | 0.24 MB/s | 0 | 1101 ms | **117.0** |
+| 3 | 速播 资源 | `1920x1080` | 1561 kbps | 0.25 MB/s | 0 | 1915 ms | **116.2** |
+| 4 | 金鹰资源 | `1920x1080` | 1856 kbps | 0.21 MB/s | 0 | 1921 ms | **105.5** |
+| 5 | 非凡资源 | `1920x1080` | 1623 kbps | 0.17 MB/s | 9 | 3096 ms | **96.6** |
+| 6 | 🐂 红牛 | `1920x808` | 1280 kbps | 0.19 MB/s | 0 | 2384 ms | **95.2** |
+| 7 | 魔都资源 | `3840x1608` | 2347 kbps | 0.17 MB/s | 45 | 2723 ms | **91.2** |
+| 8 | 淘片资源 | `1280x720` | 843 kbps | 0.17 MB/s | 0 | 1111 ms | **87.6** |
+| 9 | 百度 | `1920x1080` | 1874 kbps | 0.21 MB/s | 0 | 4942 ms | **85.5** |
+| 10 | 大众影视 | `1280x720` | 582 kbps | 0.14 MB/s | 0 | 1809 ms | **59.3** |
+| 11 | ♾️ 无尽 | `1280x720` | 1030 kbps | 0.11 MB/s | 0 | 2361 ms | **57.5** |
+| 12 | 360资源 | `1280x538` | 602 kbps | 0.09 MB/s | 19 | 1198 ms | **56.6** |
+| 13 | 最大资源 | `720x576` | 934 kbps | 0.1 MB/s | 94 | 2576 ms | **27.6** |
+| 14 | iKun资源 | `1280x536` | 1459 kbps | 0.18 MB/s | 277 | 5766 ms | **26.7** |
 
 ## 画质分布（按每个频道的首选线路统计）
 
-- 4K：**2** 个　1080P：**40** 个　720P：**12** 个　SD：**15** 个　未解析：**20** 个
+- 4K：**2** 个　1080P：**48** 个　720P：**8** 个　SD：**15** 个　未解析：**17** 个
 
 选取策略：**画质优先**。先按真实分辨率排序，再按实测编码码率（防止低码率伪高清），最后才用流畅度与首帧速度做同分排序；卡顿线路仅在存在更流畅线路时被降级。
 
@@ -32,95 +33,96 @@
 
 | 频道 | 分组 | 可用线路 | 画质 | 码率 | 最快首帧 |
 |---|---|---:|---|---:|---:|
-| CCTV-1 综合 | 央视 | 2 | 1080P | 7987 kbps | 80 ms |
-| CCTV-2 财经 | 央视 | 2 | 576P | 566 kbps | 2078 ms |
-| CCTV-3 综艺 | 央视 | 3 | 1080P | 7981 kbps | 87 ms |
-| CCTV-4 中文国际 | 央视 | 4 | 720P | 2242 kbps | 332 ms |
-| CCTV-5 体育 | 央视 | 1 | — | 0 kbps | 144 ms |
-| CCTV-5+ 体育赛事 | 央视 | 2 | 1080P | 7958 kbps | 75 ms |
-| CCTV-6 电影 | 央视 | 3 | 720P HEVC | 1171 kbps | 341 ms |
-| CCTV-7 国防军事 | 央视 | 2 | SD | 794 kbps | 306 ms |
-| CCTV-8 电视剧 | 央视 | 2 | SD HEVC | 1065 kbps | 554 ms |
-| CCTV-9 纪录 | 央视 | 2 | 720P | 1564 kbps | 359 ms |
-| CCTV-10 科教 | 央视 | 2 | 720P HEVC | 1529 kbps | 341 ms |
-| CCTV-11 戏曲 | 央视 | 2 | 720P HEVC | 1296 kbps | 338 ms |
-| CCTV-12 社会与法 | 央视 | 2 | 720P | 2024 kbps | 580 ms |
-| CCTV-13 新闻 | 央视 | 4 | 1080P | 7997 kbps | 81 ms |
-| CCTV-14 少儿 | 央视 | 2 | 720P HEVC | 1550 kbps | 1599 ms |
-| CCTV-15 音乐 | 央视 | 2 | 720P | 2585 kbps | 322 ms |
-| CCTV-16 奥林匹克 | 央视 | 1 | — | 0 kbps | 143 ms |
-| CCTV-17 农业农村 | 央视 | 4 | 1080P | 8013 kbps | 90 ms |
-| 湖南卫视 | 卫视 | 4 | 1080P | 8012 kbps | 73 ms |
-| 浙江卫视 | 卫视 | 4 | 1080P | 1857 kbps | 59 ms |
-| 江苏卫视 | 卫视 | 2 | 4K | 6164 kbps | 339 ms |
-| 东方卫视 | 卫视 | 3 | 1080P | 4741 kbps | 243 ms |
-| 北京卫视 | 卫视 | 3 | 720P | 1549 kbps | 359 ms |
-| 广东卫视 | 卫视 | 1 | — | 0 kbps | 24 ms |
-| 深圳卫视 | 卫视 | 1 | — | 8802 kbps | 80 ms |
-| 山东卫视 | 卫视 | 1 | 1080P | 6431 kbps | 73 ms |
-| 四川卫视 | 卫视 | 1 | — | 0 kbps | 154 ms |
-| 安徽卫视 | 卫视 | 1 | 1080P | 7401 kbps | 79 ms |
-| 湖北卫视 | 卫视 | 2 | 1080P | 7991 kbps | 76 ms |
-| 辽宁卫视 | 卫视 | 2 | 1080P | 8014 kbps | 70 ms |
-| 天津卫视 | 卫视 | 2 | 1080P | 7349 kbps | 79 ms |
-| 重庆卫视 | 卫视 | 1 | SD | 887 kbps | 414 ms |
-| 黑龙江卫视 | 卫视 | 3 | 1080P | 2781 kbps | 282 ms |
-| 河南卫视 | 卫视 | 1 | 1080P | 4002 kbps | 76 ms |
-| 河北卫视 | 卫视 | 2 | 4K | 7429 kbps | 474 ms |
-| 东南卫视 | 卫视 | 2 | 720P | 1932 kbps | 851 ms |
-| 江西卫视 | 卫视 | 1 | — | 8800 kbps | 509 ms |
-| 云南卫视 | 卫视 | 3 | — | 8799 kbps | 97 ms |
-| 贵州卫视 | 卫视 | 2 | — | 8800 kbps | 87 ms |
-| 山西卫视 | 卫视 | 1 | 1080P | 994 kbps | 128 ms |
-| 陕西卫视 | 卫视 | 2 | SD | 862 kbps | 388 ms |
-| 吉林卫视 | 卫视 | 1 | — | 8800 kbps | 98 ms |
-| 内蒙古卫视 | 卫视 | 2 | 1080P | 4448 kbps | 217 ms |
-| 新疆卫视 | 卫视 | 1 | 1080P | 1450 kbps | 146 ms |
-| 西藏卫视 | 卫视 | 2 | 1080P | 3487 kbps | 322 ms |
-| 青海卫视 | 卫视 | 2 | SD | 715 kbps | 358 ms |
-| 宁夏卫视 | 卫视 | 2 | SD | 889 kbps | 499 ms |
-| 甘肃卫视 | 卫视 | 1 | — | 6914 kbps | 103 ms |
-| 海南卫视 | 卫视 | 1 | SD | 1086 kbps | 2970 ms |
-| CND 中学生 | 教育 | 1 | 1080P | 979 kbps | 162 ms |
-| 内蒙古蒙语文化 | 地方台 | 1 | 1080P | 2369 kbps | 126 ms |
-| 厦门卫视 | 地方台 | 1 | 1080P HEVC | 3815 kbps | 141 ms |
-| 吉林乡村 | 地方台 | 1 | 1080P | 4244 kbps | 307 ms |
-| 吉林影视 | 影视剧场 | 1 | 1080P | 4320 kbps | 322 ms |
-| 吉林生活 | 地方台 | 1 | 1080P | 4272 kbps | 300 ms |
-| 安多卫视 | 地方台 | 1 | 576P | 1078 kbps | 3154 ms |
-| 广西综艺旅游 | 地方台 | 1 | — | 3406 kbps | 91 ms |
-| 康巴卫视 | 地方台 | 1 | 1080P | 8008 kbps | 69 ms |
-| 延边汉语综合 | 地方台 | 1 | 1080P | 2325 kbps | 277 ms |
-| 新疆哈萨克语 | 地方台 | 3 | — | 8775 kbps | 147 ms |
-| 新疆少儿 | 少儿 | 1 | — | 8772 kbps | 126 ms |
-| 新疆经济生活 | 地方台 | 1 | — | 8771 kbps | 163 ms |
-| 新疆维语新闻综合 | 地方台 | 2 | 576P | 1176 kbps | 195 ms |
-| 江苏公共新闻 | 新闻资讯 | 1 | SD | 741 kbps | 303 ms |
-| 浙江国际 | 地方台 | 1 | 1080P | 1325 kbps | 118 ms |
-| 湖南经视 | 地方台 | 1 | 1080P | 2764 kbps | 99 ms |
-| 福建少儿 | 少儿 | 1 | 1080P HEVC | 3734 kbps | 122 ms |
-| 福建海峡卫视 | 地方台 | 1 | 1080P HEVC | 3745 kbps | 140 ms |
-| 西藏藏语卫视 | 地方台 | 1 | 1080P | 2614 kbps | 204 ms |
-| 东莞新闻综合 | 地方台 | 1 | 720P | 911 kbps | 93 ms |
-| 兰州文旅 | 地方台 | 1 | 1080P | 1797 kbps | 118 ms |
-| 兰州新闻综合 | 地方台 | 1 | 1080P | 1202 kbps | 201 ms |
-| 吉林市台 | 地方台 | 1 | 1080P | 4245 kbps | 387 ms |
-| 哈尔滨影视 | 影视剧场 | 1 | SD | 719 kbps | 659 ms |
-| 哈尔滨新闻综合 | 地方台 | 1 | SD | 698 kbps | 681 ms |
-| 四平电视台 | 地方台 | 1 | 576P | 461 kbps | 245 ms |
-| 宜昌三峡旅游生活 | 地方台 | 1 | 1080P | 1398 kbps | 127 ms |
-| 宜昌三峡综合 | 地方台 | 1 | 1080P | 3087 kbps | 235 ms |
-| 楚雄新闻 | 地方台 | 1 | 720P | 3289 kbps | 153 ms |
-| 白城电视台 | 地方台 | 1 | 576P | 493 kbps | 113 ms |
-| 荆门新闻综合 | 地方台 | 1 | 1080P | 1432 kbps | 175 ms |
-| 赤峰新闻综合 | 地方台 | 1 | 1080P | 2140 kbps | 204 ms |
-| 通化电视台 | 地方台 | 2 | 1080P | 1200 kbps | 223 ms |
-| 青岛体育休闲 | 体育竞技 | 1 | — | 1144 kbps | 57 ms |
-| 青岛娱乐 | 地方台 | 1 | — | 1156 kbps | 21 ms |
-| 青岛少儿 | 少儿 | 1 | — | 1148 kbps | 251 ms |
-| 青岛影视频道 | 影视剧场 | 1 | — | 1122 kbps | 1627 ms |
-| 青岛新闻综合 | 地方台 | 1 | — | 1161 kbps | 463 ms |
-| 青岛经济 | 地方台 | 1 | — | 1089 kbps | 239 ms |
+| CCTV-1 综合 | 央视 | 2 | 1080P | 7956 kbps | 90 ms |
+| CCTV-2 财经 | 央视 | 3 | 1080P | 7990 kbps | 77 ms |
+| CCTV-3 综艺 | 央视 | 3 | 1080P | 7989 kbps | 71 ms |
+| CCTV-4 中文国际 | 央视 | 4 | 1080P | 7960 kbps | 78 ms |
+| CCTV-5 体育 | 央视 | 3 | 1080P | 8059 kbps | 97 ms |
+| CCTV-5+ 体育赛事 | 央视 | 2 | 1080P | 8038 kbps | 93 ms |
+| CCTV-6 电影 | 央视 | 3 | 720P HEVC | 1630 kbps | 412 ms |
+| CCTV-7 国防军事 | 央视 | 2 | SD | 964 kbps | 574 ms |
+| CCTV-8 电视剧 | 央视 | 2 | SD HEVC | 1206 kbps | 358 ms |
+| CCTV-9 纪录 | 央视 | 1 | 576P | 560 kbps | 666 ms |
+| CCTV-10 科教 | 央视 | 3 | 1080P | 7964 kbps | 90 ms |
+| CCTV-11 戏曲 | 央视 | 3 | 1080P | 8006 kbps | 71 ms |
+| CCTV-12 社会与法 | 央视 | 1 | 720P | 2200 kbps | 443 ms |
+| CCTV-13 新闻 | 央视 | 4 | 1080P | 2171 kbps | 158 ms |
+| CCTV-14 少儿 | 央视 | 2 | 720P HEVC | 1763 kbps | 638 ms |
+| CCTV-15 音乐 | 央视 | 2 | 720P | 2361 kbps | 401 ms |
+| CCTV-16 奥林匹克 | 央视 | 1 | — | 0 kbps | 137 ms |
+| CCTV-17 农业农村 | 央视 | 4 | 1080P | 8057 kbps | 102 ms |
+| 湖南卫视 | 卫视 | 4 | 1080P | 8018 kbps | 77 ms |
+| 浙江卫视 | 卫视 | 4 | 1080P | 1857 kbps | 43 ms |
+| 江苏卫视 | 卫视 | 2 | 4K | 6402 kbps | 261 ms |
+| 东方卫视 | 卫视 | 3 | 1080P | 4741 kbps | 155 ms |
+| 北京卫视 | 卫视 | 3 | 720P | 1675 kbps | 429 ms |
+| 广东卫视 | 卫视 | 1 | — | 0 kbps | 19 ms |
+| 深圳卫视 | 卫视 | 1 | 1080P | 7976 kbps | 1126 ms |
+| 山东卫视 | 卫视 | 1 | 1080P | 8025 kbps | 397 ms |
+| 四川卫视 | 卫视 | 1 | — | 0 kbps | 146 ms |
+| 安徽卫视 | 卫视 | 1 | 1080P | 7999 kbps | 103 ms |
+| 湖北卫视 | 卫视 | 1 | 1080P | 8800 kbps | 141 ms |
+| 辽宁卫视 | 卫视 | 2 | 1080P | 7964 kbps | 72 ms |
+| 天津卫视 | 卫视 | 2 | 1080P | 8040 kbps | 125 ms |
+| 重庆卫视 | 卫视 | 1 | SD | 864 kbps | 437 ms |
+| 黑龙江卫视 | 卫视 | 4 | 1080P | 7981 kbps | 73 ms |
+| 河南卫视 | 卫视 | 2 | 1080P | 8027 kbps | 95 ms |
+| 河北卫视 | 卫视 | 2 | 4K | 7466 kbps | 360 ms |
+| 东南卫视 | 卫视 | 2 | 1080P | 5670 kbps | 294 ms |
+| 江西卫视 | 卫视 | 2 | 1080P | 8012 kbps | 109 ms |
+| 云南卫视 | 卫视 | 2 | 1080P | 3106 kbps | 210 ms |
+| 贵州卫视 | 卫视 | 2 | — | 8794 kbps | 108 ms |
+| 山西卫视 | 卫视 | 2 | 1080P | 9469 kbps | 88 ms |
+| 陕西卫视 | 卫视 | 2 | SD | 768 kbps | 348 ms |
+| 吉林卫视 | 卫视 | 1 | — | 12403 kbps | 90 ms |
+| 内蒙古卫视 | 卫视 | 2 | 1080P | 4548 kbps | 219 ms |
+| 新疆卫视 | 卫视 | 1 | 1080P | 1364 kbps | 125 ms |
+| 西藏卫视 | 卫视 | 3 | — | 5020 kbps | 88 ms |
+| 青海卫视 | 卫视 | 2 | SD | 1289 kbps | 887 ms |
+| 宁夏卫视 | 卫视 | 2 | SD | 1088 kbps | 594 ms |
+| 甘肃卫视 | 卫视 | 1 | — | 8016 kbps | 123 ms |
+| 海南卫视 | 卫视 | 1 | SD | 1160 kbps | 372 ms |
+| CND 中学生 | 教育 | 1 | 1080P | 1111 kbps | 162 ms |
+| 内蒙古蒙语文化 | 地方台 | 1 | 1080P | 2464 kbps | 108 ms |
+| 厦门卫视 | 地方台 | 1 | 1080P HEVC | 3768 kbps | 138 ms |
+| 吉林乡村 | 地方台 | 1 | 1080P | 4372 kbps | 461 ms |
+| 吉林影视 | 影视剧场 | 1 | 1080P | 4237 kbps | 458 ms |
+| 吉林生活 | 地方台 | 1 | 1080P | 4202 kbps | 533 ms |
+| 安多卫视 | 地方台 | 1 | 576P | 1074 kbps | 756 ms |
+| 广州电视台 | 地方台 | 1 | 720P | 2327 kbps | 254 ms |
+| 广西综艺旅游 | 地方台 | 1 | — | 3395 kbps | 61 ms |
+| 康巴卫视 | 地方台 | 1 | 1080P | 7955 kbps | 27 ms |
+| 延边汉语综合 | 地方台 | 1 | 1080P | 2332 kbps | 272 ms |
+| 新疆哈萨克语 | 地方台 | 3 | — | 8772 kbps | 147 ms |
+| 新疆少儿 | 少儿 | 1 | — | 8776 kbps | 140 ms |
+| 新疆经济生活 | 地方台 | 1 | — | 8772 kbps | 149 ms |
+| 新疆维语新闻综合 | 地方台 | 2 | 576P | 1189 kbps | 192 ms |
+| 江苏公共新闻 | 新闻资讯 | 1 | SD | 743 kbps | 269 ms |
+| 浙江国际 | 地方台 | 1 | 1080P | 1325 kbps | 106 ms |
+| 湖南经视 | 地方台 | 1 | 1080P | 2899 kbps | 146 ms |
+| 福建海峡卫视 | 地方台 | 1 | 1080P HEVC | 3974 kbps | 97 ms |
+| 西藏藏语卫视 | 地方台 | 1 | 1080P | 2651 kbps | 133 ms |
+| 东莞新闻综合 | 地方台 | 1 | 720P | 910 kbps | 149 ms |
+| 兰州文旅 | 地方台 | 1 | 1080P | 1838 kbps | 193 ms |
+| 兰州新闻综合 | 地方台 | 1 | 1080P | 1223 kbps | 206 ms |
+| 吉林市台 | 地方台 | 1 | 1080P | 4327 kbps | 458 ms |
+| 哈尔滨影视 | 影视剧场 | 1 | SD | 739 kbps | 618 ms |
+| 哈尔滨新闻综合 | 地方台 | 1 | SD | 753 kbps | 665 ms |
+| 四平电视台 | 地方台 | 1 | 576P | 259 kbps | 189 ms |
+| 宜昌三峡旅游生活 | 地方台 | 1 | 1080P | 2557 kbps | 137 ms |
+| 宜昌三峡综合 | 地方台 | 1 | 1080P | 983 kbps | 225 ms |
+| 楚雄新闻 | 地方台 | 1 | 720P | 3410 kbps | 148 ms |
+| 潮州公共 | 地方台 | 1 | 1080P | 1598 kbps | 124 ms |
+| 白城电视台 | 地方台 | 1 | 576P | 759 kbps | 216 ms |
+| 荆门新闻综合 | 地方台 | 1 | 1080P | 1404 kbps | 128 ms |
+| 赤峰新闻综合 | 地方台 | 1 | 1080P | 2175 kbps | 190 ms |
+| 通化电视台 | 地方台 | 2 | 1080P | 1430 kbps | 236 ms |
+| 青岛体育休闲 | 体育竞技 | 1 | — | 1143 kbps | 147 ms |
+| 青岛娱乐 | 地方台 | 1 | — | 1144 kbps | 78 ms |
+| 青岛少儿 | 少儿 | 1 | — | 1133 kbps | 115 ms |
+| 青岛影视频道 | 影视剧场 | 1 | — | 1194 kbps | 79 ms |
+| 青岛新闻综合 | 地方台 | 1 | — | 1136 kbps | 106 ms |
+| 青岛经济 | 地方台 | 1 | — | 1147 kbps | 73 ms |
 
 ## 精选直播线路明细（全部频道 · 全部线路）
 
@@ -128,148 +130,155 @@
 
 | 频道 | # | 画质 | 码率 | 首帧 TTFB | 分辨率 | ABR | 线路 |
 |---|---:|---|---:|---:|---|---|---|
-| CCTV-1 综合 | 1 | 1080P | 7987 kbps | 80 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/1/index.m3u8` |
+| CCTV-1 综合 | 1 | 1080P | 7956 kbps | 90 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/1/index.m3u8` |
 | CCTV-1 综合 | 2 | — | 0 kbps | 140 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.19:9614` |
-| CCTV-2 财经 | 1 | 576P | 566 kbps | 2078 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698234898628961.m3u8` |
-| CCTV-2 财经 | 2 | — | 0 kbps | 138 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.50:9802` |
-| CCTV-3 综艺 | 1 | 1080P | 7981 kbps | 87 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/3/index.m3u8` |
-| CCTV-3 综艺 | 2 | 720P | 2010 kbps | 340 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261212194319&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=119.127.138.246&SecurityKey=20261212194319&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=53ca47ecbf43387f8791ab4ee110a83b&sv=10004&ct=android` |
-| CCTV-3 综艺 | 3 | 720P | 2010 kbps | 415 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261212210056&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=116.52.173.117&SecurityKey=20261212210056&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9b1628760d834153f41f947479a23ad6&sv=10004&ct=android` |
-| CCTV-4 中文国际 | 1 | 720P | 2242 kbps | 332 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261212205716&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=116.52.173.117&SecurityKey=20261212205716&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ad70b1e30263e87574914d9fef5aac76&sv=10004&ct=android` |
-| CCTV-4 中文国际 | 2 | 720P | 2242 kbps | 341 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261212195304&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=119.127.138.246&SecurityKey=20261212195304&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=d80386d48ddac83a8e6a1ab6ba33442e&sv=10004&ct=android` |
-| CCTV-4 中文国际 | 3 | 720P | 1606 kbps | 358 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4ouhd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2200179315&pid=2028597139&timestamp=20261212205808&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807419&ParentNodeID=-99&assertID=2200179315&client_ip=116.52.173.117&SecurityKey=20261212205808&promotionId=&mvid=2200179315&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a9dfdc8b6d3f1241cd86b40e305b1233&sv=10004&ct=android` |
-| CCTV-4 中文国际 | 4 | 720P | 1606 kbps | 361 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4ouhd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179315&pid=2028597139&timestamp=20261212195450&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807419&ParentNodeID=-99&assertID=2200179315&client_ip=119.127.138.246&SecurityKey=20261212195450&promotionId=&mvid=2200179315&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=705658e6209a1b54ae7d3ccf09d73eb6&sv=10004&ct=android` |
-| CCTV-5 体育 | 1 | — | 0 kbps | 144 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.75:8000` |
-| CCTV-5+ 体育赛事 | 1 | 1080P | 7958 kbps | 75 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/6/index.m3u8` |
-| CCTV-5+ 体育赛事 | 2 | — | 0 kbps | 131 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.18:9610` |
-| CCTV-6 电影 | 1 | 720P HEVC | 1171 kbps | 341 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv6hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212872&pid=2028597139&timestamp=20261212194340&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878396&ParentNodeID=-99&assertID=5500212872&client_ip=119.127.138.246&SecurityKey=20261212194340&promotionId=&mvid=5100001694&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=af5646ab56832a14bc0702497cdac350&sv=10004&ct=android` |
-| CCTV-6 电影 | 2 | — | 0 kbps | 585 ms | — | — | `http://8.138.7.223/tv/1905.php?id=LIVE3YPYZ30E7V1R0` |
-| CCTV-6 电影 | 3 | — | 0 kbps | 139 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.76:8000` |
-| CCTV-7 国防军事 | 1 | SD | 794 kbps | 306 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv7hd/50/index.m3u8?msisdn=20261212221651b75d70143acc4fba9ad12b714c329a0d&mdspid=&spid=699004&netType=0&sid=5501083622&pid=2028597139&timestamp=20261212221651&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168121&ParentNodeID=-99&assertID=5501083622&client_ip=222.213.105.65&SecurityKey=20261212221651&promotionId=&mvid=5102910278&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=c61786e0f874d10a62e9e9c394b37725&sv=10004&ct=android` |
+| CCTV-2 财经 | 1 | 1080P | 7990 kbps | 77 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/2/index.m3u8` |
+| CCTV-2 财经 | 2 | 576P | 434 kbps | 1042 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698234898628961.m3u8` |
+| CCTV-2 财经 | 3 | — | 0 kbps | 138 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.50:9802` |
+| CCTV-3 综艺 | 1 | 1080P | 7989 kbps | 71 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/3/index.m3u8` |
+| CCTV-3 综艺 | 2 | 720P | 1490 kbps | 439 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261212224320&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=119.127.138.246&SecurityKey=20261212224320&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=73e9c57602c36dbbeca1c71aa23eb9d6&sv=10004&ct=android` |
+| CCTV-3 综艺 | 3 | 720P | 1490 kbps | 347 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261212210056&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=116.52.173.117&SecurityKey=20261212210056&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9b1628760d834153f41f947479a23ad6&sv=10004&ct=android` |
+| CCTV-4 中文国际 | 1 | 1080P | 7960 kbps | 78 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/4/index.m3u8` |
+| CCTV-4 中文国际 | 2 | 720P | 2493 kbps | 790 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=f89097c826b01e5f33b2fdeb18743e65&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261212222145&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=183.187.159.168&SecurityKey=20261212222145&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=ZQ-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=bf218dd4c0880f805cbfb5cebb97ee15&sv=10004&ct=android` |
+| CCTV-4 中文国际 | 3 | 720P | 1551 kbps | 484 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4ouhd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179315&pid=2028597139&timestamp=20261212225500&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807419&ParentNodeID=-99&assertID=2200179315&client_ip=119.127.138.246&SecurityKey=20261212225500&promotionId=&mvid=2200179315&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=c908e7a623e315357e0d1ef21812ae3c&sv=10004&ct=android` |
+| CCTV-4 中文国际 | 4 | 720P | 1551 kbps | 351 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4ouhd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2200179315&pid=2028597139&timestamp=20261212205808&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807419&ParentNodeID=-99&assertID=2200179315&client_ip=116.52.173.117&SecurityKey=20261212205808&promotionId=&mvid=2200179315&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a9dfdc8b6d3f1241cd86b40e305b1233&sv=10004&ct=android` |
+| CCTV-5 体育 | 1 | 1080P | 8059 kbps | 97 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/5/index.m3u8` |
+| CCTV-5 体育 | 2 | 1080P | 7985 kbps | 76 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/5/index.m3u8` |
+| CCTV-5 体育 | 3 | — | 0 kbps | 141 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.75:8000` |
+| CCTV-5+ 体育赛事 | 1 | 1080P | 8038 kbps | 93 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/6/index.m3u8` |
+| CCTV-5+ 体育赛事 | 2 | — | 0 kbps | 140 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.18:9610` |
+| CCTV-6 电影 | 1 | 720P HEVC | 1630 kbps | 412 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv6hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212872&pid=2028597139&timestamp=20261212224341&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878396&ParentNodeID=-99&assertID=5500212872&client_ip=119.127.138.246&SecurityKey=20261212224341&promotionId=&mvid=5100001694&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=42b86991f1c13f0b8d248f66f95fa8cd&sv=10004&ct=android` |
+| CCTV-6 电影 | 2 | — | 0 kbps | 524 ms | — | — | `http://8.138.7.223/tv/1905.php?id=LIVE3YPYZ30E7V1R0` |
+| CCTV-6 电影 | 3 | — | 0 kbps | 118 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.76:8000` |
+| CCTV-7 国防军事 | 1 | SD | 964 kbps | 574 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv7hd/50/index.m3u8?msisdn=20261212221651b75d70143acc4fba9ad12b714c329a0d&mdspid=&spid=699004&netType=0&sid=5501083622&pid=2028597139&timestamp=20261212221651&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168121&ParentNodeID=-99&assertID=5501083622&client_ip=222.213.105.65&SecurityKey=20261212221651&promotionId=&mvid=5102910278&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=c61786e0f874d10a62e9e9c394b37725&sv=10004&ct=android` |
 | CCTV-7 国防军事 | 2 | — | 0 kbps | 136 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.0.126:8000` |
-| CCTV-8 电视剧 | 1 | SD HEVC | 1065 kbps | 554 ms | 960x540 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv8hd265/53/20210617/index.m3u8?msisdn=202612122206526e4f2ede158c4e96b0e756b8aca27a09&mdspid=&spid=699004&netType=0&sid=5500212868&pid=2028597139&timestamp=20261212220652&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=624878356&ParentNodeID=-99&assertID=5500212868&client_ip=222.213.105.65&SecurityKey=20261212220652&promotionId=&mvid=5100001695&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=76f6d5698a54a863f48be736d64e80cf&sv=10004&ct=android` |
-| CCTV-8 电视剧 | 2 | — | 0 kbps | 253 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.77:8000` |
-| CCTV-9 纪录 | 1 | 720P | 1564 kbps | 359 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv9hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083624&pid=2028597139&timestamp=20261212194457&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168140&ParentNodeID=-99&assertID=5501083624&client_ip=119.127.138.246&SecurityKey=20261212194457&promotionId=&mvid=5102910384&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=7d5a46fa27079094133d5f9d1910eccb&sv=10004&ct=android` |
-| CCTV-9 纪录 | 2 | 576P | 601 kbps | 773 ms | 720x576 | 是 | `https://play.kankanlive.com/live/1698423397390920.m3u8` |
-| CCTV-10 科教 | 1 | 720P HEVC | 1529 kbps | 341 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv10hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212874&pid=2028597139&timestamp=20261212210236&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878405&ParentNodeID=-99&assertID=5500212874&client_ip=116.52.173.117&SecurityKey=20261212210236&promotionId=&mvid=5100001696&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=06dc1a425831cc7fa93a0c6c239d47db&sv=10004&ct=android` |
-| CCTV-10 科教 | 2 | 576P | 510 kbps | 1033 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698423445959919.m3u8` |
-| CCTV-11 戏曲 | 1 | 720P HEVC | 1296 kbps | 338 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261212210225&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=116.52.173.117&SecurityKey=20261212210225&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b6185e14765819838a523fa1fcbfe34a&sv=10004&ct=android` |
-| CCTV-11 戏曲 | 2 | 720P HEVC | 1296 kbps | 2733 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261212194257&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=119.127.138.246&SecurityKey=20261212194257&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=bd33de27f847427085d78f1665a9f544&sv=10004&ct=android` |
-| CCTV-12 社会与法 | 1 | 720P | 2024 kbps | 580 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv12hd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5501083627&pid=2028597139&timestamp=20261212210259&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168185&ParentNodeID=-99&assertID=5501083627&client_ip=116.52.173.117&SecurityKey=20261212210259&promotionId=&mvid=5102910389&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=e69ce03c352416d836e6d9407b5309c6&sv=10004&ct=android` |
-| CCTV-12 社会与法 | 2 | 576P | 548 kbps | 1851 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698423511884917.m3u8` |
-| CCTV-13 新闻 | 1 | 1080P | 7997 kbps | 81 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/14/index.m3u8` |
-| CCTV-13 新闻 | 2 | 1080P | 2171 kbps | 118 ms | 1920x1080 | — | `http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8` |
-| CCTV-13 新闻 | 3 | 720P | 2122 kbps | 666 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261212194242&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=119.127.138.246&SecurityKey=20261212194242&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=986881b02c80641324000b87a0483879&sv=10004&ct=android` |
-| CCTV-13 新闻 | 4 | 720P | 2122 kbps | 411 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261212210250&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=116.52.173.117&SecurityKey=20261212210250&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=050822da2694d62c0c93bd6cf3428eab&sv=10004&ct=android` |
-| CCTV-14 少儿 | 1 | 720P HEVC | 1550 kbps | 1599 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv14hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212875&pid=2028597139&timestamp=20261212194446&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878440&ParentNodeID=-99&assertID=5500212875&client_ip=119.127.138.246&SecurityKey=20261212194446&promotionId=&mvid=5100001697&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=fc6085988e7223c7ef27704402fa7fea&sv=10004&ct=android` |
-| CCTV-14 少儿 | 2 | — | 0 kbps | 136 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.56:9826` |
-| CCTV-15 音乐 | 1 | 720P | 2585 kbps | 322 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261212195540&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=119.127.138.246&SecurityKey=20261212195540&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b7178f8faea3cc42fa4410610abbcdda&sv=10004&ct=android` |
-| CCTV-15 音乐 | 2 | SD | 1238 kbps | 309 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/50/index.m3u8?msisdn=20261212220054791c2e86c5384dd5bc9c6352cd3fcc86&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261212220054&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=222.213.105.65&SecurityKey=20261212220054&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=1d6a3da1200a884dfac9d9fea5fdf83e&sv=10004&ct=android` |
-| CCTV-16 奥林匹克 | 1 | — | 0 kbps | 143 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.31:8000` |
-| CCTV-17 农业农村 | 1 | 1080P | 8013 kbps | 90 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/18/index.m3u8` |
-| CCTV-17 农业农村 | 2 | 720P | 1863 kbps | 345 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212194803&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=119.127.138.246&SecurityKey=20261212194803&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=313e4774cedd36aa16a24e27e732bda9&sv=10004&ct=android` |
-| CCTV-17 农业农村 | 3 | 720P | 1863 kbps | 1675 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/51/index.m3u8?msisdn=f89097c826b01e5f33b2fdeb18743e65&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212221105&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=183.187.159.168&SecurityKey=20261212221105&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=ZQ-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=06c39f595bd96c7e7b5bafcaa90d01e6&sv=10004&ct=android` |
-| CCTV-17 农业农村 | 4 | SD | 854 kbps | 409 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/50/index.m3u8?msisdn=20261212221651d955f1d361574a2b805406161e9ca7a5&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212221651&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=222.213.105.65&SecurityKey=20261212221651&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=0c20b08e15a01e60c9c16b6c9a9d1bf5&sv=10004&ct=android` |
-| 湖南卫视 | 1 | 1080P | 8012 kbps | 73 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/32/index.m3u8` |
-| 湖南卫视 | 2 | 4K HEVC | 1464 kbps | 129 ms | 3840x2160 | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
-| 湖南卫视 | 3 | 720P | 2251 kbps | 64 ms | 1280x720 | — | `https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8` |
-| 湖南卫视 | 4 | — | 231 kbps | 3104 ms | — | 是 | `http://satellitepull.cnr.cn/live/wx32hunws/playlist.m3u8` |
-| 浙江卫视 | 1 | 1080P | 1857 kbps | 59 ms | 1920x1080 | — | `http://ali-m-l.cztv.com:80/channels/lantian/channel001/1080p.m3u8` |
+| CCTV-8 电视剧 | 1 | SD HEVC | 1206 kbps | 358 ms | 960x540 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv8hd265/53/20210617/index.m3u8?msisdn=202612122206526e4f2ede158c4e96b0e756b8aca27a09&mdspid=&spid=699004&netType=0&sid=5500212868&pid=2028597139&timestamp=20261212220652&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=624878356&ParentNodeID=-99&assertID=5500212868&client_ip=222.213.105.65&SecurityKey=20261212220652&promotionId=&mvid=5100001695&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=76f6d5698a54a863f48be736d64e80cf&sv=10004&ct=android` |
+| CCTV-8 电视剧 | 2 | — | 0 kbps | 136 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.77:8000` |
+| CCTV-9 纪录 | 1 | 576P | 560 kbps | 666 ms | 720x576 | 是 | `https://play.kankanlive.com/live/1698423397390920.m3u8` |
+| CCTV-10 科教 | 1 | 1080P | 7964 kbps | 90 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/11/index.m3u8` |
+| CCTV-10 科教 | 2 | 720P HEVC | 1875 kbps | 365 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv10hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212874&pid=2028597139&timestamp=20261212210236&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878405&ParentNodeID=-99&assertID=5500212874&client_ip=116.52.173.117&SecurityKey=20261212210236&promotionId=&mvid=5100001696&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=06dc1a425831cc7fa93a0c6c239d47db&sv=10004&ct=android` |
+| CCTV-10 科教 | 3 | 576P | 577 kbps | 1063 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698423445959919.m3u8` |
+| CCTV-11 戏曲 | 1 | 1080P | 8006 kbps | 71 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/12/index.m3u8` |
+| CCTV-11 戏曲 | 2 | 720P HEVC | 1023 kbps | 340 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261212210225&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=116.52.173.117&SecurityKey=20261212210225&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b6185e14765819838a523fa1fcbfe34a&sv=10004&ct=android` |
+| CCTV-11 戏曲 | 3 | 720P HEVC | 1023 kbps | 491 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261212224303&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=119.127.138.246&SecurityKey=20261212224303&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9f15c47778a1f8afbe22ca203a71f4a3&sv=10004&ct=android` |
+| CCTV-12 社会与法 | 1 | 720P | 2200 kbps | 443 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv12hd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5501083627&pid=2028597139&timestamp=20261212210259&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168185&ParentNodeID=-99&assertID=5501083627&client_ip=116.52.173.117&SecurityKey=20261212210259&promotionId=&mvid=5102910389&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=e69ce03c352416d836e6d9407b5309c6&sv=10004&ct=android` |
+| CCTV-13 新闻 | 1 | 1080P | 2171 kbps | 158 ms | 1920x1080 | — | `http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8` |
+| CCTV-13 新闻 | 2 | 720P | 2003 kbps | 492 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261212210250&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=116.52.173.117&SecurityKey=20261212210250&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=050822da2694d62c0c93bd6cf3428eab&sv=10004&ct=android` |
+| CCTV-13 新闻 | 3 | 720P | 2003 kbps | 744 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261212224249&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=119.127.138.246&SecurityKey=20261212224249&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=0d8132ddb27ff9c24d494a123f1ba460&sv=10004&ct=android` |
+| CCTV-13 新闻 | 4 | 576P | 518 kbps | 769 ms | 800x600 | 是 | `https://play.kankanlive.com/live/1698423543275916.m3u8` |
+| CCTV-14 少儿 | 1 | 720P HEVC | 1763 kbps | 638 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv14hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212875&pid=2028597139&timestamp=20261212224619&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878440&ParentNodeID=-99&assertID=5500212875&client_ip=119.127.138.246&SecurityKey=20261212224619&promotionId=&mvid=5100001697&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9651b5e1befba4d0fca26bff57912f09&sv=10004&ct=android` |
+| CCTV-14 少儿 | 2 | — | 0 kbps | 141 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.56:9826` |
+| CCTV-15 音乐 | 1 | 720P | 2361 kbps | 401 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261212225600&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=119.127.138.246&SecurityKey=20261212225600&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=643285b340078ade7c9361f3ffbee081&sv=10004&ct=android` |
+| CCTV-15 音乐 | 2 | SD | 1048 kbps | 624 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/50/index.m3u8?msisdn=20261212220054791c2e86c5384dd5bc9c6352cd3fcc86&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261212220054&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=222.213.105.65&SecurityKey=20261212220054&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=1d6a3da1200a884dfac9d9fea5fdf83e&sv=10004&ct=android` |
+| CCTV-16 奥林匹克 | 1 | — | 0 kbps | 137 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.31:8000` |
+| CCTV-17 农业农村 | 1 | 1080P | 8057 kbps | 102 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/18/index.m3u8` |
+| CCTV-17 农业农村 | 2 | 720P | 2364 kbps | 1060 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/51/index.m3u8?msisdn=f89097c826b01e5f33b2fdeb18743e65&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212221105&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=183.187.159.168&SecurityKey=20261212221105&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=ZQ-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=06c39f595bd96c7e7b5bafcaa90d01e6&sv=10004&ct=android` |
+| CCTV-17 农业农村 | 3 | 720P | 2364 kbps | 741 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212224808&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=119.127.138.246&SecurityKey=20261212224808&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=48a3f99834bd2d5c5466ceef62d65d08&sv=10004&ct=android` |
+| CCTV-17 农业农村 | 4 | SD | 1125 kbps | 484 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/50/index.m3u8?msisdn=20261212221651d955f1d361574a2b805406161e9ca7a5&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261212221651&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=222.213.105.65&SecurityKey=20261212221651&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=0c20b08e15a01e60c9c16b6c9a9d1bf5&sv=10004&ct=android` |
+| 湖南卫视 | 1 | 1080P | 8018 kbps | 77 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/32/index.m3u8` |
+| 湖南卫视 | 2 | 1080P | 7962 kbps | 93 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/32/index.m3u8` |
+| 湖南卫视 | 3 | 4K HEVC | 1472 kbps | 190 ms | 3840x2160 | — | `http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8` |
+| 湖南卫视 | 4 | 720P | 2251 kbps | 63 ms | 1280x720 | — | `https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8` |
+| 浙江卫视 | 1 | 1080P | 1857 kbps | 43 ms | 1920x1080 | — | `http://ali-m-l.cztv.com:80/channels/lantian/channel001/1080p.m3u8` |
 | 浙江卫视 | 2 | 1080P | 1857 kbps | 66 ms | 1920x1080 | — | `http://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8` |
-| 浙江卫视 | 3 | 1080P | 1857 kbps | 71 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8` |
-| 浙江卫视 | 4 | 1080P | 1857 kbps | 115 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8?` |
-| 江苏卫视 | 1 | 4K | 6164 kbps | 339 ms | 3840x2160 | — | `http://8.138.7.223/tv/jsws4k.php` |
-| 江苏卫视 | 2 | 1080P | 7984 kbps | 73 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/33/index.m3u8` |
-| 东方卫视 | 1 | 1080P | 4741 kbps | 243 ms | 1920x1080 | — | `http://bp-resource-dfl.bestv.cn/155/3/video.m3u8` |
-| 东方卫视 | 2 | 1080P | 4354 kbps | 198 ms | 1920x1080 | — | `https://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
-| 东方卫视 | 3 | 1080P | 4354 kbps | 134 ms | 1920x1080 | — | `http://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
-| 北京卫视 | 1 | 720P | 1549 kbps | 359 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212194853&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=119.127.138.246&SecurityKey=20261212194853&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=bbf58778d78acc20714f15a4d9b3ec56&sv=10004&ct=android` |
-| 北京卫视 | 2 | 720P | 1549 kbps | 385 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212210457&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=116.52.173.117&SecurityKey=20261212210457&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9910b274ce97a928510b772000a830df&sv=10004&ct=android` |
-| 北京卫视 | 3 | SD | 652 kbps | 340 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/50/20251127/index.m3u8?msisdn=2026121220034510c373ef57f84c99ab689bfdb58de884&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212200345&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=222.213.105.65&SecurityKey=20261212200345&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=e6e31ccd7c5cadf2ed6b5fd94db2aa24&sv=10004&ct=android` |
-| 广东卫视 | 1 | — | 0 kbps | 24 ms | — | — | `https://txmov2.a.kwimgs.com/upic/2023/01/26/09/BMjAyMzAxMjYwOTE3NDVfNzM5MzQzNzIyXzk0NjI1OTUwNTA3XzBfMw==_b_B81ddda927d33445d544befd008e60109.mp4` |
-| 深圳卫视 | 1 | — | 8802 kbps | 80 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_11.m3u8?key=txiptv&playlive=1&authid=0` |
-| 山东卫视 | 1 | 1080P | 6431 kbps | 73 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/35/index.m3u8` |
-| 四川卫视 | 1 | — | 0 kbps | 154 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.110:8000` |
-| 安徽卫视 | 1 | 1080P | 7401 kbps | 79 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/28/index.m3u8` |
-| 湖北卫视 | 1 | 1080P | 7991 kbps | 76 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/41/index.m3u8` |
-| 湖北卫视 | 2 | — | 8800 kbps | 161 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_12.m3u8?key=txiptv&playlive=1&authid=0` |
-| 辽宁卫视 | 1 | 1080P | 8014 kbps | 70 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/46/index.m3u8` |
-| 辽宁卫视 | 2 | 1080P | 2150 kbps | 75 ms | 1920x1080 | — | `http://by4.nty.tv189.cn/live/tm-dxlnws-4000k.m3u8` |
-| 天津卫视 | 1 | 1080P | 7349 kbps | 79 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/42/index.m3u8` |
-| 天津卫视 | 2 | 1080P | 3736 kbps | 309 ms | 1920x1080 | — | `http://112.46.85.60:8009/hls/44/index.m3u8` |
-| 重庆卫视 | 1 | SD | 887 kbps | 414 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/chongqing/1000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022305&pid=2028597139&timestamp=20261212212529&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910914&ParentNodeID=-99&assertID=5910022305&client_ip=119.127.138.246&SecurityKey=20261212212529&promotionId=&mvid=5900004329&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=16c61c01e862d1d292d576c5eea2e761&sv=10004&ct=android` |
-| 黑龙江卫视 | 1 | 1080P | 2781 kbps | 282 ms | 1920x1080 | — | `https://idclive.hljtv.com:4430/live/hljws_own.m3u8` |
-| 黑龙江卫视 | 2 | 576P | 878 kbps | 144 ms | 720x576 | — | `http://l.cztvcloud.com/channels/lantian/SXyuyao3/720p.m3u8` |
-| 黑龙江卫视 | 3 | — | 0 kbps | 468 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.14:9426` |
-| 河南卫视 | 1 | 1080P | 4002 kbps | 76 ms | 1920x1080 | — | `http://113.96.132.23/tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=bc3908b59227ad62b4c4dd712a1b9cea&wsTime=1797098779&wsSession=b426b3b83725a1a2e94ac75a-179708438034903&wsIPSercert=f1ed5e80c31ab65580d88c6bbb451005&wsBindIP=2&wsserid=1168295647829026346` |
-| 河北卫视 | 1 | 4K | 7429 kbps | 474 ms | 3840x2160 | — | `https://event.pull.hebtv.com/live/live101.m3u8` |
-| 河北卫视 | 2 | SD | 2259 kbps | 41 ms | 960x540 | — | `http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8` |
-| 东南卫视 | 1 | 720P | 1932 kbps | 851 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/dongnanws/51/20230724/index.m3u8?msisdn=f89097c826b01e5f33b2fdeb18743e65&mdspid=&spid=600717&netType=0&sid=5910022182&pid=2028597139&timestamp=20261212215657&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=849116810&ParentNodeID=-99&assertID=5910022182&client_ip=183.187.159.168&SecurityKey=20261212215657&promotionId=&mvid=5900006229&mcid=500020&playurlVersion=ZQ-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ef061f40eb6da539a778e1d7bdabde76&sv=10004&ct=android` |
-| 东南卫视 | 2 | 1080P | 439 kbps | 344 ms | 1920x1080 | — | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
-| 江西卫视 | 1 | — | 8800 kbps | 509 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_10.m3u8?key=txiptv&playlive=1&authid=0` |
-| 云南卫视 | 1 | — | 8799 kbps | 97 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_18.m3u8?key=txiptv&playlive=1&authid=0` |
-| 云南卫视 | 2 | 1080P | 3106 kbps | 223 ms | 1920x1080 | — | `https://hwapi.yntv.net/ew265l/z1z6s5.m3u8` |
-| 云南卫视 | 3 | — | 0 kbps | 150 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.0.177:8000` |
-| 贵州卫视 | 1 | — | 8800 kbps | 87 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_15.m3u8?key=txiptv&playlive=1&authid=0` |
-| 贵州卫视 | 2 | — | 0 kbps | 154 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.49:8000` |
-| 山西卫视 | 1 | 1080P | 994 kbps | 128 ms | 1920x1080 | — | `http://m3u8.channel.wsrtv.com.cn/cms/videos/nmip-media/channellive/channel7/playlist.m3u8` |
-| 陕西卫视 | 1 | SD | 862 kbps | 388 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/shan3xiws/50/20220809/index.m3u8?msisdn=2026121219371917ece7cbdd424cb28dc2de523a5e010c&mdspid=&spid=600633&netType=0&sid=5910020475&pid=2028597139&timestamp=20261212193719&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910838&ParentNodeID=-99&assertID=5910020475&client_ip=222.213.105.65&SecurityKey=20261212193719&promotionId=&mvid=5900004331&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=4b5e0cf4758b87a6a5897ec4e4a3bdd5&sv=10004&ct=android` |
-| 陕西卫视 | 2 | SD | 772 kbps | 170 ms | 720x404 | — | `http://stream.snrtv.com/sxbc-star-wTUWXZ.m3u8` |
-| 吉林卫视 | 1 | — | 8800 kbps | 98 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_19.m3u8?key=txiptv&playlive=1&authid=0` |
-| 内蒙古卫视 | 1 | 1080P | 4448 kbps | 217 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1769652018126032.m3u8` |
-| 内蒙古卫视 | 2 | 1080P | 1762 kbps | 105 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel007/1080p.m3u8` |
-| 新疆卫视 | 1 | 1080P | 1450 kbps | 146 ms | 1920x1080 | — | `http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd` |
-| 西藏卫视 | 1 | 1080P | 3487 kbps | 322 ms | 1920x1080 | — | `https://pili-live-hls-zdzz-tv.zzxwcm.cn/zdzz-tv/nqzh.m3u8` |
-| 西藏卫视 | 2 | — | 0 kbps | 149 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.1.56:8000` |
-| 青海卫视 | 1 | SD | 715 kbps | 358 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_w/2018/SD/qinghai/1000/index.m3u8?msisdn=20261212213004d85e401078ce463e8e7c7e34efd792c4&mdspid=&spid=600633&netType=0&sid=5910022166&pid=2028597139&timestamp=20261212213004&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472506&ParentNodeID=-99&assertID=5910022166&client_ip=222.213.105.65&SecurityKey=20261212213004&promotionId=&mvid=5900004353&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a4641f0bd415a5c1cc3d53df7e9d0bf6&sv=10004&ct=android` |
-| 青海卫视 | 2 | — | 0 kbps | 139 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.0.81:8000` |
-| 宁夏卫视 | 1 | SD | 889 kbps | 499 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=202612122233219cb8492b25a04944bfb49314e3243983&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261212223321&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=222.213.105.65&SecurityKey=20261212223321&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=d60417687343ad2d1ba5480c215b89ea&sv=10004&ct=android` |
-| 宁夏卫视 | 2 | SD | 889 kbps | 613 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261212211732&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=116.52.173.117&SecurityKey=20261212211732&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=8aadaa57c38998ff58a90d7dbf2eeec4&sv=10004&ct=android` |
-| 甘肃卫视 | 1 | — | 6914 kbps | 103 ms | — | — | `http://218.13.170.98:9901/tsfile/live/0141_1.m3u8` |
-| 海南卫视 | 1 | SD | 1086 kbps | 2970 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/SD/lvyou/711/index.m3u8?msisdn=20261212210533c49853ae1bb9409eaac023c9dd68a056&mdspid=&spid=600633&netType=0&sid=5910022165&pid=2028597139&timestamp=20261212210533&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472502&ParentNodeID=-99&assertID=5910022165&client_ip=222.213.105.65&SecurityKey=20261212210533&promotionId=&mvid=5900004359&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=8d829b39615ee1629e01384a970de438&sv=10004&ct=android` |
-| CND 中学生 | 1 | 1080P | 979 kbps | 162 ms | 1920x1080 | — | `http://live-play.zxstv.com.cn/zhongxuesheng/zhongxuesheng.m3u8` |
-| 内蒙古蒙语文化 | 1 | 1080P | 2369 kbps | 126 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1769652109096027.m3u8` |
-| 厦门卫视 | 1 | 1080P HEVC | 3815 kbps | 141 ms | 1920x1080 | — | `http://ip1.xiaomidadi.cn:8004/pull/7PXtTuHrH6KsOblC/hls.m3u8` |
-| 吉林乡村 | 1 | 1080P | 4244 kbps | 307 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/3ffc4824dce54b92be185555923ce382/index.m3u8` |
-| 吉林影视 | 1 | 1080P | 4320 kbps | 322 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/906341e6f19b4c4bacdc89941eb85d12/index.m3u8` |
-| 吉林生活 | 1 | 1080P | 4272 kbps | 300 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/0a76740c72b74fabae611845aa21e06a/index.m3u8` |
-| 安多卫视 | 1 | 576P | 1078 kbps | 3154 ms | 720x576 | 是 | `http://play.kankanlive.com/live/1711956137852982.m3u8` |
-| 广西综艺旅游 | 1 | — | 3406 kbps | 91 ms | — | — | `http://111.59.24.227:8181/tsfile/live/1001_1.m3u8?authid=0&key=txiptv&playlive=1` |
-| 康巴卫视 | 1 | 1080P | 8008 kbps | 69 ms | 1920x1080 | — | `http://110.185.237.164:8888/hls/30/index.m3u8` |
-| 延边汉语综合 | 1 | 1080P | 2325 kbps | 277 ms | 1920x1080 | — | `https://srs.iybtv.cn/video/YBTV11/index.m3u8` |
-| 新疆哈萨克语 | 1 | — | 8775 kbps | 147 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?key=txiptv&playlive=1&authid=0` |
-| 新疆哈萨克语 | 2 | — | 8775 kbps | 143 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?authid=0&key=txiptv&playlive=1` |
-| 新疆哈萨克语 | 3 | 1080P | 2794 kbps | 424 ms | 1920x1080 | — | `https://st-video.xjmty.com/fs/livedit/e55abfa37af26e19/8ce9971c2177b3dd.m3u8` |
-| 新疆少儿 | 1 | — | 8772 kbps | 126 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?key=txiptv&playlive=1&authid=0` |
-| 新疆经济生活 | 1 | — | 8771 kbps | 163 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?authid=0&key=txiptv&playlive=1` |
-| 新疆维语新闻综合 | 1 | 576P | 1176 kbps | 195 ms | 720x576 | — | `https://hls.quklive.com/live/play-sh-21.quklive.com/1777511615189085.m3u8?auth_key=2092871636-a39d8614688744d0b170b856b086ba80-0-33900446b83fa0b5befeb6bedbcd51a0` |
-| 新疆维语新闻综合 | 2 | SD | 821 kbps | 250 ms | 850x480 | — | `https://infolive.hongshannet.cn/RedHillEye/1781077833267957853648adb1cc9957853648adb1cc9.m3u8?auth_key=1812613833-0-0-4dabcc60fbe41e40712b37dbf24dc877` |
-| 江苏公共新闻 | 1 | SD | 741 kbps | 303 ms | 720x480 | — | `https://jiangning-tv-playing-t.cm.jstv.com/jiangning-tv/jnxwzh.m3u8` |
-| 浙江国际 | 1 | 1080P | 1325 kbps | 118 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel10/1080p.m3u8` |
-| 湖南经视 | 1 | 1080P | 2764 kbps | 99 ms | 1920x1080 | — | `https://p8.vzan.com/slowlive/415983998730568937/live.m3u8` |
-| 福建少儿 | 1 | 1080P HEVC | 3734 kbps | 122 ms | 1920x1080 | — | `http://ip1.xiaomidadi.cn:8004/pull/gxKimx73f16rgA4w/hls.m3u8` |
-| 福建海峡卫视 | 1 | 1080P HEVC | 3745 kbps | 140 ms | 1920x1080 | — | `http://ip1.xiaomidadi.cn:8004/pull/Jz1noGIw0vdIts18/hls.m3u8` |
-| 西藏藏语卫视 | 1 | 1080P | 2614 kbps | 204 ms | 1920x1080 | — | `https://live.vtibet.cn/live/ZYWS20261016.stream.m3u8` |
-| 东莞新闻综合 | 1 | 720P | 911 kbps | 93 ms | 1280x720 | — | `https://stream.sun0769.com/dgrtv1/mp4tv1_800/index.m3u8` |
-| 兰州文旅 | 1 | 1080P | 1797 kbps | 118 ms | 1920x1080 | — | `https://liveplus.lzr.com.cn/wlpd/HD/live.m3u8` |
-| 兰州新闻综合 | 1 | 1080P | 1202 kbps | 201 ms | 1920x1080 | — | `https://liveplus.lzr.com.cn/xwzh/HD/live.m3u8` |
-| 吉林市台 | 1 | 1080P | 4245 kbps | 387 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/7e8474e6daea44ccaa5aa2300191439e/index.m3u8` |
-| 哈尔滨影视 | 1 | SD | 719 kbps | 659 ms | 640x480 | 是 | `https://stream.hrbtv.net/yspd/playlist.m3u8` |
-| 哈尔滨新闻综合 | 1 | SD | 698 kbps | 681 ms | 640x480 | 是 | `https://stream.hrbtv.net/xwzh/playlist.m3u8?_upt=ef41dd531755913594` |
-| 四平电视台 | 1 | 576P | 461 kbps | 245 ms | 720x576 | — | `http://stream2.jlntv.cn/sptv/sd/live.m3u8?_upt=f27750421743154598` |
-| 宜昌三峡旅游生活 | 1 | 1080P | 1398 kbps | 127 ms | 1920x1080 | — | `https://liveplay.ycrmt.cn/sxgd/lysh.m3u8` |
-| 宜昌三峡综合 | 1 | 1080P | 3087 kbps | 235 ms | 1920x1080 | — | `https://liveplay.ycrmt.cn/sxgd/zhpd.m3u8` |
-| 楚雄新闻 | 1 | 720P | 3289 kbps | 153 ms | 1280x720 | — | `http://hwapi.yntv.net/ew265l/848y54.m3u8` |
-| 白城电视台 | 1 | 576P | 493 kbps | 113 ms | 720x576 | — | `https://stream2.jlntv.cn/baicheng1/sd/live.m3u8` |
-| 荆门新闻综合 | 1 | 1080P | 1432 kbps | 175 ms | 1920x1080 | — | `https://stream.jmtv.com.cn/xwzh/sd/live.m3u8?_upt=341f4b8e1791883036` |
-| 赤峰新闻综合 | 1 | 1080P | 2140 kbps | 204 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1735546697341033.m3u8` |
-| 通化电视台 | 1 | 1080P | 1200 kbps | 223 ms | 1920x1080 | 是 | `http://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8` |
-| 通化电视台 | 2 | 1080P | 1200 kbps | 348 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8` |
-| 青岛体育休闲 | 1 | — | 1144 kbps | 57 ms | — | — | `http://video10.qtv.com.cn/drm/qtv5at/manifest.m3u8` |
-| 青岛娱乐 | 1 | — | 1156 kbps | 21 ms | — | — | `http://video10.qtv.com.cn/drm/qtv4at/manifest.m3u8` |
-| 青岛少儿 | 1 | — | 1148 kbps | 251 ms | — | — | `http://video10.qtv.com.cn/drm/qtv6at/manifest.m3u8` |
-| 青岛影视频道 | 1 | — | 1122 kbps | 1627 ms | — | — | `http://video10.qtv.com.cn/drm/qtv3at/manifest.m3u8` |
-| 青岛新闻综合 | 1 | — | 1161 kbps | 463 ms | — | — | `http://video10.qtv.com.cn/drm/qtv1at/manifest.m3u8` |
-| 青岛经济 | 1 | — | 1089 kbps | 239 ms | — | — | `http://video10.qtv.com.cn/drm/qtv2at/manifest.m3u8` |
+| 浙江卫视 | 3 | 1080P | 1857 kbps | 104 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8` |
+| 浙江卫视 | 4 | 1080P | 1857 kbps | 102 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8?` |
+| 江苏卫视 | 1 | 4K | 6402 kbps | 261 ms | 3840x2160 | — | `http://8.138.7.223/tv/jsws4k.php` |
+| 江苏卫视 | 2 | 1080P | 7958 kbps | 112 ms | 1920x1080 | — | `http://36.110.54.118:866/hls/33/index.m3u8` |
+| 东方卫视 | 1 | 1080P | 4741 kbps | 155 ms | 1920x1080 | — | `http://bp-resource-dfl.bestv.cn/155/3/video.m3u8` |
+| 东方卫视 | 2 | 1080P | 4028 kbps | 143 ms | 1920x1080 | — | `https://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
+| 东方卫视 | 3 | 1080P | 4028 kbps | 115 ms | 1920x1080 | — | `http://bp-resource-dfl.bestv.cn/148/3/video.m3u8` |
+| 北京卫视 | 1 | 720P | 1675 kbps | 429 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212224901&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=119.127.138.246&SecurityKey=20261212224901&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=dce3a90c0f47308ab7e40e1421b8e9e9&sv=10004&ct=android` |
+| 北京卫视 | 2 | 720P | 1675 kbps | 588 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212210457&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=116.52.173.117&SecurityKey=20261212210457&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9910b274ce97a928510b772000a830df&sv=10004&ct=android` |
+| 北京卫视 | 3 | SD | 744 kbps | 370 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/50/20251127/index.m3u8?msisdn=202612122304072d778a37e76e4fb7a6a671b4d2c96610&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261212230407&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=222.213.105.65&SecurityKey=20261212230407&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=523229678ea8fc6517f7fe06574a570b&sv=10004&ct=android` |
+| 广东卫视 | 1 | — | 0 kbps | 19 ms | — | — | `https://txmov2.a.kwimgs.com/upic/2023/01/26/09/BMjAyMzAxMjYwOTE3NDVfNzM5MzQzNzIyXzk0NjI1OTUwNTA3XzBfMw==_b_B81ddda927d33445d544befd008e60109.mp4` |
+| 深圳卫视 | 1 | 1080P | 7976 kbps | 1126 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/34/index.m3u8` |
+| 山东卫视 | 1 | 1080P | 8025 kbps | 397 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/35/index.m3u8` |
+| 四川卫视 | 1 | — | 0 kbps | 146 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.110:8000` |
+| 安徽卫视 | 1 | 1080P | 7999 kbps | 103 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/28/index.m3u8` |
+| 湖北卫视 | 1 | 1080P | 8800 kbps | 141 ms | 1920x1080 | — | `http://59.39.89.130:60901/tsfile/live/0125_12.m3u8?key=txiptv&playlive=1&authid=0` |
+| 辽宁卫视 | 1 | 1080P | 7964 kbps | 72 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/46/index.m3u8` |
+| 辽宁卫视 | 2 | 1080P | 2333 kbps | 85 ms | 1920x1080 | — | `http://by4.nty.tv189.cn/live/tm-dxlnws-4000k.m3u8` |
+| 天津卫视 | 1 | 1080P | 8040 kbps | 125 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/42/index.m3u8` |
+| 天津卫视 | 2 | 1080P | 5243 kbps | 76 ms | 1920x1080 | — | `http://112.46.85.60:8009/hls/44/index.m3u8` |
+| 重庆卫视 | 1 | SD | 864 kbps | 437 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/chongqing/1000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022305&pid=2028597139&timestamp=20261212212529&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910914&ParentNodeID=-99&assertID=5910022305&client_ip=119.127.138.246&SecurityKey=20261212212529&promotionId=&mvid=5900004329&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=16c61c01e862d1d292d576c5eea2e761&sv=10004&ct=android` |
+| 黑龙江卫视 | 1 | 1080P | 7981 kbps | 73 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/47/index.m3u8` |
+| 黑龙江卫视 | 2 | 1080P | 2477 kbps | 261 ms | 1920x1080 | — | `https://idclive.hljtv.com:4430/live/hljws_own.m3u8` |
+| 黑龙江卫视 | 3 | 576P | 878 kbps | 170 ms | 720x576 | — | `http://l.cztvcloud.com/channels/lantian/SXyuyao3/720p.m3u8` |
+| 黑龙江卫视 | 4 | — | 0 kbps | 336 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.14:9426` |
+| 河南卫视 | 1 | 1080P | 8027 kbps | 95 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/38/index.m3u8` |
+| 河南卫视 | 2 | 1080P | 3329 kbps | 172 ms | 1920x1080 | 是 | `http://tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=5cfaf8373f8f4d91bf8ffeb806de571b&wsTime=1797102395` |
+| 河北卫视 | 1 | 4K | 7466 kbps | 360 ms | 3840x2160 | — | `https://event.pull.hebtv.com/live/live101.m3u8` |
+| 河北卫视 | 2 | SD | 2353 kbps | 79 ms | 960x540 | — | `http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8` |
+| 东南卫视 | 1 | 1080P | 5670 kbps | 294 ms | 1920x1080 | — | `http://live.zohi.tv/video/s10001-fztv-3/index.m3u8` |
+| 东南卫视 | 2 | 720P | 2477 kbps | 881 ms | 1280x720 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/dongnanws/51/20230724/index.m3u8?msisdn=f89097c826b01e5f33b2fdeb18743e65&mdspid=&spid=600717&netType=0&sid=5910022182&pid=2028597139&timestamp=20261212215657&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=849116810&ParentNodeID=-99&assertID=5910022182&client_ip=183.187.159.168&SecurityKey=20261212215657&promotionId=&mvid=5900006229&mcid=500020&playurlVersion=ZQ-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ef061f40eb6da539a778e1d7bdabde76&sv=10004&ct=android` |
+| 江西卫视 | 1 | 1080P | 8012 kbps | 109 ms | 1920x1080 | — | `http://183.129.255.66:8480/hls/44/index.m3u8` |
+| 江西卫视 | 2 | 1080P | 3189 kbps | 86 ms | 1920x1080 | — | `http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 云南卫视 | 1 | 1080P | 3106 kbps | 210 ms | 1920x1080 | — | `https://hwapi.yntv.net/ew265l/z1z6s5.m3u8` |
+| 云南卫视 | 2 | — | 0 kbps | 157 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.0.177:8000` |
+| 贵州卫视 | 1 | — | 8794 kbps | 108 ms | — | — | `http://59.39.89.130:60901/tsfile/live/0125_15.m3u8?key=txiptv&playlive=1&authid=0` |
+| 贵州卫视 | 2 | — | 0 kbps | 152 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.8.49:8000` |
+| 山西卫视 | 1 | 1080P | 9469 kbps | 88 ms | 1920x1080 | — | `http://119.39.9.8:9901/tsfile/live/0118_1.m3u8` |
+| 山西卫视 | 2 | 1080P | 994 kbps | 116 ms | 1920x1080 | — | `http://m3u8.channel.wsrtv.com.cn/cms/videos/nmip-media/channellive/channel7/playlist.m3u8` |
+| 陕西卫视 | 1 | SD | 768 kbps | 348 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/shan3xiws/50/20220809/index.m3u8?msisdn=2026121222431296b3dbf5e0f84aa3827eff9830d3d0de&mdspid=&spid=600633&netType=0&sid=5910020475&pid=2028597139&timestamp=20261212224312&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910838&ParentNodeID=-99&assertID=5910020475&client_ip=222.213.105.65&SecurityKey=20261212224312&promotionId=&mvid=5900004331&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=12cb196bf2205d426bedd1888ac193f1&sv=10004&ct=android` |
+| 陕西卫视 | 2 | SD | 671 kbps | 119 ms | 720x404 | — | `http://stream.snrtv.com/sxbc-star-wTUWXZ.m3u8` |
+| 吉林卫视 | 1 | — | 12403 kbps | 90 ms | — | — | `http://221.7.175.154:8445/tsfile/live/1014_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 内蒙古卫视 | 1 | 1080P | 4548 kbps | 219 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1769652018126032.m3u8` |
+| 内蒙古卫视 | 2 | 1080P | 1762 kbps | 103 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel007/1080p.m3u8` |
+| 新疆卫视 | 1 | 1080P | 1364 kbps | 125 ms | 1920x1080 | — | `http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd` |
+| 西藏卫视 | 1 | — | 5020 kbps | 88 ms | — | — | `http://112.27.5.218:9901/tsfile/live/0111_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 西藏卫视 | 2 | 1080P | 2335 kbps | 262 ms | 1920x1080 | — | `https://pili-live-hls-zdzz-tv.zzxwcm.cn/zdzz-tv/nqzh.m3u8` |
+| 西藏卫视 | 3 | — | 0 kbps | 341 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.1.56:8000` |
+| 青海卫视 | 1 | SD | 1289 kbps | 887 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_w/2018/SD/qinghai/1000/index.m3u8?msisdn=20261212213004d85e401078ce463e8e7c7e34efd792c4&mdspid=&spid=600633&netType=0&sid=5910022166&pid=2028597139&timestamp=20261212213004&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472506&ParentNodeID=-99&assertID=5910022166&client_ip=222.213.105.65&SecurityKey=20261212213004&promotionId=&mvid=5900004353&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a4641f0bd415a5c1cc3d53df7e9d0bf6&sv=10004&ct=android` |
+| 青海卫视 | 2 | — | 0 kbps | 151 ms | — | — | `http://www.frankgb.cn:4022/udp/239.49.0.81:8000` |
+| 宁夏卫视 | 1 | SD | 1088 kbps | 594 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=202612122233219cb8492b25a04944bfb49314e3243983&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261212223321&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=222.213.105.65&SecurityKey=20261212223321&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=d60417687343ad2d1ba5480c215b89ea&sv=10004&ct=android` |
+| 宁夏卫视 | 2 | SD | 1088 kbps | 345 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261212211732&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=116.52.173.117&SecurityKey=20261212211732&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=8aadaa57c38998ff58a90d7dbf2eeec4&sv=10004&ct=android` |
+| 甘肃卫视 | 1 | — | 8016 kbps | 123 ms | — | — | `http://218.13.170.98:9901/tsfile/live/0141_1.m3u8` |
+| 海南卫视 | 1 | SD | 1160 kbps | 372 ms | 854x480 | 是 | `http://hlsztemgsplive.miguvideo.com:8080/envivo_x/SD/lvyou/711/index.m3u8?msisdn=20261212210533c49853ae1bb9409eaac023c9dd68a056&mdspid=&spid=600633&netType=0&sid=5910022165&pid=2028597139&timestamp=20261212210533&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472502&ParentNodeID=-99&assertID=5910022165&client_ip=222.213.105.65&SecurityKey=20261212210533&promotionId=&mvid=5900004359&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=8d829b39615ee1629e01384a970de438&sv=10004&ct=android` |
+| CND 中学生 | 1 | 1080P | 1111 kbps | 162 ms | 1920x1080 | — | `http://live-play.zxstv.com.cn/zhongxuesheng/zhongxuesheng.m3u8` |
+| 内蒙古蒙语文化 | 1 | 1080P | 2464 kbps | 108 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1769652109096027.m3u8` |
+| 厦门卫视 | 1 | 1080P HEVC | 3768 kbps | 138 ms | 1920x1080 | — | `http://ip1.xiaomidadi.cn:8004/pull/7PXtTuHrH6KsOblC/hls.m3u8` |
+| 吉林乡村 | 1 | 1080P | 4372 kbps | 461 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/3ffc4824dce54b92be185555923ce382/index.m3u8` |
+| 吉林影视 | 1 | 1080P | 4237 kbps | 458 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/906341e6f19b4c4bacdc89941eb85d12/index.m3u8` |
+| 吉林生活 | 1 | 1080P | 4202 kbps | 533 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/0a76740c72b74fabae611845aa21e06a/index.m3u8` |
+| 安多卫视 | 1 | 576P | 1074 kbps | 756 ms | 720x576 | 是 | `http://play.kankanlive.com/live/1711956137852982.m3u8` |
+| 广州电视台 | 1 | 720P | 2327 kbps | 254 ms | 1280x720 | — | `https://tencentplaybusiness.gztv.com/live/zonghes.m3u8` |
+| 广西综艺旅游 | 1 | — | 3395 kbps | 61 ms | — | — | `http://111.59.24.227:8181/tsfile/live/1001_1.m3u8?authid=0&key=txiptv&playlive=1` |
+| 康巴卫视 | 1 | 1080P | 7955 kbps | 27 ms | 1920x1080 | — | `http://110.185.237.164:8888/hls/30/index.m3u8` |
+| 延边汉语综合 | 1 | 1080P | 2332 kbps | 272 ms | 1920x1080 | — | `https://srs.iybtv.cn/video/YBTV11/index.m3u8` |
+| 新疆哈萨克语 | 1 | — | 8772 kbps | 147 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?authid=0&key=txiptv&playlive=1` |
+| 新疆哈萨克语 | 2 | — | 8772 kbps | 170 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 新疆哈萨克语 | 3 | 1080P | 2774 kbps | 454 ms | 1920x1080 | — | `https://st-video.xjmty.com/fs/livedit/e55abfa37af26e19/8ce9971c2177b3dd.m3u8` |
+| 新疆少儿 | 1 | — | 8776 kbps | 140 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?key=txiptv&playlive=1&authid=0` |
+| 新疆经济生活 | 1 | — | 8772 kbps | 149 ms | — | — | `http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?authid=0&key=txiptv&playlive=1` |
+| 新疆维语新闻综合 | 1 | 576P | 1189 kbps | 192 ms | 720x576 | — | `https://hls.quklive.com/live/play-sh-21.quklive.com/1777511615189085.m3u8?auth_key=2092871636-a39d8614688744d0b170b856b086ba80-0-33900446b83fa0b5befeb6bedbcd51a0` |
+| 新疆维语新闻综合 | 2 | SD | 797 kbps | 152 ms | 850x480 | — | `https://infolive.hongshannet.cn/RedHillEye/1781077833267957853648adb1cc9957853648adb1cc9.m3u8?auth_key=1812613833-0-0-4dabcc60fbe41e40712b37dbf24dc877` |
+| 江苏公共新闻 | 1 | SD | 743 kbps | 269 ms | 720x480 | — | `https://jiangning-tv-playing-t.cm.jstv.com/jiangning-tv/jnxwzh.m3u8` |
+| 浙江国际 | 1 | 1080P | 1325 kbps | 106 ms | 1920x1080 | — | `https://ali-m-l.cztv.com/channels/lantian/channel10/1080p.m3u8` |
+| 湖南经视 | 1 | 1080P | 2899 kbps | 146 ms | 1920x1080 | — | `https://p8.vzan.com/slowlive/415983998730568937/live.m3u8` |
+| 福建海峡卫视 | 1 | 1080P HEVC | 3974 kbps | 97 ms | 1920x1080 | — | `http://ip1.xiaomidadi.cn:8004/pull/Jz1noGIw0vdIts18/hls.m3u8` |
+| 西藏藏语卫视 | 1 | 1080P | 2651 kbps | 133 ms | 1920x1080 | — | `https://live.vtibet.cn/live/ZYWS20261016.stream.m3u8` |
+| 东莞新闻综合 | 1 | 720P | 910 kbps | 149 ms | 1280x720 | — | `https://stream.sun0769.com/dgrtv1/mp4tv1_800/index.m3u8` |
+| 兰州文旅 | 1 | 1080P | 1838 kbps | 193 ms | 1920x1080 | — | `https://liveplus.lzr.com.cn/wlpd/HD/live.m3u8` |
+| 兰州新闻综合 | 1 | 1080P | 1223 kbps | 206 ms | 1920x1080 | — | `https://liveplus.lzr.com.cn/xwzh/HD/live.m3u8` |
+| 吉林市台 | 1 | 1080P | 4327 kbps | 458 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/7e8474e6daea44ccaa5aa2300191439e/index.m3u8` |
+| 哈尔滨影视 | 1 | SD | 739 kbps | 618 ms | 640x480 | 是 | `https://stream.hrbtv.net/yspd/playlist.m3u8` |
+| 哈尔滨新闻综合 | 1 | SD | 753 kbps | 665 ms | 640x480 | 是 | `https://stream.hrbtv.net/xwzh/playlist.m3u8?_upt=ef41dd531755913594` |
+| 四平电视台 | 1 | 576P | 259 kbps | 189 ms | 720x576 | — | `http://stream2.jlntv.cn/sptv/sd/live.m3u8?_upt=f27750421743154598` |
+| 宜昌三峡旅游生活 | 1 | 1080P | 2557 kbps | 137 ms | 1920x1080 | — | `https://liveplay.ycrmt.cn/sxgd/lysh.m3u8` |
+| 宜昌三峡综合 | 1 | 1080P | 983 kbps | 225 ms | 1920x1080 | — | `https://liveplay.ycrmt.cn/sxgd/zhpd.m3u8` |
+| 楚雄新闻 | 1 | 720P | 3410 kbps | 148 ms | 1280x720 | — | `http://hwapi.yntv.net/ew265l/848y54.m3u8` |
+| 潮州公共 | 1 | 1080P | 1598 kbps | 124 ms | 1920x1080 | — | `http://113.64.146.48:1688/hls/4/index.m3u8` |
+| 白城电视台 | 1 | 576P | 759 kbps | 216 ms | 720x576 | — | `https://stream2.jlntv.cn/baicheng1/sd/live.m3u8` |
+| 荆门新闻综合 | 1 | 1080P | 1404 kbps | 128 ms | 1920x1080 | — | `https://stream.jmtv.com.cn/xwzh/sd/live.m3u8?_upt=341f4b8e1791883036` |
+| 赤峰新闻综合 | 1 | 1080P | 2175 kbps | 190 ms | 1920x1080 | — | `http://play1-qk.nmtv.cn/live/1735546697341033.m3u8` |
+| 通化电视台 | 1 | 1080P | 1430 kbps | 236 ms | 1920x1080 | 是 | `http://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8` |
+| 通化电视台 | 2 | 1080P | 1430 kbps | 296 ms | 1920x1080 | 是 | `https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8` |
+| 青岛体育休闲 | 1 | — | 1143 kbps | 147 ms | — | — | `http://video10.qtv.com.cn/drm/qtv5at/manifest.m3u8` |
+| 青岛娱乐 | 1 | — | 1144 kbps | 78 ms | — | — | `http://video10.qtv.com.cn/drm/qtv4at/manifest.m3u8` |
+| 青岛少儿 | 1 | — | 1133 kbps | 115 ms | — | — | `http://video10.qtv.com.cn/drm/qtv6at/manifest.m3u8` |
+| 青岛影视频道 | 1 | — | 1194 kbps | 79 ms | — | — | `http://video10.qtv.com.cn/drm/qtv3at/manifest.m3u8` |
+| 青岛新闻综合 | 1 | — | 1136 kbps | 106 ms | — | — | `http://video10.qtv.com.cn/drm/qtv1at/manifest.m3u8` |
+| 青岛经济 | 1 | — | 1147 kbps | 73 ms | — | — | `http://video10.qtv.com.cn/drm/qtv2at/manifest.m3u8` |
 
 > AI生成
