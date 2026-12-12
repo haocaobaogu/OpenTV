@@ -400,7 +400,8 @@ object HlsAdFilter {
 @OptIn(UnstableApi::class)
 class AdFilteringHlsPlaylistParserFactory(
     private val delegate: HlsPlaylistParserFactory = DefaultHlsPlaylistParserFactory(),
-    private val onAdsStripped: (Int, Double) -> Unit = { _, _ -> }
+    private val onAdsStripped: (Int, Double) -> Unit = { _, _ -> },
+    private val onMediaPlaylistParsed: (HlsMediaPlaylist) -> Unit = {}
 ) : HlsPlaylistParserFactory {
 
     override fun createPlaylistParser(): ParsingLoadable.Parser<HlsPlaylist> {
@@ -419,15 +420,22 @@ class AdFilteringHlsPlaylistParserFactory(
             val rawBytes = inputStream.readBytes()
             val rawText = String(rawBytes, StandardCharsets.UTF_8)
             val filtered = HlsAdFilter.filterMediaPlaylist(rawText, uri.toString())
-            if (filtered.removedSegments > 0) {
+            val parsed: HlsPlaylist = if (filtered.removedSegments > 0) {
                 runCatching {
                     val cleanedStream = ByteArrayInputStream(filtered.playlistText.toByteArray(StandardCharsets.UTF_8))
-                    val parsed = inner.parse(uri, cleanedStream)
-                    onAdsStripped(filtered.removedSegments, filtered.removedDurationSec)
-                    return@Parser parsed
+                    inner.parse(uri, cleanedStream).also {
+                        onAdsStripped(filtered.removedSegments, filtered.removedDurationSec)
+                    }
+                }.getOrElse {
+                    inner.parse(uri, ByteArrayInputStream(rawBytes))
                 }
+            } else {
+                inner.parse(uri, ByteArrayInputStream(rawBytes))
             }
-            inner.parse(uri, ByteArrayInputStream(rawBytes))
+            if (parsed is HlsMediaPlaylist) {
+                runCatching { onMediaPlaylistParsed(parsed) }
+            }
+            parsed
         }
     }
 }

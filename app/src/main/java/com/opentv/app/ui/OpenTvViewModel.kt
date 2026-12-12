@@ -3513,9 +3513,27 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun handleFrequentLiveRebuffer() {
         val st = _uiState.value
-        if (st.activeTab != NavTab.LIVE || !st.settings.autoFailover) return
-        val ch = st.activeLiveChannel ?: return
-        failoverToNextLiveRoute(ch, st, "当前线路卡顿")
+        if (!st.settings.autoFailover) return
+        if (st.activeTab == NavTab.LIVE) {
+            val ch = st.activeLiveChannel ?: return
+            failoverToNextLiveRoute(ch, st, "当前线路卡顿")
+            return
+        }
+        if (st.isFullscreenVod) {
+            val curItem = st.selectedVodItem ?: return
+            if (st.selectedVodVariants.size > 1) {
+                saveCurrentVodProgress(updateUiState = false)
+                failedVodSiteIds.add(curItem.siteId)
+                val nextVariant = st.selectedVodVariants.firstOrNull {
+                    it.siteId !in failedVodSiteIds && it.episodes.isNotEmpty()
+                }
+                if (nextVariant != null) {
+                    val targetEpIdx = st.activeVodEpisodeIdx.coerceIn(0, nextVariant.episodes.lastIndex)
+                    showToast("当前片源多次卡顿，自动切至「${nextVariant.siteName}」继续播放")
+                    playVodEpisode(nextVariant, targetEpIdx, resumeFromHistory = true)
+                }
+            }
+        }
     }
 
     private fun handlePlaybackError(reason: String) {

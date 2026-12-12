@@ -1,6 +1,7 @@
 package com.opentv.app.core.network
 
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -131,10 +132,20 @@ object OpenTvHttpClient {
             .build()
     }
 
+    private val vodConnectionPool = ConnectionPool(16, 45, TimeUnit.SECONDS)
+
+    private val vodDispatcher = Dispatcher().apply {
+        maxRequests = 32
+        maxRequestsPerHost = 8
+    }
+
     val vodClient: OkHttpClient by lazy {
         baseClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(22, TimeUnit.SECONDS)
+            .connectionPool(vodConnectionPool)
+            .dispatcher(vodDispatcher)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 

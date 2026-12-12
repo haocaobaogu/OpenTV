@@ -90,15 +90,15 @@ private class TvAdaptiveLoadControl(memoryClassMb: Int) : LoadControl {
     private val vodControl = if (memoryClassMb <= 128) {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(28_000, 75_000, 800, 2_000)
-            .setBackBuffer(20_000, true)
+            .setBufferDurationsMs(30_000, 75_000, 1_000, 2_500)
+            .setBackBuffer(15_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     } else {
         DefaultLoadControl.Builder()
             .setAllocator(sharedAllocator)
-            .setBufferDurationsMs(45_000, 150_000, 750, 1_800)
-            .setBackBuffer(30_000, true)
+            .setBufferDurationsMs(50_000, 120_000, 1_000, 3_000)
+            .setBackBuffer(25_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     }
@@ -173,7 +173,7 @@ private class FastTvLoadErrorHandlingPolicy(
     override fun getMinimumLoadableRetryCount(dataType: Int): Int {
         return when (modeProvider()) {
             PlaybackMode.LIVE, PlaybackMode.FM -> 3
-            PlaybackMode.VOD -> 4
+            PlaybackMode.VOD -> 5
         }
     }
 
@@ -190,10 +190,11 @@ private class FastTvLoadErrorHandlingPolicy(
                 else -> C.TIME_UNSET
             }
             PlaybackMode.VOD -> when (loadErrorInfo.errorCount) {
-                1 -> 300L
-                2 -> 700L
-                3 -> 1_400L
-                4 -> 2_400L
+                1 -> 250L
+                2 -> 500L
+                3 -> 1_000L
+                4 -> 1_800L
+                5 -> 2_800L
                 else -> C.TIME_UNSET
             }
         }
@@ -245,16 +246,39 @@ class TvPlayerController(
         )
         .setUserAgent(defaultUserAgent)
 
+    @Volatile
+    private var vodActiveUserAgent: String = defaultUserAgent
+    @Volatile
+    private var vodActiveHeaders: Map<String, String> = mapOf("Accept" to "*/*")
+
+    private val vodPrefetchEngine = HlsSegmentPrefetchEngine(
+        httpClient = OpenTvHttpClient.vodClient,
+        maxCacheBytes = if (memoryClassMb <= 128) {
+            HlsSegmentPrefetchEngine.LOW_RAM_MAX_CACHE_BYTES
+        } else {
+            HlsSegmentPrefetchEngine.DEFAULT_MAX_CACHE_BYTES
+        },
+        headersProvider = { vodActiveHeaders },
+        userAgentProvider = { vodActiveUserAgent }
+    )
+
+    private val vodPrefetchHttpFactory = PrefetchingHlsDataSource.Factory(vodHttpFactory, vodPrefetchEngine)
+
     private val liveHlsMediaSourceFactory = HlsMediaSource.Factory(liveHttpFactory)
         .setAllowChunklessPreparation(true)
         .setTimestampAdjusterInitializationTimeoutMs(5_000L)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
-    private val vodHlsPlaylistParserFactory = AdFilteringHlsPlaylistParserFactory { count, secs ->
-        TvDiagnostics.log("AD_FILTER", "Stripped $count ad segments (${"%.1f".format(secs)}s)")
-    }
+    private val vodHlsPlaylistParserFactory = AdFilteringHlsPlaylistParserFactory(
+        onAdsStripped = { count, secs ->
+            TvDiagnostics.log("AD_FILTER", "Stripped $count ad segments (${"%.1f".format(secs)}s)")
+        },
+        onMediaPlaylistParsed = { playlist ->
+            vodPrefetchEngine.registerMediaPlaylist(playlist)
+        }
+    )
 
-    private val vodHlsMediaSourceFactory = HlsMediaSource.Factory(vodHttpFactory)
+    private val vodHlsMediaSourceFactory = HlsMediaSource.Factory(vodPrefetchHttpFactory)
         .setAllowChunklessPreparation(true)
         .setPlaylistParserFactory(vodHlsPlaylistParserFactory)
         .setLoadErrorHandlingPolicy(loadErrorPolicy)
@@ -308,6 +332,11 @@ class TvPlayerController(
     private var lastBehindLiveRecoveryMs: Long = 0L
     private var liveHasRenderedFirstFrame: Boolean = false
     private val liveRebufferTimestamps = ArrayDeque<Long>()
+    private var vodHasRenderedFirstFrame: Boolean = false
+    private val vodRebufferTimestamps = ArrayDeque<Long>()
+    private var lastUserSeekElapsedMs: Long = 0L
+    private var vodSilentRecoveryCount: Int = 0
+    private var lastVodSilentRecoveryMs: Long = 0L
 
     private fun shouldPreferSoftwareVideo(): Boolean {
         if (currentMode == PlaybackMode.FM) return false
@@ -320,14 +349,35 @@ class TvPlayerController(
     private fun stallTimeoutMs(): Long = when (currentMode) {
         PlaybackMode.LIVE -> 7_000L
         PlaybackMode.FM -> 7_500L
-        PlaybackMode.VOD -> 18_000L
+        PlaybackMode.VOD -> 15_000L
     }
 
-    private val stallWatchdog = Runnable {
+    private val stallWatchdog: Runnable = Runnable {
         if (exoPlayer.playWhenReady &&
             _state.value.isBuffering &&
             _state.value.errorMessage == null
         ) {
+            if (currentMode == PlaybackMode.VOD && vodHasRenderedFirstFrame) {
+                val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                if (nowElapsed - lastVodSilentRecoveryMs > 60_000L) {
+                    vodSilentRecoveryCount = 0
+                }
+                if (vodSilentRecoveryCount < 1) {
+                    vodSilentRecoveryCount += 1
+                    lastVodSilentRecoveryMs = nowElapsed
+                    val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    TvDiagnostics.log(
+                        "VOD_RECOVER",
+                        "VOD stalled > ${stallTimeoutMs()}ms at ${resumePos}ms, performing silent reconnect"
+                    )
+                    vodPrefetchEngine.clearCacheAndInFlight()
+                    exoPlayer.seekTo(resumePos)
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                    mainHandler.postDelayed(stallWatchdog, stallTimeoutMs())
+                    return@Runnable
+                }
+            }
             TvDiagnostics.log("CDN", "$currentMode stream stalled > ${stallTimeoutMs()}ms, triggering failover")
             val msg = if (currentMode == PlaybackMode.VOD) "当前片源缓冲超时" else "当前线路连接超时"
             val errInfo = PlayerErrorInfo(
@@ -474,8 +524,8 @@ class TvPlayerController(
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
                         _state.update { it.copy(isBuffering = true, errorMessage = null, playerError = null) }
+                        val nowElapsed = android.os.SystemClock.elapsedRealtime()
                         if (currentMode == PlaybackMode.LIVE && liveHasRenderedFirstFrame) {
-                            val nowElapsed = android.os.SystemClock.elapsedRealtime()
                             while (liveRebufferTimestamps.isNotEmpty() && nowElapsed - liveRebufferTimestamps.first() > 35_000L) {
                                 liveRebufferTimestamps.removeFirst()
                             }
@@ -484,6 +534,21 @@ class TvPlayerController(
                                 liveRebufferTimestamps.clear()
                                 mainHandler.removeCallbacks(stallWatchdog)
                                 TvDiagnostics.log("LIVE", "Frequent rebuffering (3x/35s) — switching route")
+                                onFrequentRebuffer()
+                                return
+                            }
+                        } else if (currentMode == PlaybackMode.VOD &&
+                            vodHasRenderedFirstFrame &&
+                            nowElapsed - lastUserSeekElapsedMs > 8_000L
+                        ) {
+                            while (vodRebufferTimestamps.isNotEmpty() && nowElapsed - vodRebufferTimestamps.first() > 75_000L) {
+                                vodRebufferTimestamps.removeFirst()
+                            }
+                            vodRebufferTimestamps.addLast(nowElapsed)
+                            if (vodRebufferTimestamps.size >= 3) {
+                                vodRebufferTimestamps.clear()
+                                mainHandler.removeCallbacks(stallWatchdog)
+                                TvDiagnostics.log("VOD", "Frequent rebuffering (3x/75s) — switching variant")
                                 onFrequentRebuffer()
                                 return
                             }
@@ -498,6 +563,8 @@ class TvPlayerController(
                         mainHandler.removeCallbacks(stallWatchdog)
                         if (currentMode == PlaybackMode.LIVE) {
                             liveHasRenderedFirstFrame = true
+                        } else if (currentMode == PlaybackMode.VOD) {
+                            vodHasRenderedFirstFrame = true
                         }
                         if (android.os.SystemClock.elapsedRealtime() - lastBehindLiveRecoveryMs > 20_000L) {
                             behindLiveRecoveryCount = 0
@@ -967,6 +1034,12 @@ class TvPlayerController(
         lastBehindLiveRecoveryMs = 0L
         liveHasRenderedFirstFrame = false
         liveRebufferTimestamps.clear()
+        vodHasRenderedFirstFrame = false
+        vodRebufferTimestamps.clear()
+        lastUserSeekElapsedMs = 0L
+        vodSilentRecoveryCount = 0
+        lastVodSilentRecoveryMs = 0L
+        vodPrefetchEngine.reset()
         lastPlayRequest = PlayRequest(
             url = url,
             isLive = isLive,
@@ -993,6 +1066,8 @@ class TvPlayerController(
             headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) put(k, v) }
         }
         if (mode == PlaybackMode.VOD) {
+            vodActiveUserAgent = resolvedUa
+            vodActiveHeaders = requestProps.toMap()
             vodHttpFactory.setUserAgent(resolvedUa)
             vodHttpFactory.setDefaultRequestProperties(requestProps)
         } else {
@@ -1098,6 +1173,7 @@ class TvPlayerController(
             positionMs.coerceAtLeast(0L)
         }
         applyAdaptiveSeekParameters(safePos)
+        lastUserSeekElapsedMs = android.os.SystemClock.elapsedRealtime()
         exoPlayer.seekTo(safePos)
         _progressState.update {
             it.copy(currentPositionMs = safePos, previewSeekPositionMs = null, scrubDeltaMs = 0L)
@@ -1136,6 +1212,7 @@ class TvPlayerController(
         pendingScrubTargetMs = null
         scrubOriginPositionMs = null
         applyAdaptiveSeekParameters(target)
+        lastUserSeekElapsedMs = android.os.SystemClock.elapsedRealtime()
         exoPlayer.seekTo(target)
         _progressState.update {
             it.copy(currentPositionMs = target, previewSeekPositionMs = null, scrubDeltaMs = 0L)
@@ -1188,6 +1265,7 @@ class TvPlayerController(
         pendingScrubTargetMs = null
         scrubOriginPositionMs = null
         lastRenderedFrameCount = -1
+        vodPrefetchEngine.reset()
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         _progressState.value = PlaybackProgressState()
@@ -1203,6 +1281,7 @@ class TvPlayerController(
         pendingScrubTargetMs = null
         scrubOriginPositionMs = null
         lastRenderedFrameCount = -1
+        vodPrefetchEngine.release()
         runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null
         runCatching { exoPlayer.release() }
