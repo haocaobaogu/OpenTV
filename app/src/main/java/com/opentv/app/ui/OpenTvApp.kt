@@ -10040,33 +10040,42 @@ private fun SettingsCloudSourcesPane(
                         onClick = { viewModel.toggleVodSite(site.id) },
                         shape = Shape14,
                         containerColor = TvSurface,
-                        focusedColor = TvSurfaceRaised,
-                        selected = site.enabled,
-                        focusScale = 1.015f,
+                        focusedColor = Color.White,
+                        focusScale = 1.018f,
                         modifier = Modifier.fillMaxWidth()
-                    ) { _ ->
+                    ) { isFocused ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                                .padding(horizontal = 18.dp, vertical = 13.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(text = "#${idx + 1}", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Text(text = site.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        color = if (isFocused) Color(0xFF0284C7) else Color(0xFF7DD3FC),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = site.name,
+                                        color = if (isFocused) TvBgDeep else if (site.enabled) Color.White else TvTextSecondary,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                     if (site.latencyMs > 0) {
                                         Text(
                                             text = "${site.latencyMs}ms · 实测可播",
-                                            color = TvAccentEmerald,
+                                            color = if (isFocused) Color(0xFF047857) else TvAccentEmerald,
                                             fontSize = 12.sp,
                                             modifier = Modifier
                                                 .clip(Shape10)
-                                                .background(Color(0x1E10B981))
+                                                .background(if (isFocused) Color(0x18059669) else Color(0x1E10B981))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
@@ -10074,22 +10083,16 @@ private fun SettingsCloudSourcesPane(
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = site.description,
-                                    color = TvTextSecondary,
+                                    color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = if (site.enabled) "已启用" else "已停用",
-                                color = if (site.enabled) TvBgDeep else TvTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(Shape10)
-                                    .background(if (site.enabled) Color.White else Color(0x18FFFFFF))
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            Spacer(Modifier.width(16.dp))
+                            SettingsSwitch(
+                                enabled = site.enabled,
+                                isFocused = isFocused
                             )
                         }
                     }
@@ -10106,58 +10109,60 @@ private fun SettingsCloudSourcesPane(
                         onClick = { viewModel.toggleLiveSource(src.id) },
                         shape = Shape14,
                         containerColor = TvSurface,
-                        focusedColor = TvSurfaceRaised,
-                        selected = src.enabled,
-                        focusScale = 1.015f,
+                        focusedColor = Color.White,
+                        focusScale = 1.018f,
                         modifier = Modifier.fillMaxWidth()
-                    ) { _ ->
+                    ) { isFocused ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                                .padding(horizontal = 18.dp, vertical = 13.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(text = src.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = src.name,
+                                        color = if (isFocused) TvBgDeep else if (src.enabled) Color.White else TvTextSecondary,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                     if (src.lastCount > 0) {
                                         Text(
                                             text = "${src.lastCount} 条线路",
-                                            color = TvAccentEmerald,
+                                            color = if (isFocused) Color(0xFF047857) else TvAccentEmerald,
                                             fontSize = 12.sp,
                                             modifier = Modifier
                                                 .clip(Shape10)
-                                                .background(Color(0x1E10B981))
+                                                .background(if (isFocused) Color(0x18059669) else Color(0x1E10B981))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                     if (src.latencyMs > 0) {
-                                        Text(text = "${src.latencyMs}ms", color = Color(0xFF93C5FD), fontSize = 12.sp)
+                                        Text(
+                                            text = "${src.latencyMs}ms",
+                                            color = if (isFocused) Color(0xFF0369A1) else Color(0xFF93C5FD),
+                                            fontSize = 12.sp
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = src.description,
-                                    color = TvTextSecondary,
+                                    color = if (isFocused) Color(0xFF334155) else TvTextSecondary,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = if (src.enabled) "已启用" else "已停用",
-                                color = if (src.enabled) TvBgDeep else TvTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(Shape10)
-                                    .background(if (src.enabled) Color.White else Color(0x18FFFFFF))
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            Spacer(Modifier.width(16.dp))
+                            SettingsSwitch(
+                                enabled = src.enabled,
+                                isFocused = isFocused
                             )
                         }
                     }
@@ -10393,11 +10398,9 @@ private fun SettingsGroupCard(
 }
 
 @Composable
-private fun SettingsToggleRow(
-    title: String,
-    subtitle: String,
+private fun SettingsSwitch(
     enabled: Boolean,
-    onToggle: () -> Unit,
+    isFocused: Boolean,
     modifier: Modifier = Modifier
 ) {
     val thumbOffset by animateDpAsState(
@@ -10411,6 +10414,34 @@ private fun SettingsToggleRow(
         label = "toggle_track"
     )
 
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .width(46.dp)
+            .height(26.dp)
+            .clip(CircleShape)
+            .background(
+                if (isFocused && !enabled) Color(0x300F172A) else trackColor
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = thumbOffset)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     TvFocusCard(
         onClick = onToggle,
         shape = Shape14,
@@ -10441,24 +10472,10 @@ private fun SettingsToggleRow(
                 )
             }
             Spacer(Modifier.width(16.dp))
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .width(46.dp)
-                    .height(26.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isFocused && !enabled) Color(0x300F172A) else trackColor
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(start = thumbOffset)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-            }
+            SettingsSwitch(
+                enabled = enabled,
+                isFocused = isFocused
+            )
         }
     }
 }
