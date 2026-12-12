@@ -1861,25 +1861,44 @@ def run_live_probe(
 
 
 def _live_quality_key(r: dict[str, Any]) -> tuple:
-    """Rank live routes by picture quality first, then stability.
+    """Rank live routes by true perceptual picture clarity first, then stability.
 
     Order of intent:
-      1. resolution   - real pixels (4K > 1080p > 720p > SD)
-      2. bitrate      - encoded Mbps, catches "1080p upscaled from 576p" relays
-      3. ABR capable  - a master playlist lets ExoPlayer adapt instead of pinning
-      4. fluency      - dlRatio as a *tiebreak*, not the primary signal
-      5. ttfb         - fastest first frame among equals
-    Unknown resolution sorts last rather than being assumed good, so an
-    unprobed stream cannot outrank a measured 1080p one.
+      1. quality_tier - prevents bitrate-starved upscaled "fake 4K/1080P" relays
+                        (e.g. 4K @ 1400kbps or 1080P @ 450kbps) from outranking
+                        genuine high-bitrate 1080P/720P feeds; accounts for HEVC
+                        ~1.45x coding efficiency vs H.264.
+      2. eff_bitrate  - effective encoded bitrate (kbps), primary sharpness signal
+      3. resolution   - real pixels (4K > 1080p > 720p > SD)
+      4. ABR capable  - master playlists let ExoPlayer adapt cleanly
+      5. fluency/ttfb - dlRatio & fastest first frame as tiebreakers
     """
     height = int(r.get("height") or 0)
     width = int(r.get("width") or 0)
     pixels = height * width if height and width else 0
     bitrate = int(r.get("bitrateKbps") or 0) or int(r.get("hlsBandwidthKbps") or 0)
+    codec = (r.get("codec") or "").upper()
+    eff_bitrate = int(round(bitrate * 1.45)) if codec == "HEVC" else bitrate
+
+    if height >= 2160 and eff_bitrate >= 5000:
+        tier = 5  # True 4K UHD
+    elif height >= 1080 and eff_bitrate >= 3200:
+        tier = 4  # High-bitrate crisp 1080P (or mid-bitrate 4K)
+    elif (height >= 1080 and eff_bitrate >= 1800) or (pixels == 0 and eff_bitrate >= 4000):
+        tier = 3  # Standard 1080P or high-bitrate unparsed HD
+    elif (height >= 720 and eff_bitrate >= 1800) or (height >= 1080 and eff_bitrate >= 1100):
+        tier = 2  # Crisp 720P / light 1080P
+    elif height >= 720 or (height >= 1080 and eff_bitrate > 0):
+        tier = 1  # Low-bitrate 720P / starved 1080P
+    elif pixels > 0:
+        tier = 0  # SD (< 720p)
+    else:
+        tier = -1  # Unmeasured resolution & low/unknown bitrate
+
     return (
-        0 if pixels else 1,               # measured picture before unmeasured
-        -pixels,                          # more pixels is better
-        -bitrate,                         # higher real bitrate is better
+        -tier,                            # true clarity tier first
+        -eff_bitrate,                     # sharper encoding beats starved upscale
+        -pixels,                          # more pixels among similar bitrates
         0 if r.get("isMaster") else 1,    # prefer adaptive masters
         0 if r.get("smooth") else 1,
         round(r.get("dlRatio", 1.0), 2),

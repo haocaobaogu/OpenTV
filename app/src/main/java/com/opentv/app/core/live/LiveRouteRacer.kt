@@ -8,7 +8,6 @@ import com.opentv.app.player.StreamUrlRewriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -25,6 +24,38 @@ class LiveRouteRacer(
             val bytes = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
             return bytes.joinToString("") { "%02x".format(it) }
         }
+
+        /**
+         * Quality-first route scoring.
+         *
+         * Cloud `live-cn.m3u` orders routes HD-first (idx=0 highest quality).
+         * Resolution tiers dominate history/latency so a fast SD relay can never
+         * outrank a 1080P/4K stream or an unprobed cloud #1 HD route, while dead
+         * or cooled-down routes still drop cleanly below healthy backups.
+         */
+        internal fun scoreRoute(idx: Int, health: LiveRouteHealthEntity?, nowMs: Long): Int {
+            // Preserve cloud HD-first ordering with meaningful step per slot.
+            var score = 1000 - (idx * 35).coerceAtMost(350)
+            if (health == null) return score
+
+            if (health.cooldownUntilMs > nowMs) score -= 5000
+            score -= (health.failCount * 250).coerceAtMost(1200)
+
+            // Strong picture-quality tiers so HD/4K always beats SD/720P.
+            score += when {
+                health.videoHeight >= 2160 -> 900
+                health.videoHeight >= 1440 -> 750
+                health.videoHeight >= 1080 -> 600
+                health.videoHeight >= 720 -> 150
+                health.videoHeight > 0 -> -350 // Known SD (< 720p): actively demote
+                else -> 0
+            }
+
+            // Modest tiebreakers for reliability and speed (cannot override resolution tier).
+            score += (health.successCount * 20).coerceAtMost(120)
+            score -= (health.latencyMs / 25).coerceIn(0, 120)
+            return score
+        }
     }
 
     suspend fun rankRoutes(channel: LiveChannel): List<Int> = withContext(Dispatchers.IO) {
@@ -35,25 +66,16 @@ class LiveRouteRacer(
             .associateBy { it.urlHash }
 
         channel.routes.indices.sortedByDescending { idx ->
-            val url = channel.routes[idx]
-            val h = records[urlHash(url)]
-            if (h == null) {
-                1000 - idx * 5
-            } else {
-                var score = 1000
-                if (h.cooldownUntilMs > now) score -= 5000
-                score += (h.successCount * 80).coerceAtMost(800)
-                score -= (h.failCount * 150).coerceAtMost(900)
-                score -= (h.latencyMs / 10).coerceIn(0, 400)
-                if (h.videoHeight >= 1080) score += 200
-                score
-            }
+            scoreRoute(idx, records[urlHash(channel.routes[idx])], now)
         }
     }
 
     /**
-     * Picks the best route for a channel, racing top candidates concurrently when
-     * no recently verified healthy route exists.
+     * Picks the highest-quality alive route for a channel.
+     *
+     * Unlike fastest-reply-wins racing (which lets low-bitrate SD relays beat 1080P feeds),
+     * we probe the top quality-ranked candidates concurrently and pick the highest-ranked
+     * alive route—returning immediately as soon as the #1 HD candidate responds alive.
      */
     suspend fun pickBestRouteIndex(
         channel: LiveChannel,
@@ -68,7 +90,9 @@ class LiveRouteRacer(
 
         val topIdx = ranked.first()
         val topRec = records[urlHash(channel.routes[topIdx])]
+        val topIsKnownSd = topRec != null && topRec.videoHeight in 1..719
         if (topRec != null &&
+            !topIsKnownSd &&
             topRec.cooldownUntilMs <= now &&
             topRec.lastSuccessAt > topRec.lastFailAt &&
             now - topRec.lastSuccessAt < FRESH_HEALTHY_MS
@@ -89,34 +113,29 @@ class LiveRouteRacer(
         val winner = withTimeoutOrNull(1800L) {
             coroutineScope {
                 val jobs = candidates.map { idx ->
-                    async {
+                    idx to async {
                         val rawUrl = channel.routes[idx]
                         val url = StreamUrlRewriter.rewriteForPlayback(rawUrl, udpxyBaseUrl)
                         if (url.startsWith("http://", ignoreCase = true) ||
                             url.startsWith("https://", ignoreCase = true)
                         ) {
-                            val ok = probeRouteAlive(url, channel.headers)
-                            if (ok) idx else null
+                            probeRouteAlive(url, channel.headers)
                         } else {
-                            idx
+                            true
                         }
                     }
                 }
-                var resolved: Int? = null
-                val pending = jobs.toMutableList()
-                while (pending.isNotEmpty() && resolved == null) {
-                    val picked = select<Pair<kotlinx.coroutines.Deferred<Int?>, Int?>> {
-                        pending.forEach { d ->
-                            d.onAwait { res -> d to res }
-                        }
-                    }
-                    pending.remove(picked.first)
-                    if (picked.second != null) {
-                        resolved = picked.second
+                // Check in strict HD-first priority order: if #1 responds alive, return immediately
+                // and cancel lower-priority probes; otherwise fall through to #2, #3.
+                var picked: Int? = null
+                for ((idx, job) in jobs) {
+                    if (job.await()) {
+                        picked = idx
+                        break
                     }
                 }
-                pending.forEach { it.cancel() }
-                resolved
+                jobs.forEach { (_, job) -> if (job.isActive) job.cancel() }
+                picked
             }
         }
         winner ?: candidates.first()
@@ -156,6 +175,35 @@ class LiveRouteRacer(
                     cooldownUntilMs = 0L,
                     videoWidth = if (videoWidth > 0) videoWidth else (prev?.videoWidth ?: 0),
                     videoHeight = if (videoHeight > 0) videoHeight else (prev?.videoHeight ?: 0)
+                )
+            )
+        }
+    }
+
+    suspend fun recordVideoResolution(
+        channelId: String,
+        url: String,
+        videoWidth: Int,
+        videoHeight: Int
+    ) = withContext(Dispatchers.IO) {
+        if (videoWidth <= 0 || videoHeight <= 0) return@withContext
+        val hash = urlHash(url)
+        val prev = runCatching { healthDao.getByHash(hash) }.getOrNull()
+        val now = System.currentTimeMillis()
+        runCatching {
+            healthDao.upsert(
+                LiveRouteHealthEntity(
+                    urlHash = hash,
+                    channelId = channelId,
+                    url = url,
+                    latencyMs = prev?.latencyMs ?: 0,
+                    successCount = (prev?.successCount ?: 0).coerceAtLeast(1),
+                    failCount = prev?.failCount ?: 0,
+                    lastSuccessAt = prev?.lastSuccessAt?.takeIf { it > 0L } ?: now,
+                    lastFailAt = prev?.lastFailAt ?: 0L,
+                    cooldownUntilMs = prev?.cooldownUntilMs ?: 0L,
+                    videoWidth = videoWidth,
+                    videoHeight = videoHeight
                 )
             )
         }

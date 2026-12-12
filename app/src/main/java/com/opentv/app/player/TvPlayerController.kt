@@ -207,7 +207,8 @@ class TvPlayerController(
     private val onStreamFatalError: (String) -> Unit,
     private val onPlaybackEnded: () -> Unit,
     private val onStreamReady: () -> Unit = {},
-    private val onFrequentRebuffer: () -> Unit = {}
+    private val onFrequentRebuffer: () -> Unit = {},
+    private val onVideoSizeResolved: (Int, Int) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -598,6 +599,7 @@ class TvPlayerController(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     TvDiagnostics.log("VIDEO", "Hardware decoded ${videoSize.width}x${videoSize.height}")
+                    onVideoSizeResolved(videoSize.width, videoSize.height)
                     _state.update { cur ->
                         val updatedQualities = if (!cur.hasMultiQualityTracks) {
                             val badge = labelForResolution(videoSize.width, videoSize.height)

@@ -213,7 +213,8 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
         onStreamFatalError = { reason -> handlePlaybackError(reason) },
         onPlaybackEnded = { handlePlaybackEnded() },
         onStreamReady = { handleStreamReady() },
-        onFrequentRebuffer = { handleFrequentLiveRebuffer() }
+        onFrequentRebuffer = { handleFrequentLiveRebuffer() },
+        onVideoSizeResolved = { w, h -> handleVideoSizeResolved(w, h) }
     )
 
     val playerState: StateFlow<PlayerUiState> = playerController.state
@@ -3477,6 +3478,18 @@ class OpenTvViewModel(application: Application) : AndroidViewModel(application) 
                 viewModelScope.launch(Dispatchers.IO) {
                     liveRouteRacer.recordSuccess(ch.id, url, elapsed, pState.videoWidth, pState.videoHeight)
                 }
+            }
+        }
+    }
+
+    private fun handleVideoSizeResolved(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val st = _uiState.value
+        if (st.activeTab == NavTab.LIVE) {
+            val ch = st.activeLiveChannel ?: return
+            val url = ch.routes.getOrNull(st.activeLiveRouteIdx) ?: return
+            viewModelScope.launch(Dispatchers.IO) {
+                liveRouteRacer.recordVideoResolution(ch.id, url, width, height)
             }
         }
     }
