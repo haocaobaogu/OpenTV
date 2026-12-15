@@ -1,315 +1,271 @@
-#EXTM3U x-tvg-url="" # OpenTV Cloud Curated CCTV+卫视 (2026-12-15 14:23)
-#EXTINF:-1 tvg-name="CCTV-1 综合" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV1.png" quality="1080P" bitrate="7953" group-title="央视",CCTV-1 综合
-http://183.129.255.66:8480/hls/1/index.m3u8
+#EXTM3U x-tvg-url="" # OpenTV Cloud Curated CCTV+卫视 (2026-12-15 15:23)
+#EXTINF:-1 tvg-name="CCTV-1 综合" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV1.png" quality="1080P" bitrate="7965" group-title="央视",CCTV-1 综合
+http://36.110.54.118:866/hls/1/index.m3u8
 #EXTINF:-1 tvg-name="CCTV-1 综合" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV1.png" group-title="央视",CCTV-1 综合
 http://www.frankgb.cn:4022/udp/239.49.8.19:9614
-#EXTINF:-1 tvg-name="CCTV-2 财经" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV2.png" quality="1080P" bitrate="8002" group-title="央视",CCTV-2 财经
-http://183.129.255.66:8480/hls/2/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-2 财经" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV2.png" quality="1080P" bitrate="7963" group-title="央视",CCTV-2 财经
+http://36.110.54.118:866/hls/2/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-2 财经" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV2.png" quality="576P" bitrate="546" group-title="央视",CCTV-2 财经
+https://play.kankanlive.com/live/1698234898628961.m3u8
 #EXTINF:-1 tvg-name="CCTV-2 财经" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV2.png" group-title="央视",CCTV-2 财经
 http://www.frankgb.cn:4022/udp/239.49.8.50:9802
-#EXTINF:-1 tvg-name="CCTV-3 综艺" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV3.png" quality="1080P" bitrate="7971" group-title="央视",CCTV-3 综艺
-http://183.129.255.66:8480/hls/3/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-3 综艺" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV3.png" quality="720P" bitrate="2902" group-title="央视",CCTV-3 综艺
-http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261215120606&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=116.52.173.148&SecurityKey=20261215120606&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=6bba08bcde59d39cc73648bace10eb5e&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-3 综艺" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV3.png" quality="720P" bitrate="2902" group-title="央视",CCTV-3 综艺
+#EXTINF:-1 tvg-name="CCTV-3 综艺" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV3.png" quality="720P" bitrate="2728" group-title="央视",CCTV-3 综艺
 http://hlsztemgsplive.miguvideo.com:8080/wd_r2/2018/ocn/cctv3hd/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212864&pid=2028597139&timestamp=20261215135004&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878271&ParentNodeID=-99&assertID=5500212864&client_ip=116.4.24.113&SecurityKey=20261215135004&promotionId=&mvid=5100001683&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=809920a4a9d8172ede60c03f663d19cd&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="1080P" bitrate="8011" group-title="央视",CCTV-4 中文国际
-http://183.129.255.66:8480/hls/4/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="720P" bitrate="1846" group-title="央视",CCTV-4 中文国际
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261215120858&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=116.52.173.148&SecurityKey=20261215120858&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=16c38d99464350b7701b77f76e5b8c4e&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="720P" bitrate="1846" group-title="央视",CCTV-4 中文国际
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261215140101&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=116.4.24.113&SecurityKey=20261215140101&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=dfec0c3a0e36171435a1acec2b47b071&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="720P" bitrate="1769" group-title="央视",CCTV-4 中文国际
+#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="720P" bitrate="1987" group-title="央视",CCTV-4 中文国际
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4ouhd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179315&pid=2028597139&timestamp=20261215140539&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807419&ParentNodeID=-99&assertID=2200179315&client_ip=116.4.24.113&SecurityKey=20261215140539&promotionId=&mvid=2200179315&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=4a51775f0ebf5a5af94f950c22624d92&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-5 体育" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV5.png" quality="1080P" bitrate="7983" group-title="央视",CCTV-5 体育
-http://183.129.255.66:8480/hls/5/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="720P" bitrate="1740" group-title="央视",CCTV-4 中文国际
+http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv4meihd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2200179344&pid=2028597139&timestamp=20261215140101&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807416&ParentNodeID=-99&assertID=2200179344&client_ip=116.4.24.113&SecurityKey=20261215140101&promotionId=&mvid=2200179344&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=dfec0c3a0e36171435a1acec2b47b071&sv=10004&ct=android
+#EXTINF:-1 tvg-name="CCTV-4 中文国际" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV4.png" quality="576P" bitrate="536" group-title="央视",CCTV-4 中文国际
+https://play.kankanlive.com/live/1698234936258960.m3u8
 #EXTINF:-1 tvg-name="CCTV-5 体育" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV5.png" group-title="央视",CCTV-5 体育
 http://www.frankgb.cn:4022/udp/239.49.8.75:8000
-#EXTINF:-1 tvg-name="CCTV-5+ 体育赛事" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV5%2B.png" quality="1080P" bitrate="7998" group-title="央视",CCTV-5+ 体育赛事
-http://183.129.255.66:8480/hls/6/index.m3u8
 #EXTINF:-1 tvg-name="CCTV-5+ 体育赛事" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV5%2B.png" group-title="央视",CCTV-5+ 体育赛事
 http://www.frankgb.cn:4022/udp/239.49.8.18:9610
-#EXTINF:-1 tvg-name="CCTV-6 电影" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV6.png" quality="1080P" bitrate="8031" group-title="央视",CCTV-6 电影
+#EXTINF:-1 tvg-name="CCTV-6 电影" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV6.png" quality="1080P" bitrate="7974" group-title="央视",CCTV-6 电影
 http://183.129.255.66:8480/hls/7/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-6 电影" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV6.png" quality="720P HEVC" bitrate="1387" group-title="央视",CCTV-6 电影
+#EXTINF:-1 tvg-name="CCTV-6 电影" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV6.png" quality="720P HEVC" bitrate="1533" group-title="央视",CCTV-6 电影
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv6hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212872&pid=2028597139&timestamp=20261215135043&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878396&ParentNodeID=-99&assertID=5500212872&client_ip=116.4.24.113&SecurityKey=20261215135043&promotionId=&mvid=5100001694&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=2f92ad6e4f7e219c8f822b93bb4a928a&sv=10004&ct=android
 #EXTINF:-1 tvg-name="CCTV-6 电影" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV6.png" group-title="央视",CCTV-6 电影
 http://www.frankgb.cn:4022/udp/239.49.8.76:8000
-#EXTINF:-1 tvg-name="CCTV-7 国防军事" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV7.png" quality="1080P" bitrate="8041" group-title="央视",CCTV-7 国防军事
-http://183.129.255.66:8480/hls/8/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-7 国防军事" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV7.png" quality="SD" bitrate="833" group-title="央视",CCTV-7 国防军事
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv7hd/50/index.m3u8?msisdn=20261215120144be85002fdef84f4fa651c0daddcf142b&mdspid=&spid=699004&netType=0&sid=5501083622&pid=2028597139&timestamp=20261215120144&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168121&ParentNodeID=-99&assertID=5501083622&client_ip=222.213.105.65&SecurityKey=20261215120144&promotionId=&mvid=5102910278&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=95ad4a36de47e82daec60f7edc0e58d2&sv=10004&ct=android
 #EXTINF:-1 tvg-name="CCTV-7 国防军事" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV7.png" group-title="央视",CCTV-7 国防军事
 http://www.frankgb.cn:4022/udp/239.49.0.126:8000
-#EXTINF:-1 tvg-name="CCTV-8 电视剧" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV8.png" quality="1080P" bitrate="7984" group-title="央视",CCTV-8 电视剧
+#EXTINF:-1 tvg-name="CCTV-8 电视剧" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV8.png" quality="1080P" bitrate="8029" group-title="央视",CCTV-8 电视剧
+http://36.110.54.118:866/hls/8/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-8 电视剧" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV8.png" quality="1080P" bitrate="8006" group-title="央视",CCTV-8 电视剧
 http://183.129.255.66:8480/hls/9/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-8 电视剧" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV8.png" quality="SD HEVC" bitrate="1180" group-title="央视",CCTV-8 电视剧
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv8hd265/53/20210617/index.m3u8?msisdn=20261215120144fd0f5a0c9fb74fee95547c6c3714fd5d&mdspid=&spid=699004&netType=0&sid=5500212868&pid=2028597139&timestamp=20261215120144&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=624878356&ParentNodeID=-99&assertID=5500212868&client_ip=222.213.105.65&SecurityKey=20261215120144&promotionId=&mvid=5100001695&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=02f26cd0c4f766efebdbee6deb6fbb98&sv=10004&ct=android
 #EXTINF:-1 tvg-name="CCTV-8 电视剧" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV8.png" group-title="央视",CCTV-8 电视剧
 http://www.frankgb.cn:4022/udp/239.49.8.77:8000
-#EXTINF:-1 tvg-name="CCTV-9 纪录" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV9.png" quality="1080P" bitrate="8018" group-title="央视",CCTV-9 纪录
+#EXTINF:-1 tvg-name="CCTV-9 纪录" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV9.png" quality="1080P" bitrate="7988" group-title="央视",CCTV-9 纪录
 http://183.129.255.66:8480/hls/10/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-9 纪录" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV9.png" quality="720P" bitrate="2459" group-title="央视",CCTV-9 纪录
+#EXTINF:-1 tvg-name="CCTV-9 纪录" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV9.png" quality="720P" bitrate="1631" group-title="央视",CCTV-9 纪录
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv9hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083624&pid=2028597139&timestamp=20261215135315&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168140&ParentNodeID=-99&assertID=5501083624&client_ip=116.4.24.113&SecurityKey=20261215135315&promotionId=&mvid=5102910384&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b89e39704de52928ccd7c21dc3f8079f&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-9 纪录" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV9.png" quality="576P" bitrate="494" group-title="央视",CCTV-9 纪录
-https://play.kankanlive.com/live/1698423397390920.m3u8
-#EXTINF:-1 tvg-name="CCTV-10 科教" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV10.png" quality="1080P" bitrate="7972" group-title="央视",CCTV-10 科教
-http://183.129.255.66:8480/hls/11/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-10 科教" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV10.png" quality="720P HEVC" bitrate="1295" group-title="央视",CCTV-10 科教
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv10hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500212874&pid=2028597139&timestamp=20261215121527&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878405&ParentNodeID=-99&assertID=5500212874&client_ip=116.52.173.148&SecurityKey=20261215121527&promotionId=&mvid=5100001696&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ef4e86dc2d02971fe096f46e05f1e804&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-10 科教" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV10.png" quality="576P" bitrate="578" group-title="央视",CCTV-10 科教
+#EXTINF:-1 tvg-name="CCTV-10 科教" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV10.png" quality="576P" bitrate="563" group-title="央视",CCTV-10 科教
 https://play.kankanlive.com/live/1698423445959919.m3u8
-#EXTINF:-1 tvg-name="CCTV-11 戏曲" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV11.png" quality="1080P" bitrate="8009" group-title="央视",CCTV-11 戏曲
-http://183.129.255.66:8480/hls/12/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-11 戏曲" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV11.png" quality="720P HEVC" bitrate="1351" group-title="央视",CCTV-11 戏曲
+#EXTINF:-1 tvg-name="CCTV-11 戏曲" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV11.png" quality="720P HEVC" bitrate="1641" group-title="央视",CCTV-11 戏曲
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261215134924&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=116.4.24.113&SecurityKey=20261215134924&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=f96fb6a11b0ab28f8d2cc1a7339c025c&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-11 戏曲" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV11.png" quality="720P HEVC" bitrate="1351" group-title="央视",CCTV-11 戏曲
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv11hd265/54/20200407/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5500988610&pid=2028597139&timestamp=20261215120650&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=667987558&ParentNodeID=-99&assertID=5500988610&client_ip=116.52.173.148&SecurityKey=20261215120650&promotionId=&mvid=5102751362&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=7d575536980e3d2db3a8677a83815f69&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" quality="1080P" bitrate="7982" group-title="央视",CCTV-12 社会与法
+#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" quality="1080P" bitrate="8024" group-title="央视",CCTV-12 社会与法
+http://36.110.54.118:866/hls/13/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" quality="1080P" bitrate="8002" group-title="央视",CCTV-12 社会与法
 http://183.129.255.66:8480/hls/13/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" quality="720P" bitrate="2045" group-title="央视",CCTV-12 社会与法
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv12hd/51/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=5501083627&pid=2028597139&timestamp=20261215120916&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168185&ParentNodeID=-99&assertID=5501083627&client_ip=116.52.173.148&SecurityKey=20261215120916&promotionId=&mvid=5102910389&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b9cfcfa5b82a7d2ec9d021c2554510e1&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="1080P" bitrate="7959" group-title="央视",CCTV-13 新闻
+#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" quality="1080P" bitrate="7986" group-title="央视",CCTV-12 社会与法
+http://36.110.54.118:866/hls/11/index.m3u8
+#EXTINF:-1 tvg-name="CCTV-12 社会与法" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV12.png" bitrate="3513" group-title="央视",CCTV-12 社会与法
+http://124.165.251.82:85/tsfile/live/0012_1.m3u8?key=txiptv&playlive=1&authid=0
+#EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="1080P" bitrate="8004" group-title="央视",CCTV-13 新闻
 http://183.129.255.66:8480/hls/14/index.m3u8
 #EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="1080P" bitrate="2171" group-title="央视",CCTV-13 新闻
 http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8
-#EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="720P" bitrate="2131" group-title="央视",CCTV-13 新闻
+#EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="720P" bitrate="2226" group-title="央视",CCTV-13 新闻
 http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261215135312&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=116.4.24.113&SecurityKey=20261215135312&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a7b2f9bd51217cbb74596ec4589c9a59&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-13 新闻" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV13.png" quality="720P" bitrate="2131" group-title="央视",CCTV-13 新闻
-http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/cctv13/2000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=699004&netType=0&sid=2202208864&pid=2028597139&timestamp=20261215120827&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=608807423&ParentNodeID=-99&assertID=2202208864&client_ip=116.52.173.148&SecurityKey=20261215120827&promotionId=&mvid=2202208864&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=0e958f6a855ae0b42930786d98c1037b&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-14 少儿" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV14.png" quality="1080P" bitrate="8026" group-title="央视",CCTV-14 少儿
-http://183.129.255.66:8480/hls/15/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-14 少儿" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV14.png" quality="720P HEVC" bitrate="1479" group-title="央视",CCTV-14 少儿
+#EXTINF:-1 tvg-name="CCTV-14 少儿" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV14.png" quality="720P HEVC" bitrate="1401" group-title="央视",CCTV-14 少儿
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cctv14hd265/54/20200407/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5500212875&pid=2028597139&timestamp=20261215135329&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=624878440&ParentNodeID=-99&assertID=5500212875&client_ip=116.4.24.113&SecurityKey=20261215135329&promotionId=&mvid=5100001697&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h265&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b8027b87b925926adb9d1816d3befe1a&sv=10004&ct=android
 #EXTINF:-1 tvg-name="CCTV-14 少儿" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV14.png" group-title="央视",CCTV-14 少儿
 http://www.frankgb.cn:4022/udp/239.49.8.56:9826
-#EXTINF:-1 tvg-name="CCTV-15 音乐" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV15.png" quality="1080P" bitrate="8032" group-title="央视",CCTV-15 音乐
-http://183.129.255.66:8480/hls/16/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-15 音乐" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV15.png" quality="720P" bitrate="1543" group-title="央视",CCTV-15 音乐
+#EXTINF:-1 tvg-name="CCTV-15 音乐" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV15.png" quality="720P" bitrate="1494" group-title="央视",CCTV-15 音乐
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261215140334&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=116.4.24.113&SecurityKey=20261215140334&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=1d61d3b06d664cc275a24e29ead1aba9&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-15 音乐" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV15.png" quality="SD" bitrate="777" group-title="央视",CCTV-15 音乐
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv15hd/50/index.m3u8?msisdn=20261215114053d88b31f375c64653bc9f79c0504b3294&mdspid=&spid=699004&netType=0&sid=5501083628&pid=2028597139&timestamp=20261215114053&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168223&ParentNodeID=-99&assertID=5501083628&client_ip=222.213.105.65&SecurityKey=20261215114053&promotionId=&mvid=5102910391&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=aa462cc3b0ebf21f611f4d3506743e54&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-16 奥林匹克" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV16.png" quality="1080P" bitrate="7969" group-title="央视",CCTV-16 奥林匹克
+#EXTINF:-1 tvg-name="CCTV-16 奥林匹克" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV16.png" quality="1080P" bitrate="8004" group-title="央视",CCTV-16 奥林匹克
 http://183.129.255.66:8480/hls/17/index.m3u8
 #EXTINF:-1 tvg-name="CCTV-16 奥林匹克" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV16.png" group-title="央视",CCTV-16 奥林匹克
 http://www.frankgb.cn:4022/udp/239.49.8.31:8000
-#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="1080P" bitrate="7976" group-title="央视",CCTV-17 农业农村
+#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="1080P" bitrate="7983" group-title="央视",CCTV-17 农业农村
 http://183.129.255.66:8480/hls/18/index.m3u8
-#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="720P" bitrate="1700" group-title="央视",CCTV-17 农业农村
+#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="720P" bitrate="2599" group-title="央视",CCTV-17 农业农村
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/51/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261215140148&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=116.4.24.113&SecurityKey=20261215140148&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ef030187977d58a3aaedea214af7b9e2&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="SD" bitrate="794" group-title="央视",CCTV-17 农业农村
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/20200324/cctv17hd/50/index.m3u8?msisdn=2026121511311486809bfc02fd4204ade491c9b05d4d0c&mdspid=&spid=699004&netType=0&sid=5501083631&pid=2028597139&timestamp=20261215113114&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=673168256&ParentNodeID=-99&assertID=5501083631&client_ip=222.213.105.65&SecurityKey=20261215113114&promotionId=&mvid=5102910396&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=352165c63d66c03a33814b1e48f87076&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="576P" bitrate="523" group-title="央视",CCTV-17 农业农村
+#EXTINF:-1 tvg-name="CCTV-17 农业农村" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/CCTV17.png" quality="576P" bitrate="392" group-title="央视",CCTV-17 农业农村
 https://play.kankanlive.com/live/1698423272597921.m3u8
-#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7999" group-title="卫视",湖南卫视
+#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8006" group-title="卫视",湖南卫视
 http://183.129.255.66:8480/hls/32/index.m3u8
-#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="4K HEVC" bitrate="1462" group-title="卫视",湖南卫视
+#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7988" group-title="卫视",湖南卫视
+http://36.110.54.118:866/hls/32/index.m3u8
+#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="4K HEVC" bitrate="1473" group-title="卫视",湖南卫视
 http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8
-#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="4K HEVC" bitrate="1462" group-title="卫视",湖南卫视
+#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="4K HEVC" bitrate="1470" group-title="卫视",湖南卫视
 http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/Y2RuZXhfaWQ9YWxfaGxzX2xkdnQmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8
-#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="2251" group-title="卫视",湖南卫视
-https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8
-#EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4135" group-title="卫视",浙江卫视
+#EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="2684" group-title="卫视",浙江卫视
 http://ali-xwl.cztv.com/live/channel011080Plxw.m3u8
 #EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1857" group-title="卫视",浙江卫视
 http://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8
 #EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1857" group-title="卫视",浙江卫视
 http://ali-m-l.cztv.com:80/channels/lantian/channel001/1080p.m3u8
 #EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1857" group-title="卫视",浙江卫视
-https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8?
-#EXTINF:-1 tvg-name="江苏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%8B%8F%E5%8D%AB%E8%A7%86.png" quality="4K" bitrate="5338" group-title="卫视",江苏卫视
+https://ali-m-l.cztv.com/channels/lantian/channel001/1080p.m3u8
+#EXTINF:-1 tvg-name="江苏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%8B%8F%E5%8D%AB%E8%A7%86.png" quality="4K" bitrate="5198" group-title="卫视",江苏卫视
 http://8.138.7.223/tv/jsws4k.php
-#EXTINF:-1 tvg-name="江苏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%8B%8F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7984" group-title="卫视",江苏卫视
-http://183.129.255.66:8480/hls/33/index.m3u8
-#EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E6%96%B9%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="5226" group-title="卫视",东方卫视
-http://bp-resource-dfl.bestv.cn/148/3/video.m3u8
-#EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E6%96%B9%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="5226" group-title="卫视",东方卫视
+#EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E6%96%B9%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="6676" group-title="卫视",东方卫视
 https://bp-resource-dfl.bestv.cn/148/3/video.m3u8
+#EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E6%96%B9%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="6598" group-title="卫视",东方卫视
+http://bp-resource-dfl.bestv.cn/148/3/video.m3u8
 #EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E6%96%B9%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4741" group-title="卫视",东方卫视
 http://bp-resource-dfl.bestv.cn/155/3/video.m3u8
-#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8021" group-title="卫视",北京卫视
+#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8013" group-title="卫视",北京卫视
 http://183.129.255.66:8480/hls/29/index.m3u8
-#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="1645" group-title="卫视",北京卫视
+#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="2010" group-title="卫视",北京卫视
 http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261215135610&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=116.4.24.113&SecurityKey=20261215135610&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=5ca7235e963a197f8acfa7c94069a3e2&sv=10004&ct=android
-#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="1645" group-title="卫视",北京卫视
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/51/20251127/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261215121631&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=116.52.173.148&SecurityKey=20261215121631&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=a684191c738912e357baff3309b7337d&sv=10004&ct=android
-#EXTINF:-1 tvg-name="北京卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="737" group-title="卫视",北京卫视
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/bjws/50/20251127/index.m3u8?msisdn=202612151145011eb6fab38cd1481983d13e1a31db7d05&mdspid=&spid=600697&netType=0&sid=5910022306&pid=2028597139&timestamp=20261215114501&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=630287636&ParentNodeID=-99&assertID=5910022306&client_ip=222.213.105.65&SecurityKey=20261215114501&promotionId=&mvid=5101042960&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=9d21cfe49e860752d169618b7ee829fc&sv=10004&ct=android
-#EXTINF:-1 tvg-name="广东卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B9%BF%E4%B8%9C%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7973" group-title="卫视",广东卫视
-http://183.129.255.66:8480/hls/31/index.m3u8
 #EXTINF:-1 tvg-name="广东卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B9%BF%E4%B8%9C%E5%8D%AB%E8%A7%86.png" group-title="卫视",广东卫视
 https://txmov2.a.kwimgs.com/upic/2023/01/26/09/BMjAyMzAxMjYwOTE3NDVfNzM5MzQzNzIyXzk0NjI1OTUwNTA3XzBfMw==_b_B81ddda927d33445d544befd008e60109.mp4
-#EXTINF:-1 tvg-name="深圳卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B7%B1%E5%9C%B3%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7999" group-title="卫视",深圳卫视
+#EXTINF:-1 tvg-name="深圳卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B7%B1%E5%9C%B3%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8062" group-title="卫视",深圳卫视
 http://183.129.255.66:8480/hls/34/index.m3u8
-#EXTINF:-1 tvg-name="山东卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B1%B1%E4%B8%9C%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8064" group-title="卫视",山东卫视
+#EXTINF:-1 tvg-name="深圳卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B7%B1%E5%9C%B3%E5%8D%AB%E8%A7%86.png" bitrate="8390" group-title="卫视",深圳卫视
+http://59.39.89.130:60901/tsfile/live/0125_11.m3u8?key=txiptv&playlive=1&authid=0
+#EXTINF:-1 tvg-name="深圳卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B7%B1%E5%9C%B3%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="2359" group-title="卫视",深圳卫视
+http://gmxw.7766.org:808/hls/45/index.m3u8
+#EXTINF:-1 tvg-name="山东卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B1%B1%E4%B8%9C%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7997" group-title="卫视",山东卫视
 http://183.129.255.66:8480/hls/35/index.m3u8
 #EXTINF:-1 tvg-name="四川卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%9B%9B%E5%B7%9D%E5%8D%AB%E8%A7%86.png" bitrate="8075" group-title="卫视",四川卫视
 http://183.129.255.66:8480/hls/36/index.m3u8
 #EXTINF:-1 tvg-name="四川卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%9B%9B%E5%B7%9D%E5%8D%AB%E8%A7%86.png" group-title="卫视",四川卫视
 http://www.frankgb.cn:4022/udp/239.49.8.110:8000
-#EXTINF:-1 tvg-name="安徽卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%AE%89%E5%BE%BD%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8031" group-title="卫视",安徽卫视
+#EXTINF:-1 tvg-name="安徽卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%AE%89%E5%BE%BD%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7949" group-title="卫视",安徽卫视
 http://183.129.255.66:8480/hls/28/index.m3u8
-#EXTINF:-1 tvg-name="湖北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7998" group-title="卫视",湖北卫视
+#EXTINF:-1 tvg-name="湖北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B9%96%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7975" group-title="卫视",湖北卫视
 http://183.129.255.66:8480/hls/41/index.m3u8
-#EXTINF:-1 tvg-name="辽宁卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%BE%BD%E5%AE%81%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7981" group-title="卫视",辽宁卫视
+#EXTINF:-1 tvg-name="辽宁卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%BE%BD%E5%AE%81%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8042" group-title="卫视",辽宁卫视
 http://183.129.255.66:8480/hls/46/index.m3u8
-#EXTINF:-1 tvg-name="天津卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%A4%A9%E6%B4%A5%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8039" group-title="卫视",天津卫视
+#EXTINF:-1 tvg-name="辽宁卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%BE%BD%E5%AE%81%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1311" group-title="卫视",辽宁卫视
+http://by4.nty.tv189.cn/live/tm-dxlnws-4000k.m3u8
+#EXTINF:-1 tvg-name="天津卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%A4%A9%E6%B4%A5%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8016" group-title="卫视",天津卫视
 http://183.129.255.66:8480/hls/42/index.m3u8
-#EXTINF:-1 tvg-name="重庆卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%87%8D%E5%BA%86%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8017" group-title="卫视",重庆卫视
+#EXTINF:-1 tvg-name="天津卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%A4%A9%E6%B4%A5%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4129" group-title="卫视",天津卫视
+http://112.46.85.60:8009/hls/44/index.m3u8
+#EXTINF:-1 tvg-name="重庆卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%87%8D%E5%BA%86%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7991" group-title="卫视",重庆卫视
 http://183.129.255.66:8480/hls/37/index.m3u8
-#EXTINF:-1 tvg-name="重庆卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%87%8D%E5%BA%86%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="749" group-title="卫视",重庆卫视
-http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/chongqing/1000/index.m3u8?msisdn=2646b6c2955ce8529b43ab567c7e88de&mdspid=&spid=600697&netType=0&sid=5910022305&pid=2028597139&timestamp=20261215112732&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910914&ParentNodeID=-99&assertID=5910022305&client_ip=116.4.24.113&SecurityKey=20261215112732&promotionId=&mvid=5900004329&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=8e4fa26bb3813003ce562440b2216299&sv=10004&ct=android
-#EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8023" group-title="卫视",黑龙江卫视
+#EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7991" group-title="卫视",黑龙江卫视
 http://183.129.255.66:8480/hls/47/index.m3u8
-#EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="920" group-title="卫视",黑龙江卫视
+#EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="720P" bitrate="911" group-title="卫视",黑龙江卫视
 https://idclive.hljtv.com:4430/live/hljws_own.m3u8
 #EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" quality="576P" bitrate="878" group-title="卫视",黑龙江卫视
 http://l.cztvcloud.com/channels/lantian/SXyuyao3/720p.m3u8
 #EXTINF:-1 tvg-name="黑龙江卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%BB%91%E9%BE%99%E6%B1%9F%E5%8D%AB%E8%A7%86.png" group-title="卫视",黑龙江卫视
 http://www.frankgb.cn:4022/udp/239.49.8.14:9426
-#EXTINF:-1 tvg-name="河南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7969" group-title="卫视",河南卫视
-http://183.129.255.66:8480/hls/38/index.m3u8
-#EXTINF:-1 tvg-name="河南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4107" group-title="卫视",河南卫视
-http://113.96.132.64/tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=6eed2445a75b32f18127a6c1ef5f04cb&wsTime=1797329184&wsSession=dd38bbdd272c0a95a7abed74-179731478548407&wsIPSercert=f1ed5e80c31ab65580d88c6bbb451005&wsBindIP=2&wsserid=1168295652905245675
-#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="4K" bitrate="7350" group-title="卫视",河北卫视
+#EXTINF:-1 tvg-name="河南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4770" group-title="卫视",河南卫视
+http://113.96.132.64/tvcdn.stream3.hndt.com/tv/65c4a6d5017e1000b2b6ea2500000000_transios/playlist.m3u8?wsSecret=6ab48d404d552d75741b5189d93eed62&wsTime=1797332918&wsSession=dd38bbdd272c0a95a7abed74-179731851868188&wsIPSercert=f1ed5e80c31ab65580d88c6bbb451005&wsBindIP=2&wsserid=1168295652905245675
+#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="4K" bitrate="7577" group-title="卫视",河北卫视
 https://event.pull.hebtv.com/live/live101.m3u8
-#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8018" group-title="卫视",河北卫视
-http://183.129.255.66:8480/hls/39/index.m3u8
-#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="2289" group-title="卫视",河北卫视
+#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B2%B3%E5%8C%97%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="2199" group-title="卫视",河北卫视
 http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8
-#EXTINF:-1 tvg-name="东南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1797" group-title="卫视",东南卫视
+#EXTINF:-1 tvg-name="东南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%B8%9C%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="439" group-title="卫视",东南卫视
 http://live.zohi.tv/video/s10001-fztv-3/index.m3u8
-#EXTINF:-1 tvg-name="江西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="8026" group-title="卫视",江西卫视
+#EXTINF:-1 tvg-name="江西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7994" group-title="卫视",江西卫视
 http://183.129.255.66:8480/hls/44/index.m3u8
-#EXTINF:-1 tvg-name="江西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B1%9F%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="3203" group-title="卫视",江西卫视
-http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="云南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%BA%91%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="7997" group-title="卫视",云南卫视
-http://183.129.255.66:8480/hls/40/index.m3u8
 #EXTINF:-1 tvg-name="云南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%BA%91%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="3106" group-title="卫视",云南卫视
 https://hwapi.yntv.net/ew265l/z1z6s5.m3u8
 #EXTINF:-1 tvg-name="云南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E4%BA%91%E5%8D%97%E5%8D%AB%E8%A7%86.png" group-title="卫视",云南卫视
 http://www.frankgb.cn:4022/udp/239.49.0.177:8000
 #EXTINF:-1 tvg-name="贵州卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%B4%B5%E5%B7%9E%E5%8D%AB%E8%A7%86.png" group-title="卫视",贵州卫视
 http://www.frankgb.cn:4022/udp/239.49.8.49:8000
-#EXTINF:-1 tvg-name="山西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B1%B1%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="10218" group-title="卫视",山西卫视
-http://119.39.9.8:9901/tsfile/live/0118_1.m3u8
-#EXTINF:-1 tvg-name="山西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B1%B1%E8%A5%BF%E5%8D%AB%E8%A7%86.png" bitrate="8063" group-title="卫视",山西卫视
-http://183.129.255.66:8480/hls/45/index.m3u8
 #EXTINF:-1 tvg-name="山西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%B1%B1%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="994" group-title="卫视",山西卫视
 http://m3u8.channel.wsrtv.com.cn/cms/videos/nmip-media/channellive/channel7/playlist.m3u8
-#EXTINF:-1 tvg-name="陕西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%99%95%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="716" group-title="卫视",陕西卫视
+#EXTINF:-1 tvg-name="陕西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%99%95%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="753" group-title="卫视",陕西卫视
 http://stream.snrtv.com/sxbc-star-dtvxG4.m3u8
-#EXTINF:-1 tvg-name="陕西卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%99%95%E8%A5%BF%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="673" group-title="卫视",陕西卫视
-http://hlsztemgsplive.miguvideo.com:8080/migu/kailu/shan3xiws/50/20220809/index.m3u8?msisdn=20261215121703c154587bb95847428b47defc3866af9c&mdspid=&spid=600633&netType=0&sid=5910020475&pid=2028597139&timestamp=20261215121703&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910838&ParentNodeID=-99&assertID=5910020475&client_ip=222.213.105.65&SecurityKey=20261215121703&promotionId=&mvid=5900004331&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=c50754cdb7f864b0b5283c2375006fd0&sv=10004&ct=android
-#EXTINF:-1 tvg-name="吉林卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%90%89%E6%9E%97%E5%8D%AB%E8%A7%86.png" bitrate="12800" group-title="卫视",吉林卫视
+#EXTINF:-1 tvg-name="吉林卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%90%89%E6%9E%97%E5%8D%AB%E8%A7%86.png" bitrate="9913" group-title="卫视",吉林卫视
 http://221.7.175.154:8445/tsfile/live/1014_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="内蒙古卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%86%85%E8%92%99%E5%8F%A4%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4591" group-title="卫视",内蒙古卫视
+#EXTINF:-1 tvg-name="吉林卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%90%89%E6%9E%97%E5%8D%AB%E8%A7%86.png" bitrate="8646" group-title="卫视",吉林卫视
+http://59.39.89.130:60901/tsfile/live/0125_19.m3u8?key=txiptv&playlive=1&authid=0
+#EXTINF:-1 tvg-name="内蒙古卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%86%85%E8%92%99%E5%8F%A4%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="4883" group-title="卫视",内蒙古卫视
 http://play1-qk.nmtv.cn/live/1769652018126032.m3u8
 #EXTINF:-1 tvg-name="内蒙古卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%86%85%E8%92%99%E5%8F%A4%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1762" group-title="卫视",内蒙古卫视
 https://ali-m-l.cztv.com/channels/lantian/channel007/1080p.m3u8
-#EXTINF:-1 tvg-name="新疆卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%96%B0%E7%96%86%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1431" group-title="卫视",新疆卫视
+#EXTINF:-1 tvg-name="新疆卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%96%B0%E7%96%86%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1412" group-title="卫视",新疆卫视
 http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd
-#EXTINF:-1 tvg-name="西藏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%A5%BF%E8%97%8F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="3563" group-title="卫视",西藏卫视
+#EXTINF:-1 tvg-name="西藏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%A5%BF%E8%97%8F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="398" group-title="卫视",西藏卫视
 https://pili-live-hls-zdzz-tv.zzxwcm.cn/zdzz-tv/nqzh.m3u8
 #EXTINF:-1 tvg-name="西藏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E8%A5%BF%E8%97%8F%E5%8D%AB%E8%A7%86.png" group-title="卫视",西藏卫视
 http://www.frankgb.cn:4022/udp/239.49.1.56:8000
-#EXTINF:-1 tvg-name="青海卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%9D%92%E6%B5%B7%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="1062" group-title="卫视",青海卫视
-http://hlsztemgsplive.miguvideo.com:8080/envivo_w/2018/SD/qinghai/1000/index.m3u8?msisdn=202612151207032879094c990441c9b221cc0e69772629&mdspid=&spid=600633&netType=0&sid=5910022166&pid=2028597139&timestamp=20261215120703&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472506&ParentNodeID=-99&assertID=5910022166&client_ip=222.213.105.65&SecurityKey=20261215120703&promotionId=&mvid=5900004353&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=ca8b766a5d033ad265453b389797b5a4&sv=10004&ct=android
 #EXTINF:-1 tvg-name="青海卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E9%9D%92%E6%B5%B7%E5%8D%AB%E8%A7%86.png" group-title="卫视",青海卫视
 http://www.frankgb.cn:4022/udp/239.49.0.81:8000
-#EXTINF:-1 tvg-name="宁夏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%AE%81%E5%A4%8F%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="1258" group-title="卫视",宁夏卫视
-http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=2026121512043118a643ef87774249996a9e0e5d833f2b&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261215120431&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=222.213.105.65&SecurityKey=20261215120431&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=b622907d103b4532ad98015eb93989cb&sv=10004&ct=android
-#EXTINF:-1 tvg-name="宁夏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%AE%81%E5%A4%8F%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="1258" group-title="卫视",宁夏卫视
-http://hlsztemgsplive.miguvideo.com:8080/envivo_x/2018/SD/ningxia/1000/index.m3u8?msisdn=9fc1eea13733d4a3e4a6b52ed4dc1588&mdspid=&spid=600697&netType=0&sid=5910022262&pid=2028597139&timestamp=20261215122253&Channel_ID=0116_2600034600-99000-201600010010028&ProgramID=738910535&ParentNodeID=-99&assertID=5910022262&client_ip=116.52.173.148&SecurityKey=20261215122253&promotionId=&mvid=5900004337&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=77188a12cb67ee6185a517c076211803&sv=10004&ct=android
-#EXTINF:-1 tvg-name="甘肃卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E7%94%98%E8%82%83%E5%8D%AB%E8%A7%86.png" bitrate="2988" group-title="卫视",甘肃卫视
+#EXTINF:-1 tvg-name="宁夏卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E5%AE%81%E5%A4%8F%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1756" group-title="卫视",宁夏卫视
+http://by4.nty.tv189.cn/tm-ysnxws-4000k.m3u8
+#EXTINF:-1 tvg-name="甘肃卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E7%94%98%E8%82%83%E5%8D%AB%E8%A7%86.png" bitrate="4876" group-title="卫视",甘肃卫视
 http://218.13.170.98:9901/tsfile/live/0141_1.m3u8
-#EXTINF:-1 tvg-name="海南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%B7%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="SD" bitrate="1121" group-title="卫视",海南卫视
-http://hlsztemgsplive.miguvideo.com:8080/envivo_x/SD/lvyou/711/index.m3u8?msisdn=202612151201499f76f238d4a54b88b39f77a1cb145952&mdspid=&spid=600633&netType=0&sid=5910022165&pid=2028597139&timestamp=20261215120149&Channel_ID=0116_2600037000-99000-200300220100002&ProgramID=947472502&ParentNodeID=-99&assertID=5910022165&client_ip=222.213.105.65&SecurityKey=20261215120149&promotionId=&mvid=5900004359&mcid=500020&playurlVersion=WX-A1-9.12.1-RELEASE&userid=&jmhm=&videocodec=h264&appCode=miguvideo_android&bean=mgspad&tid=android&conFee=0&encrypt=0ad3bf7971c28c3109d958dcf8d644ca&sv=10004&ct=android
-#EXTINF:-1 tvg-name="CND 中学生" quality="1080P" bitrate="2631" group-title="教育",CND 中学生
+#EXTINF:-1 tvg-name="甘肃卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E7%94%98%E8%82%83%E5%8D%AB%E8%A7%86.png" quality="576P" bitrate="1704" group-title="卫视",甘肃卫视
+http://cssbyd.imwork.net:8082/hls/48/index.m3u8
+#EXTINF:-1 tvg-name="海南卫视" tvg-logo="https://hk.gh-proxy.org/https://raw.githubusercontent.com/fanmingming/live/main/tv/%E6%B5%B7%E5%8D%97%E5%8D%AB%E8%A7%86.png" quality="1080P" bitrate="1232" group-title="卫视",海南卫视
+http://by4.nty.tv189.cn/live/tm-yshnws-4000k.m3u8
+#EXTINF:-1 tvg-name="CND 中学生" quality="1080P" bitrate="2221" group-title="教育",CND 中学生
 http://live-play.zxstv.com.cn/zhongxuesheng/zhongxuesheng.m3u8
-#EXTINF:-1 tvg-name="内蒙古蒙语文化" quality="1080P" bitrate="2557" group-title="地方台",内蒙古蒙语文化
+#EXTINF:-1 tvg-name="内蒙古蒙语文化" quality="1080P" bitrate="2191" group-title="地方台",内蒙古蒙语文化
 http://play1-qk.nmtv.cn/live/1769652109096027.m3u8
-#EXTINF:-1 tvg-name="厦门卫视" quality="1080P HEVC" bitrate="3758" group-title="地方台",厦门卫视
+#EXTINF:-1 tvg-name="厦门卫视" quality="1080P HEVC" bitrate="3756" group-title="地方台",厦门卫视
 http://ip1.xiaomidadi.cn:8004/pull/7PXtTuHrH6KsOblC/hls.m3u8
-#EXTINF:-1 tvg-name="吉林乡村" quality="1080P" bitrate="4276" group-title="地方台",吉林乡村
+#EXTINF:-1 tvg-name="吉林乡村" quality="1080P" bitrate="4270" group-title="地方台",吉林乡村
 https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/3ffc4824dce54b92be185555923ce382/index.m3u8
-#EXTINF:-1 tvg-name="吉林影视" quality="1080P" bitrate="4190" group-title="影视剧场",吉林影视
+#EXTINF:-1 tvg-name="吉林影视" quality="1080P" bitrate="4367" group-title="影视剧场",吉林影视
 https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/906341e6f19b4c4bacdc89941eb85d12/index.m3u8
-#EXTINF:-1 tvg-name="吉林生活" quality="1080P" bitrate="4042" group-title="地方台",吉林生活
+#EXTINF:-1 tvg-name="吉林生活" quality="1080P" bitrate="4251" group-title="地方台",吉林生活
 https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/0a76740c72b74fabae611845aa21e06a/index.m3u8
-#EXTINF:-1 tvg-name="安多卫视" quality="576P" bitrate="1073" group-title="地方台",安多卫视
+#EXTINF:-1 tvg-name="安多卫视" quality="576P" bitrate="1075" group-title="地方台",安多卫视
 http://play.kankanlive.com/live/1711956137852982.m3u8
-#EXTINF:-1 tvg-name="广州电视台" quality="720P" bitrate="2218" group-title="地方台",广州电视台
+#EXTINF:-1 tvg-name="广州电视台" quality="720P" bitrate="1580" group-title="地方台",广州电视台
 https://tencentplaybusiness.gztv.com/live/zonghes.m3u8
-#EXTINF:-1 tvg-name="康巴卫视" bitrate="8021" group-title="地方台",康巴卫视
+#EXTINF:-1 tvg-name="康巴卫视" quality="1080P" bitrate="8033" group-title="地方台",康巴卫视
 http://110.185.237.164:8888/hls/30/index.m3u8
-#EXTINF:-1 tvg-name="延边汉语综合" quality="1080P" bitrate="2337" group-title="地方台",延边汉语综合
+#EXTINF:-1 tvg-name="延边汉语综合" quality="1080P" bitrate="2342" group-title="地方台",延边汉语综合
 https://srs.iybtv.cn/video/YBTV11/index.m3u8
-#EXTINF:-1 tvg-name="新疆哈萨克语" bitrate="8775" group-title="地方台",新疆哈萨克语
-http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="新疆哈萨克语" bitrate="8775" group-title="地方台",新疆哈萨克语
+#EXTINF:-1 tvg-name="新疆哈萨克语" bitrate="8779" group-title="地方台",新疆哈萨克语
 http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?authid=0&key=txiptv&playlive=1
-#EXTINF:-1 tvg-name="新疆哈萨克语" quality="1080P" bitrate="2818" group-title="地方台",新疆哈萨克语
+#EXTINF:-1 tvg-name="新疆哈萨克语" bitrate="8773" group-title="地方台",新疆哈萨克语
+http://120.70.60.179:9901/tsfile/live/1006_1.m3u8?key=txiptv&playlive=1&authid=0
+#EXTINF:-1 tvg-name="新疆哈萨克语" quality="1080P" bitrate="2784" group-title="地方台",新疆哈萨克语
 https://st-video.xjmty.com/fs/livedit/e55abfa37af26e19/8ce9971c2177b3dd.m3u8
-#EXTINF:-1 tvg-name="新疆少儿" quality="1080P" bitrate="8777" group-title="少儿",新疆少儿
+#EXTINF:-1 tvg-name="新疆少儿" bitrate="8776" group-title="少儿",新疆少儿
 http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="新疆经济生活" quality="1080P" bitrate="8776" group-title="地方台",新疆经济生活
+#EXTINF:-1 tvg-name="新疆经济生活" bitrate="8773" group-title="地方台",新疆经济生活
 http://120.70.60.179:9901/tsfile/live/1002_1.m3u8?authid=0&key=txiptv&playlive=1
 #EXTINF:-1 tvg-name="新疆维语新闻综合" quality="576P" bitrate="1184" group-title="地方台",新疆维语新闻综合
 https://hls.quklive.com/live/play-sh-21.quklive.com/1777511615189085.m3u8?auth_key=2092871636-a39d8614688744d0b170b856b086ba80-0-33900446b83fa0b5befeb6bedbcd51a0
-#EXTINF:-1 tvg-name="新疆维语新闻综合" quality="SD" bitrate="793" group-title="地方台",新疆维语新闻综合
+#EXTINF:-1 tvg-name="新疆维语新闻综合" quality="SD" bitrate="813" group-title="地方台",新疆维语新闻综合
 https://infolive.hongshannet.cn/RedHillEye/1781077833267957853648adb1cc9957853648adb1cc9.m3u8?auth_key=1812613833-0-0-4dabcc60fbe41e40712b37dbf24dc877
-#EXTINF:-1 tvg-name="江苏公共新闻" quality="SD" bitrate="742" group-title="新闻资讯",江苏公共新闻
+#EXTINF:-1 tvg-name="江苏公共新闻" quality="SD" bitrate="741" group-title="新闻资讯",江苏公共新闻
 https://jiangning-tv-playing-t.cm.jstv.com/jiangning-tv/jnxwzh.m3u8
 #EXTINF:-1 tvg-name="浙江国际" quality="1080P" bitrate="1325" group-title="地方台",浙江国际
 https://ali-m-l.cztv.com/channels/lantian/channel10/1080p.m3u8
-#EXTINF:-1 tvg-name="湖南经视" quality="1080P" bitrate="2725" group-title="地方台",湖南经视
+#EXTINF:-1 tvg-name="湖南经视" quality="1080P" bitrate="2797" group-title="地方台",湖南经视
 https://p8.vzan.com/slowlive/415983998730568937/live.m3u8
-#EXTINF:-1 tvg-name="福建少儿" quality="1080P HEVC" bitrate="3799" group-title="少儿",福建少儿
+#EXTINF:-1 tvg-name="福建少儿" quality="1080P HEVC" bitrate="3739" group-title="少儿",福建少儿
 http://ip1.xiaomidadi.cn:8004/pull/gxKimx73f16rgA4w/hls.m3u8
-#EXTINF:-1 tvg-name="福建海峡卫视" quality="1080P HEVC" bitrate="3766" group-title="地方台",福建海峡卫视
+#EXTINF:-1 tvg-name="福建海峡卫视" quality="1080P HEVC" bitrate="3768" group-title="地方台",福建海峡卫视
 http://ip1.xiaomidadi.cn:8004/pull/Jz1noGIw0vdIts18/hls.m3u8
-#EXTINF:-1 tvg-name="西藏藏语卫视" quality="1080P" bitrate="2725" group-title="地方台",西藏藏语卫视
+#EXTINF:-1 tvg-name="西藏藏语卫视" quality="1080P" bitrate="2661" group-title="地方台",西藏藏语卫视
 https://live.vtibet.cn/live/ZYWS20261016.stream.m3u8
-#EXTINF:-1 tvg-name="东莞新闻综合" quality="720P" bitrate="909" group-title="地方台",东莞新闻综合
+#EXTINF:-1 tvg-name="东莞新闻综合" quality="720P" bitrate="900" group-title="地方台",东莞新闻综合
 https://stream.sun0769.com/dgrtv1/mp4tv1_800/index.m3u8
-#EXTINF:-1 tvg-name="兰州文旅" quality="1080P" bitrate="1906" group-title="地方台",兰州文旅
+#EXTINF:-1 tvg-name="兰州文旅" quality="1080P" bitrate="1989" group-title="地方台",兰州文旅
 https://liveplus.lzr.com.cn/wlpd/HD/live.m3u8
-#EXTINF:-1 tvg-name="兰州新闻综合" quality="1080P" bitrate="1300" group-title="地方台",兰州新闻综合
+#EXTINF:-1 tvg-name="兰州新闻综合" quality="1080P" bitrate="958" group-title="地方台",兰州新闻综合
 https://liveplus.lzr.com.cn/xwzh/HD/live.m3u8
-#EXTINF:-1 tvg-name="吉林市台" quality="1080P" bitrate="4195" group-title="地方台",吉林市台
+#EXTINF:-1 tvg-name="吉林市台" quality="1080P" bitrate="4487" group-title="地方台",吉林市台
 https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/7e8474e6daea44ccaa5aa2300191439e/index.m3u8
-#EXTINF:-1 tvg-name="哈尔滨影视" quality="SD" bitrate="743" group-title="影视剧场",哈尔滨影视
+#EXTINF:-1 tvg-name="哈尔滨影视" quality="SD" bitrate="698" group-title="影视剧场",哈尔滨影视
 https://stream.hrbtv.net/yspd/playlist.m3u8
-#EXTINF:-1 tvg-name="哈尔滨新闻综合" quality="SD" bitrate="639" group-title="地方台",哈尔滨新闻综合
+#EXTINF:-1 tvg-name="哈尔滨新闻综合" quality="SD" bitrate="852" group-title="地方台",哈尔滨新闻综合
 https://stream.hrbtv.net/xwzh/playlist.m3u8?_upt=ef41dd531755913594
-#EXTINF:-1 tvg-name="四平电视台" quality="576P" bitrate="642" group-title="地方台",四平电视台
+#EXTINF:-1 tvg-name="四平电视台" quality="576P" bitrate="476" group-title="地方台",四平电视台
 http://stream2.jlntv.cn/sptv/sd/live.m3u8?_upt=f27750421743154598
-#EXTINF:-1 tvg-name="宜昌三峡旅游生活" quality="1080P" bitrate="571" group-title="地方台",宜昌三峡旅游生活
+#EXTINF:-1 tvg-name="宜昌三峡旅游生活" quality="1080P" bitrate="1686" group-title="地方台",宜昌三峡旅游生活
 https://liveplay.ycrmt.cn/sxgd/lysh.m3u8
-#EXTINF:-1 tvg-name="宜昌三峡综合" quality="1080P" bitrate="1867" group-title="地方台",宜昌三峡综合
+#EXTINF:-1 tvg-name="宜昌三峡综合" quality="1080P" bitrate="1567" group-title="地方台",宜昌三峡综合
 https://liveplay.ycrmt.cn/sxgd/zhpd.m3u8
-#EXTINF:-1 tvg-name="楚雄新闻" quality="720P" bitrate="3446" group-title="地方台",楚雄新闻
+#EXTINF:-1 tvg-name="楚雄新闻" quality="720P" bitrate="3363" group-title="地方台",楚雄新闻
 http://hwapi.yntv.net/ew265l/848y54.m3u8
-#EXTINF:-1 tvg-name="白城电视台" quality="576P" bitrate="751" group-title="地方台",白城电视台
+#EXTINF:-1 tvg-name="白城电视台" quality="576P" bitrate="610" group-title="地方台",白城电视台
 https://stream2.jlntv.cn/baicheng1/sd/live.m3u8
-#EXTINF:-1 tvg-name="荆门新闻综合" quality="1080P" bitrate="1274" group-title="地方台",荆门新闻综合
+#EXTINF:-1 tvg-name="荆门新闻综合" quality="1080P" bitrate="1285" group-title="地方台",荆门新闻综合
 https://stream.jmtv.com.cn/xwzh/sd/live.m3u8?_upt=341f4b8e1791883036
-#EXTINF:-1 tvg-name="赤峰新闻综合" quality="1080P" bitrate="2156" group-title="地方台",赤峰新闻综合
+#EXTINF:-1 tvg-name="赤峰新闻综合" quality="1080P" bitrate="2184" group-title="地方台",赤峰新闻综合
 http://play1-qk.nmtv.cn/live/1735546697341033.m3u8
-#EXTINF:-1 tvg-name="通化电视台" quality="1080P" bitrate="1391" group-title="地方台",通化电视台
+#EXTINF:-1 tvg-name="通化电视台" quality="1080P" bitrate="1449" group-title="地方台",通化电视台
 http://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8
-#EXTINF:-1 tvg-name="通化电视台" quality="1080P" bitrate="1391" group-title="地方台",通化电视台
+#EXTINF:-1 tvg-name="通化电视台" quality="1080P" bitrate="1449" group-title="地方台",通化电视台
 https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8
-#EXTINF:-1 tvg-name="青岛体育休闲" bitrate="1145" group-title="体育竞技",青岛体育休闲
+#EXTINF:-1 tvg-name="青岛体育休闲" bitrate="1143" group-title="体育竞技",青岛体育休闲
 http://video10.qtv.com.cn/drm/qtv5at/manifest.m3u8
-#EXTINF:-1 tvg-name="青岛娱乐" bitrate="1149" group-title="地方台",青岛娱乐
+#EXTINF:-1 tvg-name="青岛娱乐" bitrate="1147" group-title="地方台",青岛娱乐
 http://video10.qtv.com.cn/drm/qtv4at/manifest.m3u8
-#EXTINF:-1 tvg-name="青岛少儿" bitrate="1149" group-title="少儿",青岛少儿
+#EXTINF:-1 tvg-name="青岛少儿" bitrate="1163" group-title="少儿",青岛少儿
 http://video10.qtv.com.cn/drm/qtv6at/manifest.m3u8
-#EXTINF:-1 tvg-name="青岛影视频道" bitrate="1149" group-title="影视剧场",青岛影视频道
+#EXTINF:-1 tvg-name="青岛影视频道" bitrate="1120" group-title="影视剧场",青岛影视频道
 http://video10.qtv.com.cn/drm/qtv3at/manifest.m3u8
 #EXTINF:-1 tvg-name="青岛新闻综合" bitrate="1161" group-title="地方台",青岛新闻综合
 http://video10.qtv.com.cn/drm/qtv1at/manifest.m3u8
-#EXTINF:-1 tvg-name="青岛经济" bitrate="1153" group-title="地方台",青岛经济
+#EXTINF:-1 tvg-name="青岛经济" bitrate="1170" group-title="地方台",青岛经济
 http://video10.qtv.com.cn/drm/qtv2at/manifest.m3u8
