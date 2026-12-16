@@ -2,25 +2,11 @@
   "schemaVersion": 2,
   "maintainedBy": "OpenTV Cloud Prober (Python)",
   "contentPolicy": "family-safe-no-adult-no-political",
-  "updatedAt": "2026-12-15T22:22:33Z",
-  "updatedAtBeijing": "2026-12-16 06:22",
+  "updatedAt": "2026-12-16T00:23:13Z",
+  "updatedAtBeijing": "2026-12-16 08:23",
   "vodCount": 13,
   "liveCount": 1,
   "vodSites": [
-    {
-      "id": "niubihu-jinyingzy-com",
-      "name": "金鹰资源",
-      "api": "http://jinyingzy.com/provide/vod/",
-      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 895,
-      "sampleCount": 30,
-      "qualityScore": 144.9,
-      "maxResolution": "1920x1080",
-      "avgBitrateKbps": 2067,
-      "avgSpeedMBs": 0.68
-    },
     {
       "id": "niubihu-www-huyaapi-com",
       "name": "🐯虎牙",
@@ -28,12 +14,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1087,
+      "latencyMs": 1029,
       "sampleCount": 30,
-      "qualityScore": 144.1,
+      "qualityScore": 144.0,
       "maxResolution": "1920x1080",
       "avgBitrateKbps": 2067,
-      "avgSpeedMBs": 0.68
+      "avgSpeedMBs": 0.65
     },
     {
       "id": "niubihu-api-guangsuapi-com",
@@ -42,12 +28,26 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1087,
+      "latencyMs": 997,
       "sampleCount": 30,
-      "qualityScore": 143.6,
+      "qualityScore": 143.5,
       "maxResolution": "1920x1080",
       "avgBitrateKbps": 2067,
-      "avgSpeedMBs": 0.64
+      "avgSpeedMBs": 0.6
+    },
+    {
+      "id": "niubihu-jinyingzy-com",
+      "name": "金鹰资源",
+      "api": "http://jinyingzy.com/provide/vod/",
+      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 948,
+      "sampleCount": 30,
+      "qualityScore": 143.4,
+      "maxResolution": "1920x1080",
+      "avgBitrateKbps": 2067,
+      "avgSpeedMBs": 0.56
     },
     {
       "id": "niubihu-subocj-com",
@@ -56,26 +56,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1402,
+      "latencyMs": 1578,
       "sampleCount": 30,
-      "qualityScore": 139.1,
+      "qualityScore": 138.2,
       "maxResolution": "1920x1080",
       "avgBitrateKbps": 1771,
-      "avgSpeedMBs": 0.63
-    },
-    {
-      "id": "curated-ffzy",
-      "name": "非凡资源",
-      "api": "https://api.ffzyapi.com/api.php/provide/vod/",
-      "description": "优选直连 · MacCMS v10 点播源 (非凡资源)",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 764,
-      "sampleCount": 30,
-      "qualityScore": 137.0,
-      "maxResolution": "1920x1080",
-      "avgBitrateKbps": 1623,
-      "avgSpeedMBs": 0.47
+      "avgSpeedMBs": 0.61
     },
     {
       "id": "curated-mdzy",
@@ -84,12 +70,26 @@
       "description": "优选直连 · MacCMS v10 点播源 (魔都资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1023,
+      "latencyMs": 1044,
       "sampleCount": 30,
-      "qualityScore": 134.8,
+      "qualityScore": 137.0,
       "maxResolution": "3840x1608",
-      "avgBitrateKbps": 1963,
-      "avgSpeedMBs": 0.48
+      "avgBitrateKbps": 1964,
+      "avgSpeedMBs": 0.52
+    },
+    {
+      "id": "curated-ffzy",
+      "name": "非凡资源",
+      "api": "https://api.ffzyapi.com/api.php/provide/vod/",
+      "description": "优选直连 · MacCMS v10 点播源 (非凡资源)",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 890,
+      "sampleCount": 30,
+      "qualityScore": 136.7,
+      "maxResolution": "1920x1080",
+      "avgBitrateKbps": 1623,
+      "avgSpeedMBs": 0.47
     },
     {
       "id": "niubihu-www-hongniuzy2-com",
@@ -98,12 +98,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1078,
+      "latencyMs": 1016,
       "sampleCount": 30,
-      "qualityScore": 129.9,
+      "qualityScore": 130.4,
       "maxResolution": "1920x808",
       "avgBitrateKbps": 1491,
-      "avgSpeedMBs": 0.47
+      "avgSpeedMBs": 0.49
     },
     {
       "id": "niubihu-api-apibdzy-com",
@@ -112,40 +112,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1518,
+      "latencyMs": 1637,
       "sampleCount": 20,
-      "qualityScore": 120.7,
+      "qualityScore": 121.0,
       "maxResolution": "1920x1080",
       "avgBitrateKbps": 1874,
-      "avgSpeedMBs": 0.42
-    },
-    {
-      "id": "niubihu-taopianapi-com",
-      "name": "淘片资源",
-      "api": "https://taopianapi.com/cjapi/mc/vod/json.html",
-      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 952,
-      "sampleCount": 20,
-      "qualityScore": 101.6,
-      "maxResolution": "1280x720",
-      "avgBitrateKbps": 843,
-      "avgSpeedMBs": 0.73
-    },
-    {
-      "id": "niubihu-api-wujinapi-com",
-      "name": "♾️ 无尽",
-      "api": "https://api.wujinapi.com/api.php/provide/vod/",
-      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
-      "enabled": true,
-      "builtin": true,
-      "latencyMs": 1918,
-      "sampleCount": 20,
-      "qualityScore": 89.0,
-      "maxResolution": "1280x720",
-      "avgBitrateKbps": 1119,
-      "avgSpeedMBs": 0.29
+      "avgSpeedMBs": 0.43
     },
     {
       "id": "curated-360zy",
@@ -154,12 +126,40 @@
       "description": "优选直连 · MacCMS v10 点播源 (360资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 691,
+      "latencyMs": 1151,
       "sampleCount": 30,
-      "qualityScore": 80.3,
+      "qualityScore": 118.6,
       "maxResolution": "720x1280",
-      "avgBitrateKbps": 512,
-      "avgSpeedMBs": 0.18
+      "avgBitrateKbps": 924,
+      "avgSpeedMBs": 2.27
+    },
+    {
+      "id": "niubihu-taopianapi-com",
+      "name": "淘片资源",
+      "api": "https://taopianapi.com/cjapi/mc/vod/json.html",
+      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1086,
+      "sampleCount": 20,
+      "qualityScore": 99.8,
+      "maxResolution": "1280x720",
+      "avgBitrateKbps": 843,
+      "avgSpeedMBs": 0.64
+    },
+    {
+      "id": "niubihu-api-wujinapi-com",
+      "name": "♾️ 无尽",
+      "api": "https://api.wujinapi.com/api.php/provide/vod/",
+      "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
+      "enabled": true,
+      "builtin": true,
+      "latencyMs": 1772,
+      "sampleCount": 20,
+      "qualityScore": 89.7,
+      "maxResolution": "1280x720",
+      "avgBitrateKbps": 1119,
+      "avgSpeedMBs": 0.29
     },
     {
       "id": "niubihu-cdn-dzzyapi-com",
@@ -168,12 +168,12 @@
       "description": "来自 niubihu1/tvbox 1.json · 实测优选 MacCMS v10 点播源",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1104,
+      "latencyMs": 1204,
       "sampleCount": 10,
-      "qualityScore": 67.8,
+      "qualityScore": 66.9,
       "maxResolution": "1280x720",
       "avgBitrateKbps": 582,
-      "avgSpeedMBs": 0.29
+      "avgSpeedMBs": 0.26
     },
     {
       "id": "curated-zuid",
@@ -182,12 +182,12 @@
       "description": "优选直连 · MacCMS v10 点播源 (最大资源)",
       "enabled": true,
       "builtin": true,
-      "latencyMs": 1368,
+      "latencyMs": 1621,
       "sampleCount": 20,
-      "qualityScore": 66.4,
+      "qualityScore": 58.5,
       "maxResolution": "1280x720",
       "avgBitrateKbps": 1520,
-      "avgSpeedMBs": 0.35
+      "avgSpeedMBs": 0.28
     }
   ],
   "liveSources": [
@@ -195,12 +195,12 @@
       "id": "curated-live-cn",
       "name": "云端精选央视卫视",
       "url": "https://raw.githubusercontent.com/haocaobaogu/OpenTV/main/sources/live-cn.m3u",
-      "description": "云电脑实测秒开精选（88 个央视/卫视/地方台 · 136 条可用线路）",
+      "description": "云电脑实测秒开精选（89 个央视/卫视/地方台 · 129 条可用线路）",
       "format": "m3u",
       "enabled": true,
       "builtin": true,
       "latencyMs": 120,
-      "channelCount": 136
+      "channelCount": 129
     }
   ]
 }
